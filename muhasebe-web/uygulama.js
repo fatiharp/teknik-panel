@@ -1453,20 +1453,21 @@ async function ihaleStokYukle() {
 }
 SAYFALAR.ihale = function () { ortakSayfa(ihaleCiz); };
 function ihaleCiz() {
+  if (typeof ihaleSekme !== "undefined" && ihaleSekme === "gecmis") return talepGecmisSayfa("ihale");
   $("#icerik").innerHTML =
     '<div class="ust"><h1>İhale / Talep</h1>' + ortakRozet() +
-    ' <button id="iYenile">🔄 Yenile</button> <button id="iGecmis">📜 Talep geçmişi</button></div>' +
+    ' <button id="iYenile">🔄 Yenile</button></div>' + talepSekmeleri("ihale") +
     '<div class="not" style="margin-top:-6px;margin-bottom:10px">Ortak ihale stoğu — 3 şeflik aynı listeyi görür. Talep oluşturunca <b>kalan</b> düşer ve talep formu Excel olarak iner. <b>İnternet gerekir.</b></div>' +
     '<div id="iDurum" class="kutu">Stok yükleniyor…</div>' +
     '<div id="iGovde" hidden>' +
       '<div id="iSepet"></div>' +
       '<div class="ust" style="margin:4px 0 8px"><input class="ara" id="iAra" placeholder="Ara: ürün kodu, malzeme…" value="' + esc(ihaleArama) + '"><select id="iKat" style="max-width:240px"></select><span class="not" id="iSay"></span></div>' +
-      '<div class="kutu" style="padding:8px;overflow:auto;max-height:52vh"><table class="ptablo" style="width:100%"><thead><tr>' +
+      '<div class="kutu" style="padding:8px;overflow:auto;max-height:calc(100vh - 300px);min-height:320px"><table class="ptablo" style="width:100%"><thead style="position:sticky;top:0;background:#fff;z-index:1"><tr>' +
       '<th style="width:88px">Kod</th><th>Malzeme</th><th style="width:64px">Birim</th><th style="width:60px">Kalan</th><th style="width:150px"></th></tr></thead><tbody id="iTablo"></tbody></table></div>' +
     '</div>';
   ortakRozetBagla();
   $("#iYenile").onclick = () => SAYFALAR.ihale();
-  $("#iGecmis").onclick = talepGecmis;
+  talepSekmeBagla("ihale");
   (async () => {
     try {
       await ihaleStokYukle();
