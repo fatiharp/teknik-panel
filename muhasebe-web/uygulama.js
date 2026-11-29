@@ -1672,6 +1672,7 @@ window.baslat = async function () {
     SURUM = veri._surum || {}; delete veri._surum;
     Object.assign(V, veri); BILGI = bilgi;
     if (!V.ayarlar || Array.isArray(V.ayarlar)) V.ayarlar = {};
+    window.__veriHazir = true;   // ortak.js transfer bildirimi bundan önce çalışmasın (şeflik adı ayarlardan gelir)
     tatilYenile();
     sefBaslikYaz();
     // Program her açılışta Mesai sayfasında başlasın (adres çubuğunda kalan eski iz önemsenmesin)

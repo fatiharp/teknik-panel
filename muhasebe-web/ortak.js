@@ -92,18 +92,21 @@ function ortakTesisPencere(t) {
 let trSekme = "gelen";
 SAYFALAR.transfer = function () { ortakSayfa(transferCiz); };
 async function transferCiz() {
-  $("#icerik").innerHTML = '<div class="ust"><h1>🔁 Şeflikler arası malzeme</h1>' + ortakRozet() + ' <button id="trYeni" class="ana">+ Malzeme iste</button> <button id="trYenile">🔄 Yenile</button></div>' +
+  $("#icerik").innerHTML = '<div class="ust"><h1>🔁 Şeflikler arası malzeme</h1>' + ortakRozet() + ' <button id="trYeni" class="ana">+ Malzeme iste</button> <button id="trYenile">🔄 Yenile</button>' + (window.Notification && Notification.permission === "default" ? ' <button id="trBildirimAc">🔔 Masaüstü bildirimini aç</button>' : "") + '</div>' +
     '<div class="not" style="margin:-6px 0 10px">Başka şeflikten malzeme iste; karşı şeflik "Gönderdim" ya da "Reddet" der. Sadece kendi şefliğinin istekleri görünür.</div>' +
     '<div class="sekmeler" style="margin-bottom:10px"><button data-trs="gelen">📥 Bana gelen istekler</button><button data-trs="giden">📤 Benim isteklerim</button></div><div id="trListe" class="kutu">Yükleniyor…</div>';
   ortakRozetBagla();
   $("#trYeni").onclick = transferPencere;
   $("#trYenile").onclick = () => SAYFALAR.transfer();
+  const tba = $("#trBildirimAc"); if (tba) tba.onclick = async () => { try { await Notification.requestPermission(); } catch (x) {} transferCiz(); };
   $$("[data-trs]").forEach(b => { b.classList.toggle("secili", b.dataset.trs === trSekme); b.onclick = () => { trSekme = b.dataset.trs; transferCiz(); }; });
   try {
     const sb = sbClient(), ben = seflikAdi();
     const { data, error } = await sb.from("transfer").select("*").eq(trSekme === "gelen" ? "gonderen" : "talep_eden", ben).order("talep_tarihi", { ascending: false }).limit(200);
     if (error) throw new Error(error.message);
     const l = data || [], bek = l.filter(x => x.durum === "Bekliyor").length;
+    if (trSekme === "giden") trCevapGoruldu();   // cevaplar görüldü → rozet/bildirim sayılmaz
+    trBildirimKontrol(true);
     const renk = d => d === "Bekliyor" ? "#B26A00" : d === "Gönderildi" ? "#2E7D32" : "#c0392b";
     const tarih = s => s ? new Date(s).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
     $("#trListe").innerHTML = (l.length ? '<div class="not" style="margin-bottom:6px">' + l.length + " kayıt" + (bek ? ", <b>" + bek + " bekliyor</b>" : "") + "</div>" +
@@ -455,3 +458,61 @@ function tgYazdir(ad, govde, dikey) {
   w.document.open(); w.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>' + esc(ad) + "</title><style>" + css + "</style></head><body>" + govde + "</body></html>"); w.document.close();
   document.title = ad; w.onafterprint = temizle; setTimeout(() => { w.focus(); w.print(); setTimeout(temizle, 60000); }, 300);
 }
+
+/* ---- Şeflikler arası istek BİLDİRİMİ (2026-11-29q, Fatih istedi) ----
+   Program açıkken 60 sn'de bir (ve pencereye dönünce) kontrol eder; ortak alana giriş yapılmışsa:
+   • bana gelen ve bekleyen istekler  • benim isteklerime gelen cevaplar (Gönderildi/Reddedildi, görülmemiş).
+   Menüde "Şeflikler arası" yanında kırmızı sayı; YENİ olanlar için ekranda uyarı + (izin verildiyse) Windows bildirimi. */
+function trAnahtar(k) { return "__tp_" + k + "_" + (seflikAdi() || "?"); }
+function trOku(k, v) { try { const x = localStorage.getItem(trAnahtar(k)); return x == null ? v : JSON.parse(x); } catch (e) { return v; } }
+function trYaz(k, v) { try { localStorage.setItem(trAnahtar(k), JSON.stringify(v)); } catch (e) {} }
+function trCevapGoruldu() { trYaz("cevapGoruldu", new Date().toISOString()); }
+function trRozet(n) {
+  const a = document.querySelector('#menu a[data-sayfa="transfer"]'); if (!a) return;
+  let r = a.querySelector(".mrozet"); if (!r) { r = document.createElement("span"); r.className = "mrozet"; a.appendChild(r); }
+  r.textContent = n > 99 ? "99+" : String(n); r.hidden = !n;
+}
+function trMasaustu(baslik, metin) {
+  try {
+    if (!window.Notification || Notification.permission !== "granted") return;
+    const n = new Notification(baslik, { body: metin, icon: "formlar/tp-192.png", tag: "tp-transfer-" + Date.now() });
+    n.onclick = () => { window.focus(); location.hash = "#transfer"; n.close(); };
+  } catch (e) {}
+}
+let trKontrolSuruyor = false;
+async function trBildirimKontrol(sessiz) {
+  if (trKontrolSuruyor || !window.__veriHazir) return;
+  if (V.ayarlar && V.ayarlar.kilit && typeof kilitAcikMi === "function" && !kilitAcikMi()) return;   // kilit ekranındayken bildirme
+  trKontrolSuruyor = true;
+  try {
+    const sb = sbClient(); if (!sb) return;
+    const { data: s } = await sb.auth.getSession(); if (!s || !s.session) { trRozet(0); return; }
+    let ok = false; try { ok = await sbGiris(); } catch (e) { ok = false; }
+    if (!ok) { trRozet(0); return; }
+    const ben = seflikAdi();
+    const [g1, g2] = await Promise.all([
+      sb.from("transfer").select("id,talep_eden,talep_eden_kisi,ad,istenen,birim,talep_tarihi").eq("gonderen", ben).eq("durum", "Bekliyor"),
+      sb.from("transfer").select("id,gonderen,ad,istenen,birim,durum,cevap,cevap_tarihi").eq("talep_eden", ben).in("durum", ["Gönderildi", "Reddedildi"]).gt("cevap_tarihi", trOku("cevapGoruldu", "1970-01-01T00:00:00Z"))
+    ]);
+    if (g1.error || g2.error) return;
+    const gelen = g1.data || [], cevap = g2.data || [];
+    trRozet(gelen.length + cevap.length);
+    const bilinen = trOku("bildirilen", null), ilk = bilinen === null, set = new Set(bilinen || []);
+    const yeniGelen = gelen.filter(x => !set.has("g" + x.id)), yeniCevap = cevap.filter(x => !set.has("c" + x.id + x.durum));
+    yeniGelen.forEach(x => set.add("g" + x.id)); yeniCevap.forEach(x => set.add("c" + x.id + x.durum));
+    trYaz("bildirilen", Array.from(set).slice(-500));
+    if (ilk || sessiz) return;   // ilk çalışmada eski kayıtlar için bildirim yağdırma; sayfa içinden çağrıda da sus
+    yeniGelen.forEach(x => {
+      const m = x.talep_eden + " senden malzeme istiyor: " + x.ad + " – " + x.istenen + " " + (x.birim || "");
+      bildir("📥 " + m); trMasaustu("🔁 Yeni malzeme isteği", m);
+    });
+    yeniCevap.forEach(x => {
+      const m = x.gonderen + " isteğini " + (x.durum === "Gönderildi" ? "GÖNDERDİ" : "REDDETTİ") + ": " + x.ad + (x.cevap ? " (" + x.cevap + ")" : "");
+      bildir((x.durum === "Gönderildi" ? "✅ " : "⛔ ") + m, x.durum !== "Gönderildi"); trMasaustu("🔁 İsteğine cevap geldi", m);
+    });
+  } catch (e) { /* internet yoksa sessizce geç */ }
+  finally { trKontrolSuruyor = false; }
+}
+setInterval(() => trBildirimKontrol(false), 60000);
+window.addEventListener("focus", () => trBildirimKontrol(false));
+setTimeout(() => trBildirimKontrol(false), 5000);

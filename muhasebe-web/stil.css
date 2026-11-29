@@ -129,3 +129,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .og-form #gHata { min-height: 18px; text-align: center; font-size: 13.5px; }
 .og-bilgi { padding: 4px 26px 22px; font-size: 12.5px; color: #6a7a8c; line-height: 1.5; text-align: center; }
 .og-bilgi div:first-child { color: #1a5fa8; font-weight: 600; margin-bottom: 6px; }
+/* Menü bildirim rozeti (2026-11-29q) */
+#menu a .mrozet { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #e53935; color: #fff; font-size: 11.5px; font-weight: 800; display: inline-grid; place-items: center; box-shadow: 0 0 0 2px rgba(255,255,255,.25); animation: mrozetNabiz 2s ease-in-out infinite; }
+#menu a .mrozet[hidden] { display: none; }
+@keyframes mrozetNabiz { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
