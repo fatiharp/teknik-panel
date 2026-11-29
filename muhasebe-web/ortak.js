@@ -194,17 +194,16 @@ SAYFALAR.gtalep = function () { ortakSayfa(gtalepCiz); };
 async function gtalepCiz() {
   if (gtSekme !== "yeni") return talepGecmisSayfa(gtSekme === "gecmis" ? "genel" : "karsilik");
   $("#icerik").innerHTML = '<div class="ust"><h1>📝 Genel Talep</h1>' + ortakRozet() + "</div>" + talepSekmeleri("genel") +
-    '<div class="not" style="margin:-6px 0 10px">İhale listesinde olmayan malzemeyi buradan iste. İstersen her satıra <b>karşılık</b> bir ihale kalemi seç: o miktar ortak ihale stoğundan düşer (talep silinirse geri döner). Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
+    '<div class="not" style="margin:-6px 0 10px">İhale listesinde olmayan malzemeyi buradan iste. <b>Karşılık</b> ihale kalemlerini sonra, Plantuma yazıldığında <b>📜 Genel talepler</b> sekmesinden "🔁 Plantum karşılığı gir" ile yazarsın. Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
     '<div class="kutu"><div class="form" style="grid-template-columns:1fr 1fr 2fr;margin-bottom:8px"><div><label>Branş (tüm satırlar)</label><input id="gtBrans" placeholder="ör. BOYA"></div><div><label>Tesis (tüm satırlar)</label><input id="gtTesis" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + "</div><div></div></div>" +
-    '<div style="overflow:auto"><table class="ptablo" style="width:100%;min-width:980px"><thead><tr><th>Malzemenin cinsi</th><th style="width:80px">Miktar</th><th style="width:80px">Birim</th><th>Açıklama</th><th style="width:110px">Branş</th><th style="width:130px">Tesis</th><th style="width:220px">Karşılık ihale kalemi</th><th style="width:80px">Karşılık miktar</th><th style="width:36px"></th></tr></thead><tbody id="gtT"></tbody></table></div>' +
+    '<div style="overflow:auto"><table class="ptablo" style="width:100%;min-width:980px"><thead><tr><th>Malzemenin cinsi</th><th style="width:80px">Miktar</th><th style="width:80px">Birim</th><th>Açıklama</th><th style="width:110px">Branş</th><th style="width:150px">Tesis</th><th style="width:36px"></th></tr></thead><tbody id="gtT"></tbody></table></div>' +
     '<datalist id="dlGtIhale"></datalist><div class="ust" style="margin-top:8px"><button id="gtEkle" class="kucuk">+ satır ekle</button><span style="flex:1"></span><button class="ana" id="gtOlustur">✓ Talep oluştur + Excel</button></div></div>';
   ortakRozetBagla();
   talepSekmeBagla("genel");
   try { if (!ihaleStok.length) await ihaleStokYukle(); $("#dlGtIhale").innerHTML = ihaleStok.map(s => '<option value="' + esc(s.urun_kodu + " · " + s.ad) + '">kalan ' + s.kalan + " " + esc(s.birim || "") + "</option>").join(""); } catch (e) {}
   const satir = () => '<tr><td><input data-g="ad" placeholder="ör. Lekeli isli yüzey boyası 2,5 L"></td><td><input data-g="miktar" type="number" min="0" step="any"></td><td><input data-g="birim" placeholder="ADET"></td><td><input data-g="aciklama"></td>' +
-    '<td><input data-g="brans"></td><td><input data-g="tesis" list="dlOrtakTesis"></td><td><input data-g="kars" list="dlGtIhale" placeholder="(isteğe bağlı) kod ya da ad"></td><td><input data-g="karsm" type="number" min="0" step="any"></td><td><button class="kucuk tehlike" data-gtsil>✕</button></td></tr>';
-  const ekle = () => { $("#gtT").insertAdjacentHTML("beforeend", satir()); const tr = $("#gtT").lastElementChild; $("[data-gtsil]", tr).onclick = () => tr.remove();
-    $('[data-g="kars"]', tr).onchange = () => { const m = $('[data-g="miktar"]', tr).value, km = $('[data-g="karsm"]', tr); if ($('[data-g="kars"]', tr).value && !km.value && m) km.value = m; }; };
+    '<td><input data-g="brans"></td><td><input data-g="tesis" list="dlOrtakTesis"></td><td><button class="kucuk tehlike" data-gtsil>✕</button></td></tr>';
+  const ekle = () => { $("#gtT").insertAdjacentHTML("beforeend", satir()); const tr = $("#gtT").lastElementChild; $("[data-gtsil]", tr).onclick = () => tr.remove(); };
   for (let i = 0; i < 3; i++) ekle();
   $("#gtEkle").onclick = ekle;
   $("#gtOlustur").onclick = async () => {
@@ -213,13 +212,6 @@ async function gtalepCiz() {
       const g = k => $('[data-g="' + k + '"]', tr).value.trim(), ad = g("ad"); if (!ad) continue;
       if (!(+g("miktar") > 0)) { bildir(ad + ": miktar yaz.", true); return; }
       const k = { ad, miktar: +g("miktar"), birim: g("birim"), aciklama: g("aciklama"), brans: g("brans") || genBrans, tesis: g("tesis") || genTesis };
-      if (g("kars")) {
-        const kod = g("kars").split(" · ")[0].trim(), s = ihaleStok.find(x => x.urun_kodu === kod || x.ad === g("kars"));
-        if (!s) { bildir(ad + ": karşılık ihale kalemi listede yok, listeden seç.", true); return; }
-        const km = +g("karsm"); if (!(km > 0)) { bildir(ad + ": karşılık miktarını yaz.", true); return; }
-        if (km > s.kalan) { bildir(s.ad + ": ihalede kalan " + s.kalan + ", " + km + " düşülemez.", true); return; }
-        Object.assign(k, { karsilik_kodu: s.urun_kodu, karsilik_ad: s.ad, karsilik_birim: s.birim || "", karsilik_miktar: km });
-      }
       kalemler.push(k);
     }
     if (!kalemler.length) { bildir("En az bir malzeme yaz.", true); return; }
@@ -289,12 +281,14 @@ async function talepGecmisSayfa(tur) {
     '<div><label class="not">Başlangıç</label><br><input type="date" id="tgBas" value="' + f.bas + '"></div>' +
     '<div><label class="not">Bitiş</label><br><input type="date" id="tgBit" value="' + f.bit + '"></div>' +
     '<div><label class="not">Şeflik</label><br><select id="tgKim"><option value="ben">' + esc(seflikAdi()) + '</option><option value="hepsi"' + (f.kim === "hepsi" ? " selected" : "") + ">Tüm şeflikler</option></select></div>" +
+    (tur === "genel" ? '<div><label class="not">Durum</label><br><select id="tgDurum"><option value="">Hepsi</option><option value="Karşılık bekliyor"' + (f.durum === "Karşılık bekliyor" ? " selected" : "") + '>🟠 Karşılık bekleyen</option><option value="Karşılık girildi"' + (f.durum === "Karşılık girildi" ? " selected" : "") + '>🟢 Karşılık girildi</option></select></div>' : "") +
     '<div style="flex:1;min-width:200px"><label class="not">Ara (malzeme, kod, tesis, talep no)</label><br><input id="tgAra" style="width:100%" value="' + esc(f.ara) + '" placeholder="ör. boya, 1110314, FLORYA"></div>' +
     '<div style="display:flex;gap:6px"><button data-tgk="ay" class="kucuk">Bu ay</button><button data-tgk="30" class="kucuk">Son 30 gün</button><button data-tgk="yil" class="kucuk">Bu yıl</button></div>' +
     '<button class="ana" id="tgUygula">🔎 Listele</button><button id="tgPdf">📄 PDF al</button></div></div>' +
     '<div id="tgOzet"></div><div id="tgListe"><div class="kutu">Yükleniyor…</div></div>';
   ortakRozetBagla(); talepSekmeBagla();
-  const oku = () => { f.bas = $("#tgBas").value || f.bas; f.bit = $("#tgBit").value || f.bit; f.kim = $("#tgKim").value; f.ara = $("#tgAra").value.trim(); };
+  const oku = () => { f.bas = $("#tgBas").value || f.bas; f.bit = $("#tgBit").value || f.bit; f.kim = $("#tgKim").value; f.ara = $("#tgAra").value.trim(); if ($("#tgDurum")) f.durum = $("#tgDurum").value; };
+  if ($("#tgDurum")) $("#tgDurum").onchange = () => { oku(); talepGecmisSayfa(tur); };
   $("#tgUygula").onclick = () => { oku(); talepGecmisSayfa(tur); };
   $("#tgAra").onkeydown = e => { if (e.key === "Enter") { oku(); talepGecmisSayfa(tur); } };
   $$("[data-tgk]").forEach(b => b.onclick = () => { const k = b.dataset.tgk, y = bugun().slice(0, 4); f.bas = k === "ay" ? bugun().slice(0, 8) + "01" : k === "yil" ? y + "-01-01" : tgGunOnce(30); f.bit = bugun(); oku(); f.bas = k === "ay" ? bugun().slice(0, 8) + "01" : k === "yil" ? y + "-01-01" : tgGunOnce(30); f.bit = bugun(); talepGecmisSayfa(tur); });
@@ -308,30 +302,31 @@ async function talepGecmisSayfa(tur) {
   const uyar = (t, k) => !a || trKucuk([t.id, k.urun_kodu, k.ad, k.tesis, k.brans, k.aciklama, k.karsilik_kodu, k.karsilik_ad].join(" ")).includes(a);
   const aralik = goster(f.bas) + " – " + goster(f.bit) + (f.kim === "ben" ? " · " + seflikAdi() : " · tüm şeflikler") + (f.ara ? " · arama: " + f.ara : "");
   if (tur === "karsilik") return tgKarsilikCiz(l, uyar, aralik);
-  const talepler = l.map(t => Object.assign({}, t, { kal: (t.kalemler || []).filter(k => uyar(t, k)) })).filter(t => t.kal.length);
+  const talepler = l.filter(t => tur !== "genel" || !f.durum || (t.durum || "Karşılık bekliyor") === f.durum).map(t => Object.assign({}, t, { kal: (t.kalemler || []).filter(k => uyar(t, k)) })).filter(t => t.kal.length);
   const kalemSay = talepler.reduce((s, t) => s + t.kal.length, 0), karsSay = talepler.reduce((s, t) => s + t.kal.filter(k => k.karsilik_kodu).length, 0);
   const kart = (r, b, d) => '<div class="kutu" style="flex:1;min-width:150px;margin:0;border-top:4px solid ' + r + '"><div class="not">' + b + '</div><div style="font-size:24px;font-weight:800;color:' + r + '">' + d + "</div></div>";
-  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#1F4E78", "Talep", talepler.length) + kart("#0a6fbf", "Kalem", kalemSay) + (tur === "genel" ? kart("#b26a00", "Karşılık düşülen kalem", karsSay) : "") +
+  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#1F4E78", "Talep", talepler.length) + kart("#0a6fbf", "Kalem", kalemSay) + (tur === "genel" ? kart("#b26a00", "🟠 Karşılık bekleyen", talepler.filter(t => (t.durum || "Karşılık bekliyor") !== "Karşılık girildi").length) + kart("#2e7d32", "🟢 Karşılık girildi", talepler.filter(t => t.durum === "Karşılık girildi").length) : "") +
     '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık: <b>' + esc(aralik) + "</b></div></div></div>";
   const tablo = t => {
     const g = tur === "genel";
     return '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:40px">S.N</th>' + (g ? "" : '<th style="' + TG_TH + ';width:90px">Ürün kodu</th>') + '<th style="' + TG_TH + '">Malzemenin cinsi</th><th style="' + TG_TH + ';width:80px">Miktar</th><th style="' + TG_TH + ';width:70px">Birim</th><th style="' + TG_TH + '">Açıklama</th><th style="' + TG_TH + ';width:90px">Branş</th><th style="' + TG_TH + ';width:120px">Tesis</th>' +
-      (g ? '<th style="' + TG_TH + ';background:#fff4e2;color:#8a5200">Karşılık ihale kalemi</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:90px">Düşülen</th>' : "") + "</tr></thead><tbody>" +
+      "</tr></thead><tbody>" +
       t.kal.map((k, i) => '<tr><td style="' + TG_TD + '">' + (i + 1) + "</td>" + (g ? "" : '<td style="' + TG_TD + '" class="not">' + esc(k.urun_kodu || "") + "</td>") + '<td style="' + TG_TD + ';font-weight:600">' + esc(k.ad) + '</td><td style="' + TG_TD + '">' + esc(k.miktar) + '</td><td style="' + TG_TD + '">' + esc(k.birim || "") +
         '</td><td style="' + TG_TD + '" class="not">' + esc(k.aciklama || "") + '</td><td style="' + TG_TD + '">' + esc(k.brans || "") + '</td><td style="' + TG_TD + '">' + esc(k.tesis || "") + "</td>" +
-        (g ? (k.karsilik_kodu ? '<td style="' + TG_TD + ';background:#fffaf0"><b>' + esc(k.karsilik_ad) + '</b> <span class="not">(' + esc(k.karsilik_kodu) + ')</span></td><td style="' + TG_TD + ';background:#fffaf0;font-weight:700;color:#8a5200">' + esc(k.karsilik_miktar) + " " + esc(k.karsilik_birim || "") + "</td>" : '<td style="' + TG_TD + '" class="not" colspan="2">— karşılık yok</td>') : "") + "</tr>").join("") + "</tbody></table>";
+        "</tr>").join("") + "</tbody></table>";
   };
   $("#tgListe").innerHTML = talepler.length ? talepler.map(t => '<div class="kutu" style="padding:0;overflow:hidden;margin-bottom:12px">' +
     '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#f6f9fc;border-bottom:1px solid #e3e9f0">' +
     '<span style="font-size:16px;font-weight:800;color:#1F4E78">' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</span>" +
     '<span class="dpill">' + esc(goster(t.tarih)) + '</span><span class="dpill" style="background:#e8f0fb;color:#1F4E78;border-color:#cfe0f5">' + esc(t.seflik) + '</span><span class="not">' + (t.kalemler || []).length + " kalem</span>" +
     '<span style="flex:1"></span><button class="kucuk" data-tgx="' + t.id + '">📊 Excel</button><button class="kucuk" data-tgp="' + t.id + '">📄 PDF</button>' +
-    (t.seflik === seflikAdi() ? (tur === "ihale" ? '<button class="kucuk" data-tgd="' + t.id + '">✏ Düzelt</button>' : "") + '<button class="kucuk tehlike" data-tgs="' + t.id + '">🗑 Sil</button>' : "") + "</div>" + tablo(t) + "</div>").join("")
+    (t.seflik === seflikAdi() ? (tur === "ihale" ? '<button class="kucuk" data-tgd="' + t.id + '">✏ Düzelt</button>' : '<button class="kucuk ana" data-tgf="' + t.id + '">🔁 Plantum karşılığı gir</button>') + '<button class="kucuk tehlike" data-tgs="' + t.id + '">🗑 Sil</button>' : "") + "</div>" + tablo(t) + (tur === "genel" ? gtKarsilikBlok(t) : "") + "</div>").join("")
     : '<div class="kutu not">Bu aralıkta talep bulunamadı. Tarihleri genişletip tekrar <b>Listele</b>.</div>';
   const bul = id => l.find(x => x.id == id), excelVeri = t => ({ genel: tur === "genel", id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: (t.kalemler || []).map(k => ({ urun_kodu: tur === "genel" ? "" : k.urun_kodu, ad: k.ad, miktar: k.miktar, birim: k.birim, aciklama: k.aciklama, brans: k.brans, tesis: k.tesis })) });
   $$("#tgListe [data-tgx]").forEach(b => b.onclick = () => talepExcel(excelVeri(bul(b.dataset.tgx))));
   $$("#tgListe [data-tgp]").forEach(b => b.onclick = () => talepFormPdf(excelVeri(bul(b.dataset.tgp)), tur === "genel" ? bul(b.dataset.tgp) : null));
   $$("#tgListe [data-tgd]").forEach(b => b.onclick = () => talepDuzeltPencere(bul(b.dataset.tgd)));
+  $$("#tgListe [data-tgf]").forEach(b => b.onclick = () => gtKarsilikEditor(bul(b.dataset.tgf), b.closest(".kutu"), () => talepGecmisSayfa(tur)));
   $$("#tgListe [data-tgs]").forEach(b => b.onclick = async () => {
     const t = bul(b.dataset.tgs);
     if (tur === "ihale") return talepSil(t);
@@ -342,42 +337,109 @@ async function talepGecmisSayfa(tur) {
     bildir("Genel talep No " + t.id + " silindi."); talepGecmisSayfa(tur);
   });
   $("#tgPdf").onclick = () => {
-    const satir = talepler.map(t => '<div class="blok"><div class="bb"><b>' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</b> · " + esc(goster(t.tarih)) + " · " + esc(t.seflik) + "</div>" + tablo(t).replace(/ class="not"/g, "") + "</div>").join("");
+    const satir = talepler.map(t => '<div class="blok"><div class="bb"><b>' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</b> · " + esc(goster(t.tarih)) + " · " + esc(t.seflik) + "</div>" + tablo(t).replace(/ class="not"/g, "") + (tur === "genel" ? gtKarsilikBlok(t, true) : "") + "</div>").join("");
     tgPdfYazdir((tur === "genel" ? "GENEL TALEPLER" : "TALEP GEÇMİŞİ") + " " + goster(f.bas) + " - " + goster(f.bit), (tur === "genel" ? "GENEL TALEP LİSTESİ" : "İHALE TALEP LİSTESİ"), aralik + " · " + talepler.length + " talep, " + kalemSay + " kalem", satir || "<p>Kayıt yok.</p>");
+  };
+}
+/* ---- Genel talep: Plantuma yazılan karşılık ihale kalemleri (sonradan girilir; fatura bilgisi tutulmaz). FİYAT TUTULMAZ (Fatih: ihale dosyası değişecek). ---- */
+function tl(n) { return (+n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺"; }
+function gtKarsiliklar(t) {
+  const l = (t.karsiliklar || []).map(k => ({ urun_kodu: k.urun_kodu, ad: k.ad, birim: k.birim || "", miktar: +k.miktar || 0 }));
+  (t.kalemler || []).forEach(k => { if (k.karsilik_kodu) l.push({ urun_kodu: k.karsilik_kodu, ad: k.karsilik_ad, birim: k.karsilik_birim || "", miktar: +k.karsilik_miktar || 0, eski: true }); });
+  return l;
+}
+function gtFaturaBilgi(t) {
+  return ""; // fatura bilgisi gösterilmez (Fatih istedi)
+}
+function gtKarsilikBlok(t, pdf) {
+  const l = gtKarsiliklar(t), bilgi = gtFaturaBilgi(t);
+  if (!l.length) return '<div style="padding:10px 14px;background:#fff8ec;border-top:1px solid #f0dfbf;color:#8a5200"><b>🟠 Karşılık bekliyor</b> — Plantuma yazılan karşılık ihale kalemleri henüz girilmedi.' + (bilgi ? "<div style=\"margin-top:4px\">" + bilgi + "</div>" : "") + "</div>";
+  const th = pdf ? "border:1px solid #999;padding:4px;background:#ffe9c7" : TG_TH + ";background:#fff4e2;color:#8a5200", td = pdf ? "border:1px solid #999;padding:4px" : TG_TD + ";background:#fffaf0";
+  return '<div style="border-top:2px solid #f0dfbf"><div style="padding:8px 14px;background:#fff8ec;color:#8a5200;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b>🟢 Karşılık olarak ihaleden düşülenler</b><span style="font-size:12px">' + bilgi + "</span></div>" +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + th + ';width:110px">Kod</th><th style="' + th + '">İhale kalemi</th><th style="' + th + ';width:140px">Düşülen miktar</th></tr></thead><tbody>' +
+    l.map(k => '<tr><td style="' + td + '">' + esc(k.urun_kodu) + '</td><td style="' + td + ';font-weight:600">' + esc(k.ad) + '</td><td style="' + td + ';font-weight:700;color:#8a5200">' + k.miktar + " " + esc(k.birim) + "</td></tr>").join("") + "</tbody></table></div>";
+}
+async function gtKarsilikEditor(t, kart, yenile) {
+  if (!kart) return;
+  const eski = kart.querySelector(".gtEdit"); if (eski) { eski.remove(); return; }
+  try { if (!ihaleStok.length) await ihaleStokYukle(); } catch (e) {}
+  const satirlar = gtKarsiliklar(t).filter(k => !k.eski);
+  const kap = document.createElement("div"); kap.className = "gtEdit";
+  kap.style.cssText = "border-top:3px solid #1F4E78;background:#f8fbff;padding:12px 14px";
+  kap.innerHTML = '<div style="font-weight:800;color:#1F4E78;margin-bottom:4px">🔁 Plantuma yazılan karşılık ihale kalemleri — Genel Talep No ' + t.id + "</div>" +
+    '<div class="not" style="margin-bottom:8px">Talep edilen: ' + esc((t.kalemler || []).map(k => k.ad + " ×" + k.miktar + " " + (k.birim || "")).join(", ")) + "</div>" +
+    '<datalist id="dlGeIhale">' + ihaleStok.map(s => '<option value="' + esc(s.urun_kodu + " · " + s.ad) + '">kalan ' + s.kalan + " " + esc(s.birim || "") + "</option>").join("") + "</datalist>" +
+    '<table style="width:100%;border-collapse:collapse;background:#fff"><thead><tr><th style="' + TG_TH + '">Karşılık ihale kalemi (kod ya da ad yaz, listeden seç)</th><th style="' + TG_TH + ';width:140px">Düşülecek miktar</th><th style="' + TG_TH + ';width:40px"></th></tr></thead><tbody class="geT"></tbody>' +
+    '<tfoot><tr><td colspan="3" style="' + TG_TD + '"><button class="kucuk geEkle">+ kalem ekle</button></td></tr></tfoot></table>' +
+    '<div class="not" style="margin-top:6px">Plantuma yazdığın karşılık ihale kalemlerini ve miktarlarını gir. Kaydedince eski karşılıklar ihaleye geri döner, yenileri düşer.</div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="geIptal">Vazgeç</button>' + (satirlar.length ? '<button class="tehlike geTemizle">Karşılıkları kaldır</button>' : "") + '<button class="ana geKaydet">💾 Kaydet</button></div>';
+  kart.appendChild(kap);
+  const tbody = kap.querySelector(".geT");
+  const bul = v => { const kod = String(v || "").split(" · ")[0].trim(); return ihaleStok.find(s => s.urun_kodu === kod || s.ad === v); };
+  const ekle = k => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td style="' + TG_TD + '"><input data-k="ad" list="dlGeIhale" style="width:100%" value="' + esc(k ? k.urun_kodu + " · " + k.ad : "") + '"><div class="not geKalan"></div></td><td style="' + TG_TD + '"><input data-k="m" type="number" min="0" step="any" style="width:100%" value="' + (k ? k.miktar : "") + '"></td><td style="' + TG_TD + '"><button class="kucuk tehlike">✕</button></td>';
+    tbody.appendChild(tr);
+    const ad = tr.querySelector("[data-k=ad]");
+    const bilgi = () => { const s = bul(ad.value); tr.querySelector(".geKalan").textContent = s ? "ihalede kalan " + s.kalan + " " + (s.birim || "") : (ad.value ? "listeden seç" : ""); };
+    ad.oninput = bilgi; tr.querySelector("button").onclick = () => tr.remove(); bilgi();
+  };
+  (satirlar.length ? satirlar : [null]).forEach(ekle);
+  kap.querySelector(".geEkle").onclick = () => ekle(null);
+  kap.querySelector(".geIptal").onclick = () => kap.remove();
+  const kaydet = async liste => {
+    const g = n => kap.querySelector("[data-ge=" + n + "]").value.trim();
+    const { error } = await sbClient().rpc("genel_talep_karsilik", { p_id: t.id, p_fatura_no: null, p_fatura_tarihi: null, p_fatura_tutari: null, p_minerva_no: null,p_karsiliklar: liste });
+    if (error) { bildir("Kaydedilemedi: " + error.message, true); return; }
+    try { await ihaleStokYukle(); } catch (e) {}
+    bildir(liste.length ? "Karşılık kalemleri kaydedildi, ihaleden düştü." : "Karşılıklar kaldırıldı, ihaleye geri döndü."); yenile();
+  };
+  const tk = kap.querySelector(".geTemizle");
+  if (tk) tk.onclick = () => { if (confirm("Bu talebin karşılık kalemleri kaldırılsın mı? Miktarlar ihaleye geri döner.")) kaydet([]); };
+  kap.querySelector(".geKaydet").onclick = () => {
+    const liste = [];
+    for (const tr of tbody.querySelectorAll("tr")) {
+      const v = tr.querySelector("[data-k=ad]").value.trim(); if (!v) continue;
+      const s = bul(v); if (!s) { bildir(v + ": ihale listesinde yok, listeden seç.", true); return; }
+      const m = +tr.querySelector("[data-k=m]").value; if (!(m > 0)) { bildir(s.ad + ": miktar yaz.", true); return; }
+      liste.push({ urun_kodu: s.urun_kodu, ad: s.ad, birim: s.birim || "", miktar: m });
+    }
+    if (!liste.length) { bildir("En az bir karşılık kalemi gir (ya da Karşılıkları kaldır).", true); return; }
+    if (!confirm("Karşılık olarak ihaleden düşülecek:\n" + liste.map(k => "• " + k.ad + " × " + k.miktar + " " + k.birim).join("\n") + "\n\nKaydedilsin mi?")) return;
+    kaydet(liste);
   };
 }
 function tgKarsilikCiz(l, uyar, aralik) {
   const satirlar = [];
-  l.forEach(t => (t.kalemler || []).forEach(k => { if (k.karsilik_kodu && uyar(t, k)) satirlar.push({ t, k }); }));
-  const top = {}; satirlar.forEach(({ k }) => { const x = top[k.karsilik_kodu] = top[k.karsilik_kodu] || { kod: k.karsilik_kodu, ad: k.karsilik_ad, birim: k.karsilik_birim || "", m: 0, n: 0 }; x.m += +k.karsilik_miktar || 0; x.n++; });
+  l.forEach(t => { const kal = t.kalemler || [], ks = gtKarsiliklar(t); if (!kal.some(k => uyar(t, k)) && !ks.some(k => uyar(t, { ad: k.ad, urun_kodu: k.urun_kodu }))) return; ks.forEach(k => satirlar.push({ t, k, alinan: kal.map(x => x.ad + " ×" + x.miktar).join(", ") })); });
+  const top = {}; satirlar.forEach(({ k }) => { const x = top[k.urun_kodu] = top[k.urun_kodu] || { kod: k.urun_kodu, ad: k.ad, birim: k.birim, m: 0, n: 0 }; x.m += k.miktar; x.n++; });
   const toplar = Object.values(top).sort((a, b) => b.m - a.m);
-  const ana = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Tarih</th><th style="' + TG_TH + ';width:80px">Genel No</th><th style="' + TG_TH + '">Şeflik</th><th style="' + TG_TH + '">Alınan malzeme</th><th style="' + TG_TH + ';width:80px">Miktar</th>' +
-    '<th style="' + TG_TH + ';background:#fff4e2;color:#8a5200">Karşılık ihale kalemi</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:90px">Kod</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:100px">Düşülen</th><th style="' + TG_TH + ';width:120px">Tesis</th></tr></thead><tbody>' +
-    satirlar.map(({ t, k }) => '<tr><td style="' + TG_TD + '">' + esc(goster(t.tarih)) + '</td><td style="' + TG_TD + '">' + t.id + '</td><td style="' + TG_TD + '">' + esc(t.seflik) + '</td><td style="' + TG_TD + ';font-weight:600">' + esc(k.ad) + '</td><td style="' + TG_TD + '">' + esc(k.miktar) + " " + esc(k.birim || "") +
-      '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:600">' + esc(k.karsilik_ad) + '</td><td style="' + TG_TD + ';background:#fffaf0">' + esc(k.karsilik_kodu) + '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:700;color:#8a5200">' + esc(k.karsilik_miktar) + " " + esc(k.karsilik_birim || "") + '</td><td style="' + TG_TD + '">' + esc(k.tesis || "") + "</td></tr>").join("") + "</tbody></table>";
-  const ozet = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Kod</th><th style="' + TG_TH + '">İhale kalemi</th><th style="' + TG_TH + ';width:110px">Kaç kez</th><th style="' + TG_TH + ';width:140px">Toplam düşülen</th></tr></thead><tbody>' +
+  const ana = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Talep tarihi</th><th style="' + TG_TH + ';width:70px">Genel No</th><th style="' + TG_TH + '">Alınan malzeme</th>' +
+    '<th style="' + TG_TH + ';background:#fff4e2;color:#8a5200">Karşılık ihale kalemi</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:90px">Kod</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:110px">Düşülen</th><th style="' + TG_TH + ';width:150px">Şeflik</th></tr></thead><tbody>' +
+    satirlar.map(({ t, k, alinan }) => '<tr><td style="' + TG_TD + '">' + esc(goster(t.tarih)) + '</td><td style="' + TG_TD + '">' + t.id + '</td><td style="' + TG_TD + '" class="not">' + esc(alinan) +
+      '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:600">' + esc(k.ad) + '</td><td style="' + TG_TD + ';background:#fffaf0">' + esc(k.urun_kodu) + '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:700;color:#8a5200">' + k.miktar + " " + esc(k.birim) + '</td><td style="' + TG_TD + '">' + esc(t.seflik) + "</td></tr>").join("") + "</tbody></table>";
+  const ozet = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Kod</th><th style="' + TG_TH + '">İhale kalemi</th><th style="' + TG_TH + ';width:90px">Kaç kez</th><th style="' + TG_TH + ';width:160px">Toplam düşülen</th></tr></thead><tbody>' +
     toplar.map(x => '<tr><td style="' + TG_TD + '">' + esc(x.kod) + '</td><td style="' + TG_TD + ';font-weight:600">' + esc(x.ad) + '</td><td style="' + TG_TD + '">' + x.n + '</td><td style="' + TG_TD + ';font-weight:800;color:#8a5200">' + x.m + " " + esc(x.birim) + "</td></tr>").join("") + "</tbody></table>";
   const kart = (r, b, d) => '<div class="kutu" style="flex:1;min-width:150px;margin:0;border-top:4px solid ' + r + '"><div class="not">' + b + '</div><div style="font-size:24px;font-weight:800;color:' + r + '">' + d + "</div></div>";
-  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#b26a00", "Karşılık düşümü", satirlar.length) + kart("#1F4E78", "Farklı ihale kalemi", toplar.length) +
-    '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık: <b>' + esc(aralik) + "</b></div></div></div>";
+  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#b26a00", "Karşılık satırı", satirlar.length) + kart("#1F4E78", "Farklı ihale kalemi", toplar.length) +
+    '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık (talep tarihi): <b>' + esc(aralik) + "</b></div></div></div>";
   $("#tgListe").innerHTML = satirlar.length ? '<div class="kutu" style="padding:0;overflow:hidden;margin-bottom:12px"><div style="padding:10px 14px;background:#fff8ec;border-bottom:1px solid #f0dfbf;font-weight:800;color:#8a5200">🔁 Alınan malzemeye karşılık ihaleden düşülenler</div>' + ana + "</div>" +
     '<div class="kutu" style="padding:0;overflow:hidden"><div style="padding:10px 14px;background:#f6f9fc;border-bottom:1px solid #e3e9f0;font-weight:800;color:#1F4E78">Σ İhale kalemi bazında toplam</div>' + ozet + "</div>"
-    : '<div class="kutu not">Bu aralıkta karşılık düşümü yok.</div>';
+    : '<div class="kutu not">Bu aralıkta karşılık düşümü yok. Karşılıklar, <b>📜 Genel talepler</b> sekmesinde "🔁 Plantum karşılığı gir" ile girilir.</div>';
   const f = TG_FILTRE.karsilik;
-  $("#tgPdf").onclick = () => tgPdfYazdir("KARSILIK DUSUMLERI " + goster(f.bas) + " - " + goster(f.bit), "İHALE KALEMİNDEN KARŞILIK DÜŞÜM LİSTESİ", aralik + " · " + satirlar.length + " düşüm",
-    satirlar.length ? '<div class="blok">' + ana + '</div><div class="blok"><div class="bb"><b>İhale kalemi bazında toplam</b></div>' + ozet + "</div>" : "<p>Kayıt yok.</p>");
-}
-// Tek talebin PDF'i (talep formu görünümünde; genel talepte karşılıklar ayrı tabloda)
+  $("#tgPdf").onclick = () => tgPdfYazdir("KARSILIK DUSUMLERI " + goster(f.bas) + " - " + goster(f.bit), "İHALE KALEMİNDEN KARŞILIK DÜŞÜM LİSTESİ", aralik + " · " + satirlar.length + " satır",
+    satirlar.length ? '<div class="blok">' + ana.replace(/ class="not"/g, "") + '</div><div class="blok"><div class="bb"><b>İhale kalemi bazında toplam</b></div>' + ozet + "</div>" : "<p>Kayıt yok.</p>");
+}// Tek talebin PDF'i (talep formu görünümünde; genel talepte karşılıklar ayrı tabloda)
 function talepFormPdf(t, genelKayit) {
   const th = "border:1px solid #000;background:#ccffcc;padding:4px;font-size:10pt;text-align:center", td = "border:1px solid #000;padding:4px;font-size:10pt;text-align:center;vertical-align:middle";
   let h = '<div style="text-align:center;font-size:13pt">T.C<br>İSTANBUL BÜYÜKŞEHİR BELEDİYE BAŞKANLIĞI<br><span style="font-size:11pt">Destek Hizmetleri Dairesi Başkanlığı İşletmeler Şube Müdürlüğü</span></div>' +
     '<div style="margin:14px 0 10px;font-size:10pt">BİRİM ADI &nbsp;&nbsp;&nbsp;: İşletmeler Müdürlüğü - ' + esc(t.seflik) + "<br>TALEP TARİHİ : " + esc(goster(t.tarih)) + "<br>" + (t.genel ? "GENEL TALEP NO" : "TALEP NO") + " &nbsp;&nbsp;: " + t.id + "</div>" +
     '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["S.N", "ÜRÜN KODU", "MALZEMENİN CİNSİ", "MİKTAR", "BİRİM", "AÇIKLAMA", "BRANŞ", "TESİS"].map(x => '<th style="' + th + '">' + x + "</th>").join("") + "</tr></thead><tbody>" +
     t.kalemler.map((k, i) => "<tr>" + [i + 1, k.urun_kodu || "", k.ad, k.miktar, k.birim || "", k.aciklama || "", k.brans || "", k.tesis || ""].map((v, j) => '<td style="' + td + (j === 2 || j === 5 ? ";text-align:left" : "") + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
-  const kars = genelKayit ? (genelKayit.kalemler || []).filter(k => k.karsilik_kodu) : [];
-  if (kars.length) h += '<div style="margin:16px 0 6px;font-weight:bold;font-size:10pt">Karşılık olarak ihaleden düşülen kalemler (kurum içi kayıt)</div><table style="width:100%;border-collapse:collapse"><thead><tr>' +
-    ["Alınan malzeme", "Miktar", "Karşılık ihale kalemi", "Kod", "Düşülen"].map(x => '<th style="' + th + ';background:#ffe9c7">' + x + "</th>").join("") + "</tr></thead><tbody>" +
-    kars.map(k => "<tr>" + [k.ad, k.miktar + " " + (k.birim || ""), k.karsilik_ad, k.karsilik_kodu, k.karsilik_miktar + " " + (k.karsilik_birim || "")].map((v, j) => '<td style="' + td + (j === 0 || j === 2 ? ";text-align:left" : "") + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
+  const kars = genelKayit ? gtKarsiliklar(genelKayit) : [];
+  if (kars.length) h += '<div style="margin:12px 0 6px;font-weight:bold;font-size:10pt">Karşılık olarak ihaleden düşülen kalemler (kurum içi kayıt)</div><table style="width:100%;border-collapse:collapse"><thead><tr>' +
+    ["Kod", "İhale kalemi", "Düşülen"].map(x => '<th style="' + th + ';background:#ffe9c7">' + x + "</th>").join("") + "</tr></thead><tbody>" +
+    kars.map(k => "<tr>" + [k.urun_kodu, k.ad, k.miktar + " " + (k.birim || "")].map((v, j) => '<td style="' + td + (j === 1 ? ";text-align:left" : "") + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
   tgYazdir((t.genel ? "GENEL TALEP No " : "TALEP No ") + t.id + " - " + goster(t.tarih), h, true);
 }
 function tgPdfYazdir(dosya, baslik, alt, govde) {
