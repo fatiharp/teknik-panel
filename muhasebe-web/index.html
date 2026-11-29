@@ -71,6 +71,33 @@
   async function handleKaydet(h) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
   async function handleOku() { try { const db = await idb(); return await new Promise(res => { const t = db.transaction("h", "readonly"); const q = t.objectStore("h").get(KEY); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function izinVar(h, istek) { const o = { mode: "readwrite" }; if ((await h.queryPermission(o)) === "granted") return true; if (!istek) return false; return (await h.requestPermission(o)) === "granted"; }
+  // Kayıtlı klasörler (2026-11-29o): Avrupa + Atölye klasörleri aynı bilgisayarda; menüden geçiş.
+  async function listeOku() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("h", "readonly").objectStore("h").get("liste"); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch (e) { return []; } }
+  async function listeYaz(l) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(l, "liste"); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  async function listeyeEkle(h) {
+    const l = await listeOku();
+    for (const x of l) { try { if (await x.isSameEntry(h)) return; } catch (e) {} }
+    l.push(h); try { await listeYaz(l); } catch (e) {}
+  }
+  function ortakOturumTemizle() { try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+  async function klasoreGec(h) {
+    if (!(await izinVar(h, true))) { hataEl.textContent = "Klasöre izin verilmedi."; return; }
+    if (!(await gecerliKok(h))) { hataEl.textContent = h.name + " klasörü bulunamadı ya da kayıt klasörü değil."; return; }
+    const once = await handleOku(); let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
+    await handleKaydet(h); await listeyeEkle(h);
+    if (!ayni) ortakOturumTemizle();   // başka şefliğin ortak alan girişi taşınmasın
+    location.hash = "#ana"; location.reload();
+  }
+  window.klasorDegistir = async function () {
+    const l = await listeOku(), aktif = DK.handle;
+    let html = "<p>Hangi şefliğin kayıtlarıyla çalışacaksın?</p>";
+    for (let i = 0; i < l.length; i++) { let a = false; try { a = !!(aktif && await l[i].isSameEntry(aktif)); } catch (e) {} html += '<div><button data-kl="' + i + '" style="min-width:260px' + (a ? ";opacity:.6" : "") + '">📁 ' + l[i].name + (a ? " (açık)" : "") + "</button></div>"; }
+    html += '<div><button class="ikinci" id="klBaska" style="margin-left:0">+ Başka klasör seç</button> <button class="ikinci" id="klVazgec">Vazgeç</button></div>';
+    goster(html);
+    icerik.querySelectorAll("[data-kl]").forEach(b => b.onclick = () => klasoreGec(l[+b.dataset.kl]));
+    document.getElementById("klBaska").onclick = klasorSec;
+    document.getElementById("klVazgec").onclick = kapat;
+  };
   async function gecerliKok(h) { try { await h.getDirectoryHandle("2-KAYITLAR"); return true; } catch (e) { return false; } }
 
   function goster(html) { kapi.hidden = false; icerik.innerHTML = html; hataEl.textContent = ""; }
@@ -78,7 +105,10 @@
 
   async function basla(h) {
     DK.handle = h; kapat();
-    document.getElementById("durum").textContent = "📁 " + (h.name || "klasör");
+    const du = document.getElementById("durum");
+    du.innerHTML = ""; du.append("📁 " + (h.name || "klasör") + " ");
+    const kd = document.createElement("a"); kd.href = "javascript:void 0"; kd.textContent = "· Değiştir"; kd.style.cssText = "color:#ffd58a;text-decoration:none"; kd.onclick = window.klasorDegistir; du.append(kd);
+    listeyeEkle(h);
     await window.baslat();
   }
 
@@ -89,7 +119,10 @@
     catch (e) { return; } // kullanıcı vazgeçti
     if (!(await gecerliKok(h))) { hataEl.textContent = "Bu klasör programın kayıt klasörü değil (içinde 2-KAYITLAR yok). Lütfen TEKNİK PANEL ya da ATÖLYE PANEL klasörünü seç."; return; }
     if (!(await izinVar(h, true))) { hataEl.textContent = "Klasöre yazma izni verilmedi."; return; }
-    try { await handleKaydet(h); } catch (e) {}
+    let once = null; try { once = await handleOku(); } catch (e) {}
+    let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
+    try { await handleKaydet(h); await listeyeEkle(h); } catch (e) {}
+    if (DK.handle) { if (!ayni) ortakOturumTemizle(); location.hash = "#ana"; location.reload(); return; }   // program açıkken klasör değişti
     basla(h);
   }
 
@@ -100,7 +133,7 @@
     document.getElementById("btnSec").onclick = klasorSec;
   }
   function ekranDevam(h) {
-    goster('<p>Hoş geldin. Kayıtlarına erişmek için devam et.</p><button id="btnDevam">Devam et</button> <button class="ikinci" id="btnBaska">Başka klasör seç</button>');
+    goster('<p>Hoş geldin. Kayıtlarına erişmek için devam et.</p><button id="btnDevam">Devam et (' + h.name + ')</button> <button class="ikinci" id="btnBaska">Başka klasör seç</button>');
     document.getElementById("btnDevam").onclick = async () => { if (await izinVar(h, true) && await gecerliKok(h)) basla(h); else ekranSec(); };
     document.getElementById("btnBaska").onclick = klasorSec;
   }
@@ -125,7 +158,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-11-29n";
+  const SURUM = "2026-11-29o";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

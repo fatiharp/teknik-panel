@@ -1419,6 +1419,13 @@ async function sbGiris() {
   if (!SB_SEF) {
     const r = await sb.rpc("benim_seflik"); if (r.error) throw new Error(r.error.message);
     SB_SEF = r.data || null; SB_KULLANICI = String(data.session.user.email || "").split("@")[0];
+    // 2026-11-29o: açık klasörün şefliği ile ortak alan kullanıcısı uyuşmazsa (Avrupa klasöründe atolye girişi gibi) oturumu kapat, yeniden sor.
+    const ilk = s => String(s || "").trim().split(/\s+/)[0].toLocaleLowerCase("tr-TR");
+    if (SB_SEF && ilk(SB_SEF) !== ilk(sef("sefAdi"))) {
+      try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+      const bulunan = SB_SEF; SB_SEF = null; SB_KULLANICI = "";
+      throw new Error("Açık klasör " + sef("sefAdi") + ", ama ortak alan girişi " + bulunan + ". Doğru şeflik kullanıcısıyla tekrar gir.");
+    }
   }
   return !!SB_SEF;
 }
