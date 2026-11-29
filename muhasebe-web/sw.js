@@ -3,7 +3,7 @@
 const AD = "muhasebe-v2";
 const DOSYALAR = ["./", "index.html", "stil.css", "veri_katmani.js", "uygulama.js", "saha.js", "ortak.js", "depo.js", "evrak.js", "jszip.min.js", "formlar/logo_ibb.png", "formlar/logo_sosyal_tesisler.jpg",
   "sablonlar/izin_formu.xlsx", "sablonlar/zimmet_tutanak.xlsx", "sablonlar/talep_sablonu.xlsx", "formlar/bogazici-logo1.jpeg", "formlar/bogazici-logo2.jpeg",
-  "manifest.webmanifest", "formlar/favicon.png", "formlar/simge-192.png", "formlar/simge-512.png"];
+  "manifest.webmanifest", "formlar/tp-favicon.png", "formlar/tp-192.png", "formlar/tp-512.png", "formlar/tp-512-maskable.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(AD).then(c => c.addAll(DOSYALAR)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== AD).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

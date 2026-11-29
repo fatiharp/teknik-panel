@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1F4E78">
 <link rel="stylesheet" href="stil.css">
-<link rel="icon" type="image/png" href="formlar/favicon.png">
+<link rel="icon" type="image/png" href="formlar/tp-favicon.png">
 <style>
 #kapi{position:fixed;inset:0;background:#eef3f8;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 #kapi .kutu{max-width:520px;width:100%;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.12);padding:26px 28px;text-align:center}
@@ -125,7 +125,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-11-29m";
+  const SURUM = "2026-11-29n";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
