@@ -1389,7 +1389,52 @@ const SB_KEY = "sb_publishable_dfouaK3GykJsWHGxOBWKyQ_tPcPfe5b";
 let SB = null;
 function sbClient() { if (!SB) { if (!window.supabase) return null; SB = window.supabase.createClient(SB_URL, SB_KEY); } return SB; }
 const SEFLIKLER = ["Avrupa Yakası Bakım Şefliği", "Anadolu Yakası Bakım Şefliği", "Atölyeler Şefliği"];
-function seflikAdi() { return (V.ayarlar && V.ayarlar.seflik) || SEFLIKLER[0]; }
+// Ortak alan girişi (2026-11-29): şeflik artık seçilmez, Supabase kullanıcısından gelir (seflik_kullanici tablosu, benim_seflik()).
+// Kullanıcı adı "atolye" → atolye@teknikpanel.app. Oturum tarayıcıda hatırlanır. Kimse başka şeflik adına işlem yapamaz (sunucu kontrol eder).
+let SB_SEF = null, SB_KULLANICI = "";
+function seflikAdi() { return SB_SEF || ""; }
+function sbEposta(ad) { ad = String(ad || "").trim().toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ş/g, "s").replace(/ç/g, "c").replace(/ğ/g, "g"); return ad.includes("@") ? ad : ad + "@teknikpanel.app"; }
+async function sbGiris() {
+  const sb = sbClient(); if (!sb) throw new Error("Supabase yüklenemedi (internet gerekli).");
+  const { data } = await sb.auth.getSession();
+  if (!data || !data.session) { SB_SEF = null; return false; }
+  if (!SB_SEF) {
+    const r = await sb.rpc("benim_seflik"); if (r.error) throw new Error(r.error.message);
+    SB_SEF = r.data || null; SB_KULLANICI = String(data.session.user.email || "").split("@")[0];
+  }
+  return !!SB_SEF;
+}
+function sbGirisEkrani(sonra) {
+  $("#icerik").innerHTML = '<div class="ust"><h1>🔐 Ortak alan girişi</h1></div><div class="kutu" style="max-width:440px">' +
+    '<div class="not" style="margin-bottom:10px">İhale / Talep, Transfer ve Ortak tesis listesi 3 şeflikte ortaktır. Şefliğinin kullanıcı adı ve şifresiyle gir. Bir kez girince bu bilgisayar hatırlar.<br>Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div>' +
+    '<form id="gf" class="form" style="grid-template-columns:1fr"><div><label>Kullanıcı adı</label><input name="k" autocomplete="username" placeholder="avrupa / atolye / anadolu"></div>' +
+    '<div><label>Şifre</label><input name="s" type="password" autocomplete="current-password"></div><div><button class="ana" type="submit">Giriş</button></div><div class="eksi" id="gHata"></div></form></div>';
+  $("#gf").onsubmit = async e => {
+    e.preventDefault(); const f = e.target; $("#gHata").textContent = "";
+    try {
+      const sb = sbClient();
+      const { error } = await sb.auth.signInWithPassword({ email: sbEposta(f.k.value), password: f.s.value });
+      if (error) throw new Error(/invalid login/i.test(error.message) ? "Kullanıcı adı ya da şifre yanlış." : error.message);
+      SB_SEF = null;
+      if (!(await sbGiris())) { await sb.auth.signOut(); throw new Error("Bu kullanıcı bir şefliğe bağlanmamış."); }
+      bildir("Giriş yapıldı: " + SB_SEF); sonra();
+    } catch (x) { $("#gHata").textContent = x.message; }
+  };
+}
+async function sbCikis() {
+  if (!confirm("Ortak alandan çıkış yapılsın mı? Tekrar girmek için şifre gerekir.")) return;
+  try { await sbClient().auth.signOut(); } catch (e) {}
+  SB_SEF = null; SB_KULLANICI = ""; bildir("Ortak alandan çıkış yapıldı."); git();
+}
+function ortakSayfa(ciz) {
+  $("#icerik").innerHTML = '<div class="kutu">Ortak alana bağlanıyor…</div>';
+  (async () => {
+    try { if (await sbGiris()) ciz(); else sbGirisEkrani(ciz); }
+    catch (e) { $("#icerik").innerHTML = '<div class="kutu eksi">Ortak alana bağlanılamadı: ' + esc(e.message) + ' <button id="oTekrar">Tekrar dene</button></div>'; const t = $("#oTekrar"); if (t) t.onclick = () => ortakSayfa(ciz); }
+  })();
+}
+function ortakRozet() { return '<span class="dpill" style="background:#e8f0fb;color:#1F4E78;border-color:#cfe0f5">🔐 ' + esc(seflikAdi()) + '</span> <button id="oCikis" class="kucuk">Çıkış</button>'; }
+function ortakRozetBagla() { const b = $("#oCikis"); if (b) b.onclick = sbCikis; }
 let ihaleStok = [], ihaleArama = "", ihaleKategori = "", talepSepet = [], talepTesis = "", talepBrans = "";
 
 async function ihaleStokYukle() {
@@ -1404,11 +1449,11 @@ async function ihaleStokYukle() {
   }
   ihaleStok = hepsi;
 }
-SAYFALAR.ihale = function () {
+SAYFALAR.ihale = function () { ortakSayfa(ihaleCiz); };
+function ihaleCiz() {
   $("#icerik").innerHTML =
-    '<div class="ust"><h1>İhale / Talep</h1>' +
-    '<span class="dpill" style="background:#e8f0fb;color:#1F4E78;border-color:#cfe0f5">' + esc(seflikAdi()) + '</span>' +
-    '<button id="iSeflik">Şeflik seç</button> <button id="iYenile">🔄 Yenile</button> <button id="iGecmis">📜 Talep geçmişi</button></div>' +
+    '<div class="ust"><h1>İhale / Talep</h1>' + ortakRozet() +
+    ' <button id="iYenile">🔄 Yenile</button> <button id="iGecmis">📜 Talep geçmişi</button></div>' +
     '<div class="not" style="margin-top:-6px;margin-bottom:10px">Ortak ihale stoğu — 3 şeflik aynı listeyi görür. Talep oluşturunca <b>kalan</b> düşer ve talep formu Excel olarak iner. <b>İnternet gerekir.</b></div>' +
     '<div id="iDurum" class="kutu">Stok yükleniyor…</div>' +
     '<div id="iGovde" hidden>' +
@@ -1417,7 +1462,7 @@ SAYFALAR.ihale = function () {
       '<div class="kutu" style="padding:8px;overflow:auto;max-height:52vh"><table class="ptablo" style="width:100%"><thead><tr>' +
       '<th style="width:88px">Kod</th><th>Malzeme</th><th style="width:64px">Birim</th><th style="width:60px">Kalan</th><th style="width:150px"></th></tr></thead><tbody id="iTablo"></tbody></table></div>' +
     '</div>';
-  $("#iSeflik").onclick = seflikSec;
+  ortakRozetBagla();
   $("#iYenile").onclick = () => SAYFALAR.ihale();
   $("#iGecmis").onclick = talepGecmis;
   (async () => {
@@ -1450,7 +1495,7 @@ function sepetCiz() {
   const el = $("#iSepet"); if (!el) return;
   if (!talepSepet.length) { el.innerHTML = ""; return; }
   el.innerHTML = '<div class="kutu" style="background:#f7fbf8;border-color:#cfe8d6"><div class="ust" style="margin-bottom:8px"><h2 style="margin:0;font-size:16px">🧾 Talep sepeti (' + talepSepet.length + ')</h2>' +
-    '<input id="tTesis" placeholder="Tesis (ör. FLORYA)" style="max-width:180px" value="' + esc(talepTesis) + '"><input id="tBrans" placeholder="Branş (ör. HIRDAVAT)" style="max-width:180px" value="' + esc(talepBrans) + '">' +
+    '<input id="tTesis" list="dlOrtakTesis" placeholder="Tesis (ör. FLORYA)" style="max-width:220px" value="' + esc(talepTesis) + '">' + ortakTesisDatalist() + '<input id="tBrans" placeholder="Branş (ör. HIRDAVAT)" style="max-width:180px" value="' + esc(talepBrans) + '">' +
     '<button class="ana" id="tOlustur">✓ Talep oluştur + Excel</button> <button id="tTemizle">Temizle</button></div>' +
     '<table class="ptablo" style="width:100%"><thead><tr><th>Malzeme</th><th style="width:90px">Miktar</th><th style="width:60px">Birim</th><th>Açıklama</th><th style="width:40px"></th></tr></thead><tbody>' +
     talepSepet.map((it, i) => '<tr><td>' + esc(it.ad) + ' <span class="not">(' + esc(it.urun_kodu) + ', kalan ' + it.kalan + ')</span></td>' +
@@ -1509,7 +1554,7 @@ async function talepGecmis() {
     pencereAc('<h2>📜 Son talepler (' + l.length + ')</h2><div class="not" style="margin-bottom:8px">Sil → malzemeler stoğa GERİ eklenir. Düzelt → miktarları değiştir, stok farkı kendiliğinden ayarlanır.</div>' + (l.length ? '<div style="max-height:58vh;overflow:auto">' + l.map(t => {
       const kal = (t.kalemler || []), adet = kal.reduce((s, k) => s + (+k.miktar || 0), 0);
       return '<div class="kutu" style="margin-bottom:8px"><div class="ust" style="margin:0 0 6px"><b>No ' + t.id + '</b> · ' + esc(t.seflik || "") + ' · ' + esc(goster(t.tarih)) + ' <span class="not">(' + kal.length + ' kalem, ' + adet + ' adet)</span>' +
-        '<span style="margin-left:auto"></span><button class="kucuk" data-tx="' + t.id + '">📄 Excel</button> <button class="kucuk" data-tduz="' + t.id + '">✏ Düzelt</button> <button class="kucuk tehlike" data-tsil="' + t.id + '">🗑 Sil</button></div>' +
+        '<span style="margin-left:auto"></span><button class="kucuk" data-tx="' + t.id + '">📄 Excel</button>' + (t.seflik === seflikAdi() ? ' <button class="kucuk" data-tduz="' + t.id + '">✏ Düzelt</button> <button class="kucuk tehlike" data-tsil="' + t.id + '">🗑 Sil</button>' : ' <span class="not">başka şefliğin talebi</span>') + '</div>' +
         '<div class="not">' + kal.map(k => esc(k.ad) + " ×" + k.miktar).join(", ") + '</div></div>';
     }).join("") + '</div>' : '<div class="not">Henüz talep yok.</div>') + '<div class="pencere-alt"><button id="tgKapat">Kapat</button></div>');
     $("#tgKapat").onclick = pencereKapat;
