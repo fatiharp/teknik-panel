@@ -109,7 +109,7 @@ async function transferCiz() {
     $("#trListe").innerHTML = (l.length ? '<div class="not" style="margin-bottom:6px">' + l.length + " kayıt" + (bek ? ", <b>" + bek + " bekliyor</b>" : "") + "</div>" +
       '<table class="ptablo" style="width:100%"><thead><tr><th style="width:120px">Tarih</th><th>' + (trSekme === "gelen" ? "İsteyen" : "İstenen") + '</th><th>Malzeme</th><th style="width:110px">Miktar</th><th style="width:110px">Durum</th><th style="width:170px"></th></tr></thead><tbody>' +
       l.map(x => '<tr><td class="not">' + tarih(x.talep_tarihi) + "</td><td>" + esc(trSekme === "gelen" ? x.talep_eden : x.gonderen) + (x.talep_eden_kisi ? '<div class="not">' + esc(x.talep_eden_kisi) + "</div>" : "") + "</td>" +
-        "<td><b>" + esc(x.ad) + "</b>" + (x.urun_kodu ? ' <span class="not">(' + esc(x.urun_kodu) + ")</span>" : "") + (x.aciklama ? '<div class="not">' + esc(x.aciklama) + "</div>" : "") + "</td>" +
+        "<td><b>" + esc(x.ad) + "</b>" + (x.urun_kodu ? ' <span class="not">(' + esc(x.urun_kodu) + ")</span>" : "") + (x.dogrudan ? '<div><span class="dpill" style="background:#fff4e2;color:#8a5200;border-color:#f0dfbf">Doğrudan kullanım → ' + esc(x.kullanim_yeri || "") + "</span></div>" : "") + (x.aciklama ? '<div class="not">' + esc(x.aciklama) + "</div>" : "") + "</td>" +
         "<td>" + esc(x.istenen) + " " + esc(x.birim || "") + (x.durum === "Gönderildi" && x.gonderilen != null && +x.gonderilen !== +x.istenen ? '<div class="not">gönderilen: ' + esc(x.gonderilen) + "</div>" : "") + "</td>" +
         '<td style="font-weight:700;color:' + renk(x.durum) + '">' + esc(x.durum) + (x.cevap ? '<div class="not" style="font-weight:400">' + esc(x.cevap) + "</div>" : "") + (x.cevap_tarihi ? '<div class="not" style="font-weight:400">' + tarih(x.cevap_tarihi) + "</div>" : "") + "</td>" +
         '<td class="sag">' + (x.durum !== "Bekliyor" ? "" : trSekme === "gelen" ? '<button class="kucuk ana" data-trg="' + x.id + '">✔ Gönderdim</button> <button class="kucuk tehlike" data-trr="' + x.id + '">Reddet</button>' : '<button class="kucuk tehlike" data-tri="' + x.id + '">İptal</button>') + "</td></tr>").join("") + "</tbody></table>"
@@ -124,23 +124,43 @@ async function transferCiz() {
   } catch (e) { $("#trListe").innerHTML = '<span class="eksi">Liste alınamadı: ' + esc(e.message) + "</span>"; }
 }
 async function transferPencere() {
+  // Malzeme, istenen şefliğin DEPOSUNDA olanlardan seçilir (depo_stok_seflik); ihale stoğuyla ilgisi yok.
   const digerler = SEFLIKLER.filter(s => s !== seflikAdi());
-  let stok = []; try { if (!ihaleStok.length) await ihaleStokYukle(); stok = ihaleStok; } catch (e) {}
-  pencereAc('<h2>📤 Başka şeflikten malzeme iste</h2><form id="trf" class="form">' +
+  let stok = [];
+  pencereAc('<h2>📤 Başka şeflikten malzeme iste</h2><div class="not" style="margin-bottom:8px">Malzeme karşı şefliğin <b>deposundan</b> gelir; gönderince onların deposundan düşer, senin deponda artar. İhale stoğu değişmez.</div><form id="trf" class="form">' +
     '<div class="tam"><label>Kimden istiyorsun?</label><select name="gonderen">' + digerler.map(s => "<option>" + esc(s) + "</option>").join("") + "</select></div>" +
-    '<div class="tam"><label>Malzeme (ihale listesinden seç ya da yaz)</label><input name="ad" list="dlTrStok" placeholder="ör. Menteşe 35 mm"></div>' +
-    '<datalist id="dlTrStok">' + stok.map(s => '<option value="' + esc(s.ad) + '">' + esc(s.urun_kodu) + "</option>").join("") + "</datalist>" +
-    '<div><label>Miktar</label><input name="miktar" type="number" min="1" step="any" value="1"></div><div><label>Birim</label><input name="birim" placeholder="ADET"></div>' +
+    '<div class="tam"><label>Malzeme (karşı şefliğin deposundakiler)</label><input name="ad" list="dlTrStok" autocomplete="off" placeholder="Yükleniyor…"></div><datalist id="dlTrStok"></datalist>' +
+    '<div><label>Miktar</label><input name="miktar" type="number" min="1" step="any" value="1"></div><div><label>Birim</label><input name="birim" readonly></div>' +
+    '<div class="tam not" id="trBilgi"></div>' +
+    '<div class="tam" style="background:#fff8ec;border:1px solid #f0dfbf;border-radius:8px;padding:8px 10px"><label style="display:flex;gap:8px;align-items:center;font-weight:600;color:#8a5200"><input type="checkbox" name="dogrudan"> Depoya girmeden doğrudan kullanılacak</label>' +
+    '<div id="trYerKap" hidden style="margin-top:6px"><label>Kullanılacağı yer (tesis)</label><input name="yer" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + '</div>' +
+    '<div class="not" style="margin-top:4px">İşaretlersen malzeme gelince senin deponda görünmez; sadece karşı şefliğin deposundan düşer.</div></div>' +
     '<div class="tam"><label>Açıklama (isteğe bağlı)</label><input name="aciklama" placeholder="ör. Florya mutfak için acil"></div>' +
     '<div class="tam"><label>İsteyen kişi</label><input name="kisi" value="' + esc((V.ayarlar && V.ayarlar.transferKisi) || "") + '" placeholder="Ad Soyad"></div></form>' +
     '<div class="pencere-alt"><button id="trIptal">Vazgeç</button><button class="ana" id="trGonder">İsteği gönder</button></div>');
   $("#trIptal").onclick = pencereKapat;
   const f = $("#trf");
-  f.ad.oninput = () => { const s = stok.find(x => x.ad === f.ad.value); if (s && !f.birim.value) f.birim.value = s.birim || ""; };
+  const bul = () => stok.find(x => x.ad === f.ad.value.trim());
+  const bilgi = () => { const s = bul(); f.birim.value = s ? s.birim || "" : ""; $("#trBilgi").innerHTML = s ? "Karşı depoda: <b>" + s.stok + " " + esc(s.birim || "") + "</b>" + (s.urun_kodu ? " · kod " + esc(s.urun_kodu) : "") : (f.ad.value.trim() ? '<span class="eksi">Bu malzeme karşı şefliğin deposunda yok. Listeden seç.</span>' : ""); };
+  const yukle = async () => {
+    f.ad.value = ""; f.ad.placeholder = "Yükleniyor…"; $("#dlTrStok").innerHTML = ""; bilgi();
+    const { data, error } = await sbClient().rpc("depo_stok_seflik", { p_seflik: f.gonderen.value });
+    if (error) { $("#trBilgi").innerHTML = '<span class="eksi">Depo listesi alınamadı: ' + esc(error.message) + "</span>"; return; }
+    stok = (data || []).map(s => ({ urun_kodu: s.urun_kodu || "", ad: s.ad, birim: s.birim, stok: +s.stok }));
+    $("#dlTrStok").innerHTML = stok.map(s => '<option value="' + esc(s.ad) + '">depoda ' + s.stok + " " + esc(s.birim || "") + "</option>").join("");
+    f.ad.placeholder = stok.length ? "Listeden seç (" + stok.length + " çeşit malzeme)" : "Bu şefliğin deposunda malzeme yok";
+  };
+  f.gonderen.onchange = yukle; f.ad.oninput = bilgi;
+  f.dogrudan.onchange = () => { $("#trYerKap").hidden = !f.dogrudan.checked; };
+  await yukle();
   $("#trGonder").onclick = async () => {
-    const s = stok.find(x => x.ad === f.ad.value.trim());
-    const p = { p_gonderen: f.gonderen.value, p_urun_kodu: s ? s.urun_kodu : "", p_ad: f.ad.value.trim(), p_birim: f.birim.value.trim(), p_miktar: +f.miktar.value, p_aciklama: f.aciklama.value.trim(), p_kisi: f.kisi.value.trim() };
-    if (!p.p_ad || !(p.p_miktar > 0)) { bildir("Malzeme ve miktarı yaz.", true); return; }
+    const s = bul();
+    if (!s) { bildir("Malzemeyi karşı şefliğin depo listesinden seç.", true); return; }
+    const m = +f.miktar.value;
+    if (!(m > 0)) { bildir("Miktarı yaz.", true); return; }
+    if (m > s.stok && !confirm("Karşı depoda " + s.stok + " " + (s.birim || "") + " var, sen " + m + " istiyorsun. Yine de istensin mi? (Gönderirken depolarında olandan fazlası gönderilemez.)")) return;
+    const p = { p_gonderen: f.gonderen.value, p_urun_kodu: s.urun_kodu, p_ad: s.ad, p_birim: s.birim || "", p_miktar: m, p_aciklama: f.aciklama.value.trim(), p_kisi: f.kisi.value.trim(), p_dogrudan: f.dogrudan.checked, p_yer: f.dogrudan.checked ? f.yer.value.trim() : null };
+    if (p.p_dogrudan && !p.p_yer) { bildir("Doğrudan kullanılacaksa kullanılacağı yeri yaz.", true); return; }
     $("#trGonder").disabled = true;
     const { error } = await sbClient().rpc("transfer_iste", p);
     if (error) { bildir("Gönderilemedi: " + error.message, true); $("#trGonder").disabled = false; return; }
@@ -152,11 +172,12 @@ function transferCevapPencere(x, durum) {
   if (!x) return;
   const gonder = durum === "Gönderildi";
   pencereAc("<h2>" + (gonder ? "✔ Gönderildi olarak işaretle" : "Reddet") + '</h2><div class="not" style="margin-bottom:8px"><b>' + esc(x.talep_eden) + "</b> istiyor: " + esc(x.ad) + " — " + esc(x.istenen) + " " + esc(x.birim || "") + "</div>" +
-    '<form id="trc" class="form">' + (gonder ? '<div><label>Gönderilen miktar</label><input name="miktar" type="number" min="0" step="any" value="' + esc(x.istenen) + '"></div>' : "") +
+    '<div class="not" id="trcStok" style="margin-bottom:6px"></div><form id="trc" class="form">' + (gonder ? '<div><label>Gönderilen miktar</label><input name="miktar" type="number" min="0" step="any" value="' + esc(x.istenen) + '"></div>' : "") +
     '<div class="tam"><label>' + (gonder ? "Not (isteğe bağlı)" : "Reddetme sebebi") + '</label><input name="cevap" placeholder="' + (gonder ? "ör. Servis aracıyla gönderildi" : "ör. Depoda yok") + '"></div>' +
     '<div class="tam"><label>İşlemi yapan</label><input name="kisi" value="' + esc((V.ayarlar && V.ayarlar.transferKisi) || "") + '"></div></form>' +
     '<div class="pencere-alt"><button id="trcIptal">Vazgeç</button><button class="' + (gonder ? "ana" : "tehlike") + '" id="trcTamam">' + (gonder ? "Gönderildi" : "Reddet") + "</button></div>");
   $("#trcIptal").onclick = pencereKapat;
+  if (gonder) (async () => { try { const { data } = await sbClient().rpc("depo_stok_seflik", { p_seflik: seflikAdi() }); const s = (data || []).find(d => d.ad === x.ad && (d.urun_kodu || "") === (x.urun_kodu || "")); const el = $("#trcStok"); if (el) el.innerHTML = "Senin deponda: <b>" + (s ? s.stok : 0) + " " + esc(x.birim || "") + "</b>" + (s ? "" : " — depoda yok, gönderemezsin."); } catch (e) {} })();
   $("#trcTamam").onclick = async () => {
     const f = $("#trc");
     const { error } = await sbClient().rpc("transfer_cevap", { p_id: x.id, p_durum: durum, p_gonderilen: gonder ? +f.miktar.value : null, p_cevap: f.cevap.value.trim(), p_kisi: f.kisi.value.trim() });
@@ -171,13 +192,14 @@ function transferCevapPencere(x, durum) {
 let gtSatir = 1;
 SAYFALAR.gtalep = function () { ortakSayfa(gtalepCiz); };
 async function gtalepCiz() {
-  $("#icerik").innerHTML = '<div class="ust"><h1>📝 Genel Talep</h1>' + ortakRozet() + ' <button id="gtGecmis">📜 Genel talepler</button></div>' +
+  if (gtSekme !== "yeni") return talepGecmisSayfa(gtSekme === "gecmis" ? "genel" : "karsilik");
+  $("#icerik").innerHTML = '<div class="ust"><h1>📝 Genel Talep</h1>' + ortakRozet() + "</div>" + talepSekmeleri("genel") +
     '<div class="not" style="margin:-6px 0 10px">İhale listesinde olmayan malzemeyi buradan iste. İstersen her satıra <b>karşılık</b> bir ihale kalemi seç: o miktar ortak ihale stoğundan düşer (talep silinirse geri döner). Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
     '<div class="kutu"><div class="form" style="grid-template-columns:1fr 1fr 2fr;margin-bottom:8px"><div><label>Branş (tüm satırlar)</label><input id="gtBrans" placeholder="ör. BOYA"></div><div><label>Tesis (tüm satırlar)</label><input id="gtTesis" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + "</div><div></div></div>" +
     '<div style="overflow:auto"><table class="ptablo" style="width:100%;min-width:980px"><thead><tr><th>Malzemenin cinsi</th><th style="width:80px">Miktar</th><th style="width:80px">Birim</th><th>Açıklama</th><th style="width:110px">Branş</th><th style="width:130px">Tesis</th><th style="width:220px">Karşılık ihale kalemi</th><th style="width:80px">Karşılık miktar</th><th style="width:36px"></th></tr></thead><tbody id="gtT"></tbody></table></div>' +
     '<datalist id="dlGtIhale"></datalist><div class="ust" style="margin-top:8px"><button id="gtEkle" class="kucuk">+ satır ekle</button><span style="flex:1"></span><button class="ana" id="gtOlustur">✓ Talep oluştur + Excel</button></div></div>';
   ortakRozetBagla();
-  $("#gtGecmis").onclick = gtalepGecmis;
+  talepSekmeBagla("genel");
   try { if (!ihaleStok.length) await ihaleStokYukle(); $("#dlGtIhale").innerHTML = ihaleStok.map(s => '<option value="' + esc(s.urun_kodu + " · " + s.ad) + '">kalan ' + s.kalan + " " + esc(s.birim || "") + "</option>").join(""); } catch (e) {}
   const satir = () => '<tr><td><input data-g="ad" placeholder="ör. Lekeli isli yüzey boyası 2,5 L"></td><td><input data-g="miktar" type="number" min="0" step="any"></td><td><input data-g="birim" placeholder="ADET"></td><td><input data-g="aciklama"></td>' +
     '<td><input data-g="brans"></td><td><input data-g="tesis" list="dlOrtakTesis"></td><td><input data-g="kars" list="dlGtIhale" placeholder="(isteğe bağlı) kod ya da ad"></td><td><input data-g="karsm" type="number" min="0" step="any"></td><td><button class="kucuk tehlike" data-gtsil>✕</button></td></tr>';
@@ -235,4 +257,139 @@ async function gtalepGecmis() {
       bildir("Genel talep No " + t.id + " silindi."); gtalepGecmis();
     });
   } catch (e) { bildir("Liste alınamadı: " + e.message, true); }
+}
+/* ---------------- TALEP GEÇMİŞİ / KARŞILIK RAPORU (sayfa içi sekmeler, tarih filtresi, PDF) — 2026-11-29e ----------------
+   İhale/Talep: [Yeni talep | Talep geçmişi]; Genel Talep: [Yeni genel talep | Genel talepler | Karşılık düşümleri].
+   PDF: tarayıcının yazdır penceresi (A4 yatay) → "PDF olarak kaydet". */
+let ihaleSekme = "yeni", gtSekme = "yeni";
+function tgGunOnce(n) { const d = new Date(); d.setDate(d.getDate() - n); return tarihMetin(d); }
+const TG_FILTRE = { ihale: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" }, genel: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" }, karsilik: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" } };
+function talepSekmeleri(sayfa) {
+  const l = sayfa === "ihale" ? [["yeni", "🛒 Yeni talep"], ["gecmis", "📜 Talep geçmişi"]] : [["yeni", "📝 Yeni genel talep"], ["gecmis", "📜 Genel talepler"], ["karsilik", "🔁 Karşılık düşümleri"]];
+  const secili = sayfa === "ihale" ? ihaleSekme : gtSekme;
+  return '<div class="sekmeler" style="margin:0 0 12px">' + l.map(s => '<button data-tsk="' + sayfa + ":" + s[0] + '"' + (s[0] === secili ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>";
+}
+function talepSekmeBagla() {
+  $$("[data-tsk]").forEach(b => b.onclick = () => {
+    const [sayfa, s] = b.dataset.tsk.split(":");
+    if (sayfa === "ihale") { ihaleSekme = s; ihaleCiz(); } else { gtSekme = s; gtalepCiz(); }
+  });
+}
+// Eski açılır pencere çağrıları artık sayfa içi sekmeyi açar (talep sil/düzelt sonrası da buraya döner)
+window.talepGecmis = function () { ihaleSekme = "gecmis"; if (location.hash !== "#ihale") location.hash = "#ihale"; else ihaleCiz(); };
+window.gtalepGecmis = function () { gtSekme = "gecmis"; if (location.hash !== "#gtalep") location.hash = "#gtalep"; else gtalepCiz(); };
+
+const TG_TH = "padding:7px 8px;text-align:left;background:#eef3f9;color:#1F4E78;font-size:12px;border-bottom:2px solid #cfdcec;white-space:nowrap";
+const TG_TD = "padding:6px 8px;border-bottom:1px solid #e6ebf1;font-size:13px;vertical-align:top";
+async function talepGecmisSayfa(tur) {
+  const f = TG_FILTRE[tur], sayfa = tur === "ihale" ? "ihale" : "genel";
+  const baslik = tur === "ihale" ? "İhale / Talep" : "📝 Genel Talep";
+  $("#icerik").innerHTML = '<div class="ust"><h1>' + baslik + "</h1>" + ortakRozet() + "</div>" + talepSekmeleri(sayfa) +
+    '<div class="kutu" style="padding:12px 14px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' +
+    '<div><label class="not">Başlangıç</label><br><input type="date" id="tgBas" value="' + f.bas + '"></div>' +
+    '<div><label class="not">Bitiş</label><br><input type="date" id="tgBit" value="' + f.bit + '"></div>' +
+    '<div><label class="not">Şeflik</label><br><select id="tgKim"><option value="ben">' + esc(seflikAdi()) + '</option><option value="hepsi"' + (f.kim === "hepsi" ? " selected" : "") + ">Tüm şeflikler</option></select></div>" +
+    '<div style="flex:1;min-width:200px"><label class="not">Ara (malzeme, kod, tesis, talep no)</label><br><input id="tgAra" style="width:100%" value="' + esc(f.ara) + '" placeholder="ör. boya, 1110314, FLORYA"></div>' +
+    '<div style="display:flex;gap:6px"><button data-tgk="ay" class="kucuk">Bu ay</button><button data-tgk="30" class="kucuk">Son 30 gün</button><button data-tgk="yil" class="kucuk">Bu yıl</button></div>' +
+    '<button class="ana" id="tgUygula">🔎 Listele</button><button id="tgPdf">📄 PDF al</button></div></div>' +
+    '<div id="tgOzet"></div><div id="tgListe"><div class="kutu">Yükleniyor…</div></div>';
+  ortakRozetBagla(); talepSekmeBagla();
+  const oku = () => { f.bas = $("#tgBas").value || f.bas; f.bit = $("#tgBit").value || f.bit; f.kim = $("#tgKim").value; f.ara = $("#tgAra").value.trim(); };
+  $("#tgUygula").onclick = () => { oku(); talepGecmisSayfa(tur); };
+  $("#tgAra").onkeydown = e => { if (e.key === "Enter") { oku(); talepGecmisSayfa(tur); } };
+  $$("[data-tgk]").forEach(b => b.onclick = () => { const k = b.dataset.tgk, y = bugun().slice(0, 4); f.bas = k === "ay" ? bugun().slice(0, 8) + "01" : k === "yil" ? y + "-01-01" : tgGunOnce(30); f.bit = bugun(); oku(); f.bas = k === "ay" ? bugun().slice(0, 8) + "01" : k === "yil" ? y + "-01-01" : tgGunOnce(30); f.bit = bugun(); talepGecmisSayfa(tur); });
+  let l = [];
+  try {
+    let q = sbClient().from(tur === "ihale" ? "talep" : "genel_talep").select("*").gte("tarih", f.bas).lte("tarih", f.bit).order("tarih", { ascending: false }).order("id", { ascending: false }).limit(1000);
+    if (f.kim === "ben") q = q.eq("seflik", seflikAdi());
+    const { data, error } = await q; if (error) throw new Error(error.message); l = data || [];
+  } catch (e) { $("#tgListe").innerHTML = '<div class="kutu eksi">Liste alınamadı: ' + esc(e.message) + "</div>"; return; }
+  const a = trKucuk(f.ara);
+  const uyar = (t, k) => !a || trKucuk([t.id, k.urun_kodu, k.ad, k.tesis, k.brans, k.aciklama, k.karsilik_kodu, k.karsilik_ad].join(" ")).includes(a);
+  const aralik = goster(f.bas) + " – " + goster(f.bit) + (f.kim === "ben" ? " · " + seflikAdi() : " · tüm şeflikler") + (f.ara ? " · arama: " + f.ara : "");
+  if (tur === "karsilik") return tgKarsilikCiz(l, uyar, aralik);
+  const talepler = l.map(t => Object.assign({}, t, { kal: (t.kalemler || []).filter(k => uyar(t, k)) })).filter(t => t.kal.length);
+  const kalemSay = talepler.reduce((s, t) => s + t.kal.length, 0), karsSay = talepler.reduce((s, t) => s + t.kal.filter(k => k.karsilik_kodu).length, 0);
+  const kart = (r, b, d) => '<div class="kutu" style="flex:1;min-width:150px;margin:0;border-top:4px solid ' + r + '"><div class="not">' + b + '</div><div style="font-size:24px;font-weight:800;color:' + r + '">' + d + "</div></div>";
+  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#1F4E78", "Talep", talepler.length) + kart("#0a6fbf", "Kalem", kalemSay) + (tur === "genel" ? kart("#b26a00", "Karşılık düşülen kalem", karsSay) : "") +
+    '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık: <b>' + esc(aralik) + "</b></div></div></div>";
+  const tablo = t => {
+    const g = tur === "genel";
+    return '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:40px">S.N</th>' + (g ? "" : '<th style="' + TG_TH + ';width:90px">Ürün kodu</th>') + '<th style="' + TG_TH + '">Malzemenin cinsi</th><th style="' + TG_TH + ';width:80px">Miktar</th><th style="' + TG_TH + ';width:70px">Birim</th><th style="' + TG_TH + '">Açıklama</th><th style="' + TG_TH + ';width:90px">Branş</th><th style="' + TG_TH + ';width:120px">Tesis</th>' +
+      (g ? '<th style="' + TG_TH + ';background:#fff4e2;color:#8a5200">Karşılık ihale kalemi</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:90px">Düşülen</th>' : "") + "</tr></thead><tbody>" +
+      t.kal.map((k, i) => '<tr><td style="' + TG_TD + '">' + (i + 1) + "</td>" + (g ? "" : '<td style="' + TG_TD + '" class="not">' + esc(k.urun_kodu || "") + "</td>") + '<td style="' + TG_TD + ';font-weight:600">' + esc(k.ad) + '</td><td style="' + TG_TD + '">' + esc(k.miktar) + '</td><td style="' + TG_TD + '">' + esc(k.birim || "") +
+        '</td><td style="' + TG_TD + '" class="not">' + esc(k.aciklama || "") + '</td><td style="' + TG_TD + '">' + esc(k.brans || "") + '</td><td style="' + TG_TD + '">' + esc(k.tesis || "") + "</td>" +
+        (g ? (k.karsilik_kodu ? '<td style="' + TG_TD + ';background:#fffaf0"><b>' + esc(k.karsilik_ad) + '</b> <span class="not">(' + esc(k.karsilik_kodu) + ')</span></td><td style="' + TG_TD + ';background:#fffaf0;font-weight:700;color:#8a5200">' + esc(k.karsilik_miktar) + " " + esc(k.karsilik_birim || "") + "</td>" : '<td style="' + TG_TD + '" class="not" colspan="2">— karşılık yok</td>') : "") + "</tr>").join("") + "</tbody></table>";
+  };
+  $("#tgListe").innerHTML = talepler.length ? talepler.map(t => '<div class="kutu" style="padding:0;overflow:hidden;margin-bottom:12px">' +
+    '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#f6f9fc;border-bottom:1px solid #e3e9f0">' +
+    '<span style="font-size:16px;font-weight:800;color:#1F4E78">' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</span>" +
+    '<span class="dpill">' + esc(goster(t.tarih)) + '</span><span class="dpill" style="background:#e8f0fb;color:#1F4E78;border-color:#cfe0f5">' + esc(t.seflik) + '</span><span class="not">' + (t.kalemler || []).length + " kalem</span>" +
+    '<span style="flex:1"></span><button class="kucuk" data-tgx="' + t.id + '">📊 Excel</button><button class="kucuk" data-tgp="' + t.id + '">📄 PDF</button>' +
+    (t.seflik === seflikAdi() ? (tur === "ihale" ? '<button class="kucuk" data-tgd="' + t.id + '">✏ Düzelt</button>' : "") + '<button class="kucuk tehlike" data-tgs="' + t.id + '">🗑 Sil</button>' : "") + "</div>" + tablo(t) + "</div>").join("")
+    : '<div class="kutu not">Bu aralıkta talep bulunamadı. Tarihleri genişletip tekrar <b>Listele</b>.</div>';
+  const bul = id => l.find(x => x.id == id), excelVeri = t => ({ genel: tur === "genel", id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: (t.kalemler || []).map(k => ({ urun_kodu: tur === "genel" ? "" : k.urun_kodu, ad: k.ad, miktar: k.miktar, birim: k.birim, aciklama: k.aciklama, brans: k.brans, tesis: k.tesis })) });
+  $$("#tgListe [data-tgx]").forEach(b => b.onclick = () => talepExcel(excelVeri(bul(b.dataset.tgx))));
+  $$("#tgListe [data-tgp]").forEach(b => b.onclick = () => talepFormPdf(excelVeri(bul(b.dataset.tgp)), tur === "genel" ? bul(b.dataset.tgp) : null));
+  $$("#tgListe [data-tgd]").forEach(b => b.onclick = () => talepDuzeltPencere(bul(b.dataset.tgd)));
+  $$("#tgListe [data-tgs]").forEach(b => b.onclick = async () => {
+    const t = bul(b.dataset.tgs);
+    if (tur === "ihale") return talepSil(t);
+    if (!confirm("Genel talep No " + t.id + " silinsin mi?\n\nKarşılık miktarları ihaleye geri döner, Excel dosyası klasörden KALICI olarak silinir.")) return;
+    const { error } = await sbClient().rpc("genel_talep_sil", { p_id: t.id });
+    if (error) { bildir("Silinemedi: " + error.message, true); return; }
+    await talepDosyaSil({ genel: true, id: t.id, tarih: t.tarih }); try { await ihaleStokYukle(); } catch (e) {}
+    bildir("Genel talep No " + t.id + " silindi."); talepGecmisSayfa(tur);
+  });
+  $("#tgPdf").onclick = () => {
+    const satir = talepler.map(t => '<div class="blok"><div class="bb"><b>' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</b> · " + esc(goster(t.tarih)) + " · " + esc(t.seflik) + "</div>" + tablo(t).replace(/ class="not"/g, "") + "</div>").join("");
+    tgPdfYazdir((tur === "genel" ? "GENEL TALEPLER" : "TALEP GEÇMİŞİ") + " " + goster(f.bas) + " - " + goster(f.bit), (tur === "genel" ? "GENEL TALEP LİSTESİ" : "İHALE TALEP LİSTESİ"), aralik + " · " + talepler.length + " talep, " + kalemSay + " kalem", satir || "<p>Kayıt yok.</p>");
+  };
+}
+function tgKarsilikCiz(l, uyar, aralik) {
+  const satirlar = [];
+  l.forEach(t => (t.kalemler || []).forEach(k => { if (k.karsilik_kodu && uyar(t, k)) satirlar.push({ t, k }); }));
+  const top = {}; satirlar.forEach(({ k }) => { const x = top[k.karsilik_kodu] = top[k.karsilik_kodu] || { kod: k.karsilik_kodu, ad: k.karsilik_ad, birim: k.karsilik_birim || "", m: 0, n: 0 }; x.m += +k.karsilik_miktar || 0; x.n++; });
+  const toplar = Object.values(top).sort((a, b) => b.m - a.m);
+  const ana = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Tarih</th><th style="' + TG_TH + ';width:80px">Genel No</th><th style="' + TG_TH + '">Şeflik</th><th style="' + TG_TH + '">Alınan malzeme</th><th style="' + TG_TH + ';width:80px">Miktar</th>' +
+    '<th style="' + TG_TH + ';background:#fff4e2;color:#8a5200">Karşılık ihale kalemi</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:90px">Kod</th><th style="' + TG_TH + ';background:#fff4e2;color:#8a5200;width:100px">Düşülen</th><th style="' + TG_TH + ';width:120px">Tesis</th></tr></thead><tbody>' +
+    satirlar.map(({ t, k }) => '<tr><td style="' + TG_TD + '">' + esc(goster(t.tarih)) + '</td><td style="' + TG_TD + '">' + t.id + '</td><td style="' + TG_TD + '">' + esc(t.seflik) + '</td><td style="' + TG_TD + ';font-weight:600">' + esc(k.ad) + '</td><td style="' + TG_TD + '">' + esc(k.miktar) + " " + esc(k.birim || "") +
+      '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:600">' + esc(k.karsilik_ad) + '</td><td style="' + TG_TD + ';background:#fffaf0">' + esc(k.karsilik_kodu) + '</td><td style="' + TG_TD + ';background:#fffaf0;font-weight:700;color:#8a5200">' + esc(k.karsilik_miktar) + " " + esc(k.karsilik_birim || "") + '</td><td style="' + TG_TD + '">' + esc(k.tesis || "") + "</td></tr>").join("") + "</tbody></table>";
+  const ozet = '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + TG_TH + ';width:90px">Kod</th><th style="' + TG_TH + '">İhale kalemi</th><th style="' + TG_TH + ';width:110px">Kaç kez</th><th style="' + TG_TH + ';width:140px">Toplam düşülen</th></tr></thead><tbody>' +
+    toplar.map(x => '<tr><td style="' + TG_TD + '">' + esc(x.kod) + '</td><td style="' + TG_TD + ';font-weight:600">' + esc(x.ad) + '</td><td style="' + TG_TD + '">' + x.n + '</td><td style="' + TG_TD + ';font-weight:800;color:#8a5200">' + x.m + " " + esc(x.birim) + "</td></tr>").join("") + "</tbody></table>";
+  const kart = (r, b, d) => '<div class="kutu" style="flex:1;min-width:150px;margin:0;border-top:4px solid ' + r + '"><div class="not">' + b + '</div><div style="font-size:24px;font-weight:800;color:' + r + '">' + d + "</div></div>";
+  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#b26a00", "Karşılık düşümü", satirlar.length) + kart("#1F4E78", "Farklı ihale kalemi", toplar.length) +
+    '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık: <b>' + esc(aralik) + "</b></div></div></div>";
+  $("#tgListe").innerHTML = satirlar.length ? '<div class="kutu" style="padding:0;overflow:hidden;margin-bottom:12px"><div style="padding:10px 14px;background:#fff8ec;border-bottom:1px solid #f0dfbf;font-weight:800;color:#8a5200">🔁 Alınan malzemeye karşılık ihaleden düşülenler</div>' + ana + "</div>" +
+    '<div class="kutu" style="padding:0;overflow:hidden"><div style="padding:10px 14px;background:#f6f9fc;border-bottom:1px solid #e3e9f0;font-weight:800;color:#1F4E78">Σ İhale kalemi bazında toplam</div>' + ozet + "</div>"
+    : '<div class="kutu not">Bu aralıkta karşılık düşümü yok.</div>';
+  const f = TG_FILTRE.karsilik;
+  $("#tgPdf").onclick = () => tgPdfYazdir("KARSILIK DUSUMLERI " + goster(f.bas) + " - " + goster(f.bit), "İHALE KALEMİNDEN KARŞILIK DÜŞÜM LİSTESİ", aralik + " · " + satirlar.length + " düşüm",
+    satirlar.length ? '<div class="blok">' + ana + '</div><div class="blok"><div class="bb"><b>İhale kalemi bazında toplam</b></div>' + ozet + "</div>" : "<p>Kayıt yok.</p>");
+}
+// Tek talebin PDF'i (talep formu görünümünde; genel talepte karşılıklar ayrı tabloda)
+function talepFormPdf(t, genelKayit) {
+  const th = "border:1px solid #000;background:#ccffcc;padding:4px;font-size:10pt;text-align:center", td = "border:1px solid #000;padding:4px;font-size:10pt;text-align:center;vertical-align:middle";
+  let h = '<div style="text-align:center;font-size:13pt">T.C<br>İSTANBUL BÜYÜKŞEHİR BELEDİYE BAŞKANLIĞI<br><span style="font-size:11pt">Destek Hizmetleri Dairesi Başkanlığı İşletmeler Şube Müdürlüğü</span></div>' +
+    '<div style="margin:14px 0 10px;font-size:10pt">BİRİM ADI &nbsp;&nbsp;&nbsp;: İşletmeler Müdürlüğü - ' + esc(t.seflik) + "<br>TALEP TARİHİ : " + esc(goster(t.tarih)) + "<br>" + (t.genel ? "GENEL TALEP NO" : "TALEP NO") + " &nbsp;&nbsp;: " + t.id + "</div>" +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr>' + ["S.N", "ÜRÜN KODU", "MALZEMENİN CİNSİ", "MİKTAR", "BİRİM", "AÇIKLAMA", "BRANŞ", "TESİS"].map(x => '<th style="' + th + '">' + x + "</th>").join("") + "</tr></thead><tbody>" +
+    t.kalemler.map((k, i) => "<tr>" + [i + 1, k.urun_kodu || "", k.ad, k.miktar, k.birim || "", k.aciklama || "", k.brans || "", k.tesis || ""].map((v, j) => '<td style="' + td + (j === 2 || j === 5 ? ";text-align:left" : "") + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
+  const kars = genelKayit ? (genelKayit.kalemler || []).filter(k => k.karsilik_kodu) : [];
+  if (kars.length) h += '<div style="margin:16px 0 6px;font-weight:bold;font-size:10pt">Karşılık olarak ihaleden düşülen kalemler (kurum içi kayıt)</div><table style="width:100%;border-collapse:collapse"><thead><tr>' +
+    ["Alınan malzeme", "Miktar", "Karşılık ihale kalemi", "Kod", "Düşülen"].map(x => '<th style="' + th + ';background:#ffe9c7">' + x + "</th>").join("") + "</tr></thead><tbody>" +
+    kars.map(k => "<tr>" + [k.ad, k.miktar + " " + (k.birim || ""), k.karsilik_ad, k.karsilik_kodu, k.karsilik_miktar + " " + (k.karsilik_birim || "")].map((v, j) => '<td style="' + td + (j === 0 || j === 2 ? ";text-align:left" : "") + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
+  tgYazdir((t.genel ? "GENEL TALEP No " : "TALEP No ") + t.id + " - " + goster(t.tarih), h, true);
+}
+function tgPdfYazdir(dosya, baslik, alt, govde) {
+  const h = '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1F4E78;padding-bottom:6px;margin-bottom:10px"><div><div style="font-size:9pt;color:#555">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ · İşletmeler Şube Müdürlüğü</div><div style="font-size:15pt;font-weight:bold;color:#1F4E78">' + esc(baslik) + "</div>" +
+    '<div style="font-size:9pt;color:#555">' + esc(alt) + '</div></div><div style="font-size:9pt;color:#555">Rapor tarihi: ' + goster(bugun()) + "</div></div>" + govde;
+  tgYazdir(dosya, h, false);
+}
+function tgYazdir(ad, govde, dikey) {
+  const css = "@page{size:A4 " + (dikey ? "portrait" : "landscape") + ";margin:10mm}body{font-family:Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{page-break-inside:auto}tr{page-break-inside:avoid}thead{display:table-header-group}" +
+    ".blok{margin-bottom:12px;page-break-inside:auto}.bb{font-size:10pt;padding:4px 0;color:#1F4E78}th,td{font-size:9pt!important}";
+  const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(fr);
+  const w = fr.contentWindow, eb = document.title; let bitti = false; const temizle = () => { if (bitti) return; bitti = true; document.title = eb; setTimeout(() => fr.remove(), 500); };
+  w.document.open(); w.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>' + esc(ad) + "</title><style>" + css + "</style></head><body>" + govde + "</body></html>"); w.document.close();
+  document.title = ad; w.onafterprint = temizle; setTimeout(() => { w.focus(); w.print(); setTimeout(temizle, 60000); }, 300);
 }
