@@ -29,6 +29,7 @@
     <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
     <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
     <a href="#zimmet" data-sayfa="zimmet">📦 Zimmet</a>
+    <a href="#depo" data-sayfa="depo">🏭 Depo / İmalat</a>
     <a href="#ihale" data-sayfa="ihale">📑 İhale / Talep</a>
     <a href="#transfer" data-sayfa="transfer">🔁 Şeflikler arası</a>
     <a href="#ayarlar" data-sayfa="ayarlar">⚙ Ayarlar</a>
@@ -53,6 +54,7 @@
 <script src="uygulama.js"></script>
 <script src="saha.js"></script>
 <script src="ortak.js"></script>
+<script src="depo.js"></script>
 <script>
 (function () {
   const kapi = document.getElementById("kapi"), icerik = document.getElementById("kapiIcerik"), hataEl = document.getElementById("kapiHata");
@@ -115,7 +117,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-11-29a";
+  const SURUM = "2026-11-29b";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

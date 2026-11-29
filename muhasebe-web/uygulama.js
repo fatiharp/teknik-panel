@@ -825,6 +825,7 @@ SAYFALAR.ayarlar = function () {
      ["cirakImza2Ad", "Çırak formu 2. imza: ad soyad"], ["cirakImza2Unvan", "Çırak formu 2. imza: unvan"]]
       .map(([k, l]) => '<div><label>' + l + '</label><input name="' + k + '" value="' + esc(a[k]) + '" placeholder="' + esc(sef(k)) + '"></div>').join("") +
     '<div><label>📸 Haftalık saha raporu</label><select name="sahaRaporu"><option value="0">Menüde gösterme</option><option value="1"' + (a.sahaRaporu ? " selected" : "") + '>Menüde göster</option></select></div>' +
+    '<div><label>🔨 İmalat bölümü (Depo menüsünde)</label><select name="imalat"><option value="0">Gösterme</option><option value="1"' + (a.imalat ? " selected" : "") + '>Göster</option></select></div>' +
     '<div><label>Saha raporu branşları (virgülle ayır)</label><input name="sahaBranslar" value="' + esc(a.sahaBranslar) + '" placeholder="Elektrik, Tesisat, İnşaat, Mekanik"></div>' +
     '<div class="tam"><button class="ana" type="button" id="sKaydet">Kaydet</button></div></form></div>' +
     '<div class="kutu"><div class="ust"><h2 style="flex:1;margin:0">Resmi tatiller</h2><select id="ty" style="width:auto"></select></div>' +
@@ -864,6 +865,7 @@ SAYFALAR.ayarlar = function () {
     const y = Object.assign({}, V.ayarlar);
     Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri").concat(["sahaBranslar"]).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
     if ($("#sf").sahaRaporu.value === "1") y.sahaRaporu = true; else delete y.sahaRaporu;
+    if ($("#sf").imalat.value === "1") y.imalat = true; else delete y.imalat;
     V.ayarlar = y;
     if (await kaydet("ayarlar")) { sefBaslikYaz(); bildir("Şeflik bilgileri kaydedildi."); git(); }
   };
