@@ -92,13 +92,13 @@ function ortakTesisPencere(t) {
 let trSekme = "gelen";
 SAYFALAR.transfer = function () { ortakSayfa(transferCiz); };
 async function transferCiz() {
-  $("#icerik").innerHTML = '<div class="ust"><h1>🔁 Şeflikler arası malzeme</h1>' + ortakRozet() + ' <button id="trYeni" class="ana">+ Malzeme iste</button> <button id="trYenile">🔄 Yenile</button>' + (window.Notification && Notification.permission === "default" ? ' <button id="trBildirimAc">🔔 Masaüstü bildirimini aç</button>' : "") + '</div>' +
+  $("#icerik").innerHTML = '<div class="ust"><h1>🔁 Şeflikler arası malzeme</h1>' + ortakRozet() + ' <button id="trYeni" class="ana">+ Malzeme iste</button> <button id="trYenile">🔄 Yenile</button>' + ' <button id="trBildirimAc">' + trBildirimEtiket() + '</button>' + '</div>' +
     '<div class="not" style="margin:-6px 0 10px">Başka şeflikten malzeme iste; karşı şeflik "Gönderdim" ya da "Reddet" der. Sadece kendi şefliğinin istekleri görünür.</div>' +
     '<div class="sekmeler" style="margin-bottom:10px"><button data-trs="gelen">📥 Bana gelen istekler</button><button data-trs="giden">📤 Benim isteklerim</button></div><div id="trListe" class="kutu">Yükleniyor…</div>';
   ortakRozetBagla();
   $("#trYeni").onclick = transferPencere;
   $("#trYenile").onclick = () => SAYFALAR.transfer();
-  const tba = $("#trBildirimAc"); if (tba) tba.onclick = async () => { try { await Notification.requestPermission(); } catch (x) {} transferCiz(); };
+  const tba = $("#trBildirimAc"); if (tba) tba.onclick = trBildirimDugme;
   $$("[data-trs]").forEach(b => { b.classList.toggle("secili", b.dataset.trs === trSekme); b.onclick = () => { trSekme = b.dataset.trs; transferCiz(); }; });
   try {
     const sb = sbClient(), ben = seflikAdi();
@@ -516,3 +516,16 @@ async function trBildirimKontrol(sessiz) {
 setInterval(() => trBildirimKontrol(false), 60000);
 window.addEventListener("focus", () => trBildirimKontrol(false));
 setTimeout(() => trBildirimKontrol(false), 5000);
+
+// Bildirim düğmesi (2026-11-29r): her zaman görünür; durumu gösterir. Açıksa deneme bildirimi atar, engelliyse nasıl açılacağını söyler.
+function trBildirimEtiket() {
+  if (!window.Notification) return "🔕 Bildirim desteklenmiyor";
+  return Notification.permission === "granted" ? "🔔 Bildirim açık (dene)" : Notification.permission === "denied" ? "🔕 Bildirim engelli" : "🔔 Masaüstü bildirimini aç";
+}
+async function trBildirimDugme() {
+  if (!window.Notification) { alert("Bu tarayıcı masaüstü bildirimini desteklemiyor. Chrome kullan."); return; }
+  if (Notification.permission === "default") { try { await Notification.requestPermission(); } catch (x) {} }
+  if (Notification.permission === "granted") trMasaustu("🔔 Teknik Panel", "Bildirimler açık. Şeflikler arası istek gelince burada göreceksin.");
+  else if (Notification.permission === "denied") alert("Bildirim bu programda ENGELLİ.\n\nAçmak için:\n1) Sol üstteki adres/kilit simgesine (ya da ⋮ → Uygulama bilgileri) tıkla\n2) Site ayarları → Bildirimler → İzin ver\n3) Programı yenile (F5)\n\nWindows'ta da kapalıysa: Ayarlar → Sistem → Bildirimler → Google Chrome açık olmalı.");
+  const t = $("#trBildirimAc"); if (t) t.textContent = trBildirimEtiket();
+}
