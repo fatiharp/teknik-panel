@@ -1430,10 +1430,16 @@ async function sbGiris() {
   return !!SB_SEF;
 }
 function sbGirisEkrani(sonra) {
-  $("#icerik").innerHTML = '<div class="ust"><h1>🔐 Ortak alan girişi</h1></div><div class="kutu" style="max-width:440px">' +
-    '<div class="not" style="margin-bottom:10px">İhale / Talep, Transfer ve Ortak tesis listesi 3 şeflikte ortaktır. Şefliğinin kullanıcı adı ve şifresiyle gir. Bir kez girince bu bilgisayar hatırlar.<br>Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div>' +
-    '<form id="gf" class="form" style="grid-template-columns:1fr"><div><label>Kullanıcı adı</label><input name="k" autocomplete="username" placeholder="avrupa / atolye / anadolu"></div>' +
-    '<div><label>Şifre</label><input name="s" type="password" autocomplete="current-password"></div><div><button class="ana" type="submit">Giriş</button></div><div class="eksi" id="gHata"></div></form></div>';
+  $("#icerik").innerHTML = '<div class="og-sahne"><div class="og-kart">' +
+    '<div class="og-ust"><div class="og-kilit">🔐</div><h1>Ortak alan girişi</h1><div class="og-sef">' + esc(sef("sefAdi")) + "</div></div>" +
+    '<form id="gf" class="og-form" autocomplete="on">' +
+    '<label>Kullanıcı adı</label><input name="k" autocomplete="username" placeholder="avrupa / atolye / anadolu">' +
+    '<label>Şifre</label><input name="s" type="password" autocomplete="current-password">' +
+    '<button class="ana" type="submit">Giriş yap</button><div class="eksi" id="gHata"></div></form>' +
+    '<div class="og-bilgi"><div>📑 İhale / Talep · 📝 Genel Talep · 🏭 Depo · 🔁 Şeflikler arası</div>' +
+    "<div>Bir kez girince bu bilgisayar hatırlar. Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div></div>" +
+    "</div></div>";
+  const ki = $("#gf").k; if (ki) ki.focus();
   $("#gf").onsubmit = async e => {
     e.preventDefault(); const f = e.target; $("#gHata").textContent = "";
     try {

@@ -115,3 +115,17 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .sekmeler button { border-radius: 999px; padding: 6px 14px; }
 .sekmeler button.secili { box-shadow: 0 2px 6px rgba(11,79,138,.25); }
 #pencereKutu { border-radius: 14px; }
+/* Ortak alan giriş ekranı (2026-11-29p) */
+.og-sahne { min-height: calc(100vh - 120px); display: flex; align-items: center; justify-content: center; padding: 20px 0; }
+.og-kart { width: 100%; max-width: 420px; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(10,58,102,.16), 0 2px 6px rgba(10,58,102,.06); border: 1px solid #dde6f0; }
+.og-ust { background: linear-gradient(135deg, #1a5fa8 0%, #0a3a66 100%); color: #fff; text-align: center; padding: 26px 24px 22px; }
+.og-ust h1 { color: #fff; margin: 8px 0 4px; font-size: 21px; }
+.og-kilit { width: 58px; height: 58px; margin: 0 auto; border-radius: 16px; background: rgba(255,255,255,.14); display: grid; place-items: center; font-size: 28px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.og-sef { display: inline-block; margin-top: 4px; font-size: 12.5px; background: rgba(255,200,90,.2); color: #ffd58a; padding: 3px 12px; border-radius: 999px; }
+.og-form { display: flex; flex-direction: column; gap: 6px; padding: 22px 26px 8px; }
+.og-form label { font-size: 13px; font-weight: 600; color: #4a5a6a; margin-top: 6px; }
+.og-form input { padding: 11px 12px; font-size: 15px; border-radius: 9px; }
+.og-form button.ana { margin-top: 14px; padding: 12px; font-size: 15.5px; font-weight: 700; border-radius: 10px; }
+.og-form #gHata { min-height: 18px; text-align: center; font-size: 13.5px; }
+.og-bilgi { padding: 4px 26px 22px; font-size: 12.5px; color: #6a7a8c; line-height: 1.5; text-align: center; }
+.og-bilgi div:first-child { color: #1a5fa8; font-weight: 600; margin-bottom: 6px; }
