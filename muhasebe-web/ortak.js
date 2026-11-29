@@ -164,3 +164,75 @@ function transferCevapPencere(x, durum) {
     pencereKapat(); bildir(gonder ? "Gönderildi olarak işaretlendi." : "İstek reddedildi."); transferCiz();
   };
 }
+
+/* ---------------- GENEL TALEP (ihale listesinde olmayan malzeme) ----------------
+   genel_talep tablosu; her kalemde isteğe bağlı KARŞILIK ihale kalemi + miktar → ortak ihale stoğundan düşer (genel_talep_olustur).
+   Silinince karşılık miktarı ihaleye geri döner (genel_talep_sil) ve Excel dosyası klasörden silinir. Excel aynı talep şablonuyla (ürün kodu boş). */
+let gtSatir = 1;
+SAYFALAR.gtalep = function () { ortakSayfa(gtalepCiz); };
+async function gtalepCiz() {
+  $("#icerik").innerHTML = '<div class="ust"><h1>📝 Genel Talep</h1>' + ortakRozet() + ' <button id="gtGecmis">📜 Genel talepler</button></div>' +
+    '<div class="not" style="margin:-6px 0 10px">İhale listesinde olmayan malzemeyi buradan iste. İstersen her satıra <b>karşılık</b> bir ihale kalemi seç: o miktar ortak ihale stoğundan düşer (talep silinirse geri döner). Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
+    '<div class="kutu"><div class="form" style="grid-template-columns:1fr 1fr 2fr;margin-bottom:8px"><div><label>Branş (tüm satırlar)</label><input id="gtBrans" placeholder="ör. BOYA"></div><div><label>Tesis (tüm satırlar)</label><input id="gtTesis" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + "</div><div></div></div>" +
+    '<div style="overflow:auto"><table class="ptablo" style="width:100%;min-width:980px"><thead><tr><th>Malzemenin cinsi</th><th style="width:80px">Miktar</th><th style="width:80px">Birim</th><th>Açıklama</th><th style="width:110px">Branş</th><th style="width:130px">Tesis</th><th style="width:220px">Karşılık ihale kalemi</th><th style="width:80px">Karşılık miktar</th><th style="width:36px"></th></tr></thead><tbody id="gtT"></tbody></table></div>' +
+    '<datalist id="dlGtIhale"></datalist><div class="ust" style="margin-top:8px"><button id="gtEkle" class="kucuk">+ satır ekle</button><span style="flex:1"></span><button class="ana" id="gtOlustur">✓ Talep oluştur + Excel</button></div></div>';
+  ortakRozetBagla();
+  $("#gtGecmis").onclick = gtalepGecmis;
+  try { if (!ihaleStok.length) await ihaleStokYukle(); $("#dlGtIhale").innerHTML = ihaleStok.map(s => '<option value="' + esc(s.urun_kodu + " · " + s.ad) + '">kalan ' + s.kalan + " " + esc(s.birim || "") + "</option>").join(""); } catch (e) {}
+  const satir = () => '<tr><td><input data-g="ad" placeholder="ör. Lekeli isli yüzey boyası 2,5 L"></td><td><input data-g="miktar" type="number" min="0" step="any"></td><td><input data-g="birim" placeholder="ADET"></td><td><input data-g="aciklama"></td>' +
+    '<td><input data-g="brans"></td><td><input data-g="tesis" list="dlOrtakTesis"></td><td><input data-g="kars" list="dlGtIhale" placeholder="(isteğe bağlı) kod ya da ad"></td><td><input data-g="karsm" type="number" min="0" step="any"></td><td><button class="kucuk tehlike" data-gtsil>✕</button></td></tr>';
+  const ekle = () => { $("#gtT").insertAdjacentHTML("beforeend", satir()); const tr = $("#gtT").lastElementChild; $("[data-gtsil]", tr).onclick = () => tr.remove();
+    $('[data-g="kars"]', tr).onchange = () => { const m = $('[data-g="miktar"]', tr).value, km = $('[data-g="karsm"]', tr); if ($('[data-g="kars"]', tr).value && !km.value && m) km.value = m; }; };
+  for (let i = 0; i < 3; i++) ekle();
+  $("#gtEkle").onclick = ekle;
+  $("#gtOlustur").onclick = async () => {
+    const genBrans = $("#gtBrans").value.trim(), genTesis = $("#gtTesis").value.trim(), kalemler = [];
+    for (const tr of $$("#gtT tr")) {
+      const g = k => $('[data-g="' + k + '"]', tr).value.trim(), ad = g("ad"); if (!ad) continue;
+      if (!(+g("miktar") > 0)) { bildir(ad + ": miktar yaz.", true); return; }
+      const k = { ad, miktar: +g("miktar"), birim: g("birim"), aciklama: g("aciklama"), brans: g("brans") || genBrans, tesis: g("tesis") || genTesis };
+      if (g("kars")) {
+        const kod = g("kars").split(" · ")[0].trim(), s = ihaleStok.find(x => x.urun_kodu === kod || x.ad === g("kars"));
+        if (!s) { bildir(ad + ": karşılık ihale kalemi listede yok, listeden seç.", true); return; }
+        const km = +g("karsm"); if (!(km > 0)) { bildir(ad + ": karşılık miktarını yaz.", true); return; }
+        if (km > s.kalan) { bildir(s.ad + ": ihalede kalan " + s.kalan + ", " + km + " düşülemez.", true); return; }
+        Object.assign(k, { karsilik_kodu: s.urun_kodu, karsilik_ad: s.ad, karsilik_birim: s.birim || "", karsilik_miktar: km });
+      }
+      kalemler.push(k);
+    }
+    if (!kalemler.length) { bildir("En az bir malzeme yaz.", true); return; }
+    const kars = kalemler.filter(k => k.karsilik_kodu);
+    if (!confirm(kalemler.length + " kalemlik genel talep oluşturulacak." + (kars.length ? "\n\nKarşılık olarak ortak ihale stoğundan düşülecek:\n" + kars.map(k => "• " + k.karsilik_ad + " × " + k.karsilik_miktar).join("\n") : "") + "\n\nDevam?")) return;
+    $("#gtOlustur").disabled = true;
+    const { data, error } = await sbClient().rpc("genel_talep_olustur", { p_olusturan: seflikAdi(), p_kalemler: kalemler });
+    if (error) { bildir("Oluşturulamadı: " + error.message, true); $("#gtOlustur").disabled = false; return; }
+    await talepExcel({ genel: true, id: data, tarih: bugun(), seflik: seflikAdi(), kalemler: kalemler.map(k => ({ urun_kodu: "", ad: k.ad, miktar: k.miktar, birim: k.birim, aciklama: k.aciklama, brans: k.brans, tesis: k.tesis })) });
+    try { await ihaleStokYukle(); } catch (e) {}
+    bildir("Genel talep No " + data + " oluşturuldu" + (kars.length ? ", karşılıklar ihaleden düştü" : "") + ", Excel indi ve klasöre kaydedildi.");
+    gtalepCiz();
+  };
+}
+async function gtalepGecmis() {
+  try {
+    const { data, error } = await sbClient().from("genel_talep").select("*").order("created_at", { ascending: false }).limit(50);
+    if (error) throw new Error(error.message);
+    const l = data || [];
+    pencereAc("<h2>📜 Genel talepler (" + l.length + ')</h2><div class="not" style="margin-bottom:8px">Sil → karşılık miktarları ihaleye geri döner, Excel dosyası klasörden silinir.</div>' + (l.length ? '<div style="max-height:58vh;overflow:auto">' + l.map(t => {
+      const kal = t.kalemler || [];
+      return '<div class="kutu" style="margin-bottom:8px"><div class="ust" style="margin:0 0 6px"><b>Genel No ' + t.id + "</b> · " + esc(t.seflik) + " · " + esc(goster(t.tarih)) + ' <span class="not">(' + kal.length + " kalem)</span><span style=\"margin-left:auto\"></span>" +
+        '<button class="kucuk" data-gtx="' + t.id + '">📄 Excel</button>' + (t.seflik === seflikAdi() ? ' <button class="kucuk tehlike" data-gts="' + t.id + '">🗑 Sil</button>' : ' <span class="not">başka şefliğin talebi</span>') + "</div>" +
+        '<div class="not">' + kal.map(k => esc(k.ad) + " ×" + k.miktar + (k.karsilik_kodu ? " <i>(karşılık: " + esc(k.karsilik_ad) + " ×" + k.karsilik_miktar + ")</i>" : "")).join(", ") + "</div></div>";
+    }).join("") + "</div>" : '<div class="not">Henüz genel talep yok.</div>') + '<div class="pencere-alt"><button id="gtgKapat">Kapat</button></div>');
+    $("#gtgKapat").onclick = pencereKapat;
+    $$("#pencereKutu [data-gtx]").forEach(b => b.onclick = () => { const t = l.find(x => x.id == b.dataset.gtx); talepExcel({ genel: true, id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: (t.kalemler || []).map(k => ({ urun_kodu: "", ad: k.ad, miktar: k.miktar, birim: k.birim, aciklama: k.aciklama, brans: k.brans, tesis: k.tesis })) }); });
+    $$("#pencereKutu [data-gts]").forEach(b => b.onclick = async () => {
+      const t = l.find(x => x.id == b.dataset.gts);
+      if (!confirm("Genel talep No " + t.id + " silinsin mi?\n\nKarşılık miktarları ihaleye geri döner, Excel dosyası klasörden KALICI olarak silinir.")) return;
+      const { error: e2 } = await sbClient().rpc("genel_talep_sil", { p_id: t.id });
+      if (e2) { bildir("Silinemedi: " + e2.message, true); return; }
+      await talepDosyaSil({ genel: true, id: t.id, tarih: t.tarih });
+      try { await ihaleStokYukle(); } catch (e) {}
+      bildir("Genel talep No " + t.id + " silindi."); gtalepGecmis();
+    });
+  } catch (e) { bildir("Liste alınamadı: " + e.message, true); }
+}

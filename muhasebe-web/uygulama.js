@@ -1530,22 +1530,45 @@ async function talepOlustur() {
     bildir("Talep #" + data + " oluşturuldu, stok düştü, Excel indi.");
   } catch (e) { bildir("Talep oluşturulamadı: " + e.message, true); }
 }
-async function talepExcel(t) {
-  const r = [];
-  r.push([{ v: "T.C", s: 1 }]);
-  r.push([{ v: "İSTANBUL BÜYÜKŞEHİR BELEDİYE BAŞKANLIĞI", s: 1 }]);
-  r.push([{ v: "Destek Hizmetleri Dairesi Başkanlığı İşletmeler Şube Müdürlüğü" }]);
-  r.push([]);
-  r.push([{ v: "BİRİM ADI : İşletmeler Müdürlüğü - " + t.seflik, s: 1 }]);
-  r.push([{ v: "TALEP TARİHİ : " + goster(t.tarih), s: 1 }]);
-  r.push([]);
-  r.push([{ v: "S.N", s: 2 }, { v: "ÜRÜN KODU", s: 2 }, { v: "MALZEMENİN CİNSİ", s: 2 }, { v: "MİKTAR", s: 2 }, { v: "BİRİM", s: 2 }, { v: "AÇIKLAMA", s: 2 }, { v: "BRANŞ", s: 2 }, { v: "TESİS", s: 2 }]);
-  t.kalemler.forEach((k, i) => r.push([{ v: i + 1, s: 3, sayi: true }, { v: k.urun_kodu, s: 3 }, { v: k.ad, s: 3 }, { v: k.miktar, s: 3, sayi: true }, { v: k.birim || "", s: 3 }, { v: k.aciklama || "", s: 3 }, { v: k.brans || "", s: 3 }, { v: k.tesis || "", s: 3 }]));
-  const blob = await xlsxBlob("Talep", r);
-  const dad = dosyaAdi("TALEP " + zimmetTarihDosya(t.tarih) + " " + t.seflik + " No" + t.id) + ".xlsx";
-  try { if (!DK.demo && DK.handle) await DK.dosyaYazResp("11-TALEP\\" + dad, blob, true); } catch (e) {}
+// Talep formu (2026-11-29): Fatih'in "AL NALBUR TALEP" Excel'inden temizlenmiş şablon (sablonlar/talep_sablonu.xlsx) BİREBİR doldurulur.
+// Şablon: B7 BİRİM ADI, B8 TALEP TARİHİ, 11. satır başlık, 12. satır örnek veri satırı (stiller s4 S.N, s6 kod, s7 cins, s8 miktar, s9 birim/branş/tesis, s10 açıklama).
+// Dosya: 11-TALEPLER\<yıl>\TALEP No N - gg.aa.yyyy.xlsx (genel talepte "GENEL TALEP No N"). Talep silinince dosyası da silinir.
+const TALEP_KLASOR = "11-TALEPLER";
+function talepDosyaAdi(t) { return (t.genel ? "GENEL TALEP No " : "TALEP No ") + t.id + " - " + goster(String(t.tarih || bugun()).slice(0, 10)) + ".xlsx"; }
+function talepKlasoru(t) { return TALEP_KLASOR + "\\" + String(t.tarih || bugun()).slice(0, 4); }
+async function talepSablonBlob(t) {
+  const zip = await JSZip.loadAsync(await (await fetch("sablonlar/talep_sablonu.xlsx")).arrayBuffer());
+  let sh = await zip.file("xl/worksheets/sheet1.xml").async("string");
+  const X = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const yazi = (ref, st, v) => '<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' + X(v) + "</t></is></c>";
+  const sayi = (ref, st, v) => (v === "" || v == null || isNaN(+v)) ? yazi(ref, st, v) : '<c r="' + ref + '" s="' + st + '"><v>' + (+v) + "</v></c>";
+  sh = sh.replace(/<c r="B7" s="(\d+)" t="s"><v>\d+<\/v><\/c>/, (m, s) => yazi("B7", s, "BİRİM ADI       : İşletmeler Müdürlüğü - " + t.seflik))
+         .replace(/<c r="B8" s="(\d+)" t="s"><v>\d+<\/v><\/c>/, (m, s) => yazi("B8", s, "TALEP TARİHİ :  " + goster(String(t.tarih || bugun()).slice(0, 10))));
+  const satirlar = (t.kalemler || []).map((k, i) => {
+    const r = 12 + i, uzun = Math.max(String(k.aciklama || "").length / 55, String(k.ad || "").length / 50);
+    const ht = Math.max(24, Math.ceil(uzun) * 13);
+    return '<row r="' + r + '" spans="2:9" ht="' + ht + '" customHeight="1">' + sayi("B" + r, 4, i + 1) + sayi("C" + r, 6, k.urun_kodu || "") + yazi("D" + r, 7, k.ad) + sayi("E" + r, 8, k.miktar) +
+      yazi("F" + r, 9, k.birim || "") + yazi("G" + r, 10, k.aciklama || "") + yazi("H" + r, 9, k.brans || "") + yazi("I" + r, 9, k.tesis || "") + "</row>";
+  }).join("");
+  const son = Math.max(12, 11 + (t.kalemler || []).length);
+  // Dikkat: replace'e düz metin verme ("$2" gibi ifadeler grup sanılır) — hep fonksiyon kullan
+  sh = sh.replace(/<row r="12"[\s\S]*?<\/row>/, () => satirlar || '<row r="12" spans="2:9"/>').replace(/<dimension ref="[^"]*"\/>/, () => '<dimension ref="B2:I' + son + '"/>');
+  zip.file("xl/worksheets/sheet1.xml", sh);
+  let wb = await zip.file("xl/workbook.xml").async("string");
+  wb = wb.replace(/(<definedName name="Print_Area"[^>]*>)[^<]*(<\/definedName>)/, (m, a, b) => a + "'AL NALBUR'!$B$2:$I$" + son + b);
+  zip.file("xl/workbook.xml", wb);
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+async function talepExcel(t, indirme) {
+  const blob = await talepSablonBlob(t);
+  const dad = talepDosyaAdi(t);
+  try { if (!DK.demo && DK.handle) { await DK.dizin(talepKlasoru(t), true); await DK.dosyaYazResp(talepKlasoru(t) + "\\" + dad, blob, true); } } catch (e) { console.error(e); }
+  if (indirme === false) return;
   const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = dad; a.style.display = "none"; document.body.appendChild(a); a.click();
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+async function talepDosyaSil(t) {
+  try { if (DK.demo || !DK.handle) return; await DK.dosyaSil(talepKlasoru(t) + "\\" + talepDosyaAdi(t)); } catch (e) {}
 }
 async function talepGecmis() {
   try {
@@ -1561,16 +1584,19 @@ async function talepGecmis() {
     }).join("") + '</div>' : '<div class="not">Henüz talep yok.</div>') + '<div class="pencere-alt"><button id="tgKapat">Kapat</button></div>');
     $("#tgKapat").onclick = pencereKapat;
     $$("#pencereKutu [data-tx]").forEach(b => b.onclick = () => { const t = l.find(x => x.id == b.dataset.tx); if (t) talepExcel({ id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: t.kalemler || [] }); });
-    $$("#pencereKutu [data-tsil]").forEach(b => b.onclick = () => talepSil(+b.dataset.tsil));
+    $$("#pencereKutu [data-tsil]").forEach(b => b.onclick = () => talepSil(l.find(x => x.id == b.dataset.tsil)));
     $$("#pencereKutu [data-tduz]").forEach(b => b.onclick = () => { const t = l.find(x => x.id == b.dataset.tduz); if (t) talepDuzeltPencere(t); });
   } catch (e) { bildir("Geçmiş alınamadı: " + e.message, true); }
 }
-async function talepSil(id) {
-  if (!confirm("Talep No " + id + " silinsin mi?\n\nİçindeki malzemeler ortak stoğa GERİ eklenecek.")) return;
+async function talepSil(t) {
+  if (typeof t !== "object") t = { id: t };
+  const id = t.id;
+  if (!confirm("Talep No " + id + " silinsin mi?\n\nİçindeki malzemeler ortak stoğa GERİ eklenecek, talep Excel dosyası da klasörden KALICI olarak silinecek.")) return;
   try {
     const sb = sbClient(); const { error } = await sb.rpc("talep_sil", { p_id: id });
     if (error) throw new Error(error.message);
-    bildir("Talep #" + id + " silindi, stok geri eklendi.");
+    if (t.tarih) await talepDosyaSil(t);
+    bildir("Talep #" + id + " silindi, stok geri eklendi, dosyası silindi.");
     try { await ihaleStokYukle(); if ($("#iTablo")) ihaleTabloCiz(); } catch (e) {}
     talepGecmis();
   } catch (e) { bildir("Silinemedi: " + e.message, true); }
@@ -1586,11 +1612,12 @@ function talepDuzeltPencere(t) {
   $$("#pencereKutu [data-dsil]").forEach(b => b.onclick = () => { kal[+b.dataset.dsil].miktar = 0; b.closest("tr").style.opacity = .4; const inp = b.closest("tr").querySelector("[data-dm]"); if (inp) inp.value = 0; });
   $("#tdKaydet").onclick = async () => {
     const yeni = kal.filter(k => +k.miktar > 0).map(k => ({ urun_kodu: k.urun_kodu, ad: k.ad, birim: k.birim || "", miktar: +k.miktar, aciklama: k.aciklama || "", brans: k.brans || "", tesis: k.tesis || "" }));
-    if (!yeni.length) { if (!confirm("Tüm kalemler 0 — bu talep silinecek (stok geri eklenecek). Devam?")) return; pencereKapat(); return talepSil(t.id); }
+    if (!yeni.length) { if (!confirm("Tüm kalemler 0 — bu talep silinecek (stok geri eklenecek). Devam?")) return; pencereKapat(); return talepSil(t); }
     try {
       const sb = sbClient(); const { error } = await sb.rpc("talep_guncelle", { p_id: t.id, p_kalemler: yeni });
       if (error) throw new Error(error.message);
-      bildir("Talep #" + t.id + " güncellendi, stok farkı ayarlandı.");
+      try { await talepExcel({ id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: yeni }, false); } catch (e) {}
+      bildir("Talep #" + t.id + " güncellendi, stok farkı ayarlandı, Excel dosyası yenilendi.");
       try { await ihaleStokYukle(); if ($("#iTablo")) ihaleTabloCiz(); } catch (e) {}
       talepGecmis();
     } catch (e) { bildir("Güncellenemedi: " + e.message, true); }
