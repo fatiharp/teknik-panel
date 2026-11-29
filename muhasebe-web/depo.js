@@ -8,6 +8,7 @@
 let dpSekme = "ozet", dpAra = "";
 const DP_TURLER_ELLE = ["GİRİŞ", "DEVİR", "SARF ÇIKIŞ", "DÜZELTME"];
 function dpSayi(n) { const x = +n || 0; return Number.isInteger(x) ? String(x) : x.toLocaleString("tr-TR", { maximumFractionDigits: 3 }); }
+function dpTurAd(t) { return t === "DEVİR" ? "MEVCUT STOK" : t; }   // veritabanında DEVİR, ekranda MEVCUT STOK (Fatih istedi)
 function dpTarih(s) { return s ? goster(String(s).slice(0, 10)) : ""; }
 function dpAnahtar(k) { return (k.urun_kodu || "") + "|" + k.ad; }
 async function dpSorgu(p) { const { data, error } = await p; if (error) throw new Error(error.message); return data || []; }
@@ -63,7 +64,7 @@ function dpHareketTablo(l, silinebilir) {
   if (!l.length) return '<div class="not">Henüz hareket yok.</div>';
   const renk = t => /GİRİŞ|DEVİR/.test(t) ? "#2e7d32" : /DÜZELTME/.test(t) ? "#6b4e9b" : "#c0392b";
   return '<table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Tarih</th><th style="width:130px">İşlem</th><th>Malzeme</th><th style="width:100px">Miktar</th><th>Nereye / nereden · açıklama</th>' + (silinebilir ? '<th style="width:50px"></th>' : "") + "</tr></thead><tbody>" +
-    l.map(x => "<tr><td>" + dpTarih(x.tarih) + '</td><td style="font-weight:700;color:' + renk(x.tur) + '">' + esc(x.tur) + "</td><td>" + esc(x.ad) + (x.urun_kodu ? ' <span class="not">(' + esc(x.urun_kodu) + ")</span>" : "") + "</td>" +
+    l.map(x => "<tr><td>" + dpTarih(x.tarih) + '</td><td style="font-weight:700;color:' + renk(x.tur) + '">' + esc(dpTurAd(x.tur)) + "</td><td>" + esc(x.ad) + (x.urun_kodu ? ' <span class="not">(' + esc(x.urun_kodu) + ")</span>" : "") + "</td>" +
       '<td style="font-weight:700">' + (+x.miktar > 0 ? "+" : "") + dpSayi(x.miktar) + " " + esc(x.birim || "") + '</td><td class="not">' + esc([x.tesis, x.dolap_raf ? "raf " + x.dolap_raf : "", x.aciklama, x.kisi].filter(Boolean).join(" · ")) + "</td>" +
       (silinebilir ? '<td class="sag">' + (!x.imalat_id && !x.transfer_id ? '<button class="kucuk tehlike" data-dhsil="' + x.id + '">🗑</button>' : "") + "</td>" : "") + "</tr>").join("") + "</tbody></table>";
 }
@@ -136,7 +137,7 @@ async function dpHareketPencere(tur, hazir) {
     try {
       await dpSorgu(sbClient().from("depo_hareket").insert(k).select("id"));
       if (k.kisi && V.ayarlar.depoKisi !== k.kisi) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: k.kisi }); try { await kaydet("ayarlar"); } catch (e) {} }
-      pencereKapat(); bildir(tur + " kaydedildi: " + k.ad + " " + dpSayi(m)); depoCiz();
+      pencereKapat(); bildir(dpTurAd(tur) + " kaydedildi: " + k.ad + " " + dpSayi(m)); depoCiz();
     } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
   };
 }
@@ -205,7 +206,7 @@ async function dpHareket() {
   $("#dpGovde").innerHTML = '<div class="kutu"><h2 style="margin-top:0">📜 Son 300 hareket</h2><div class="not" style="margin-bottom:8px">Yanlış girdiğin elle kaydı 🗑 ile silebilirsin (stok kendiliğinden düzelir). İmalat ve transfer kayıtları kendi ekranlarından geri alınır.</div>' + dpHareketTablo(l, true) + "</div>";
   $$("#dpGovde [data-dhsil]").forEach(b => b.onclick = async () => {
     const x = l.find(h => h.id === +b.dataset.dhsil);
-    if (!x || !confirm(x.tur + ": " + x.ad + " " + dpSayi(x.miktar) + "\n\nBu kayıt silinsin mi? Stok buna göre düzelir.")) return;
+    if (!x || !confirm(dpTurAd(x.tur) + ": " + x.ad + " " + dpSayi(x.miktar) + "\n\nBu kayıt silinsin mi? Stok buna göre düzelir.")) return;
     try { await dpSorgu(sbClient().from("depo_hareket").delete().eq("id", x.id).select("id")); bildir("Kayıt silindi."); depoCiz(); } catch (e) { bildir("Silinemedi: " + e.message, true); }
   });
 }
