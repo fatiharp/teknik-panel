@@ -143,7 +143,7 @@ function suAnIzinde(pid) { const b = bugun(); return V.izinler.find(i => i.perso
 /* ---------------- sayfalar ---------------- */
 const SAYFALAR = {};
 function git() {
-  const ad = (location.hash || "#mesai").slice(1).split("/")[0];
+  const ad = (location.hash || "#ana").slice(1).split("/")[0];
   const f = SAYFALAR[ad] || SAYFALAR.ana;
   $$("#menu a").forEach(a => a.classList.toggle("secili", a.dataset.sayfa === ad));
   try { f(); } catch (e) { $("#icerik").innerHTML = '<div class="kutu eksi">Hata: ' + esc(e.message) + "</div>"; console.error(e); }
@@ -1662,7 +1662,7 @@ window.baslat = async function () {
     tatilYenile();
     sefBaslikYaz();
     // Program her açılışta Mesai sayfasında başlasın (adres çubuğunda kalan eski iz önemsenmesin)
-    try { history.replaceState(null, "", location.pathname + location.search + "#mesai"); } catch (e) { location.hash = "#mesai"; }
+    try { history.replaceState(null, "", location.pathname + location.search + "#ana"); } catch (e) { location.hash = "#ana"; }
     if (V.ayarlar && V.ayarlar.kilit && !kilitAcikMi()) kilitEkrani(); else git();
   } catch (e) {
     $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + "</div>";
