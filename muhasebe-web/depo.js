@@ -4,6 +4,8 @@
    imalat, urun (kod ÖNEK-0001), teslim (tutanak TT-0001); görünümler depo_stok_v, urun_kalan_v;
    fonksiyonlar imalat_kaydet, teslim_kaydet, imalat_sil; transfer_cevap gönderilince iki deponun stoğuna işler. */
 "use strict";
+// İmalat sadece Atölyeler Şefliği girişinde (2026-11-29j)
+function dpImalatVar() { return seflikAdi() === "Atölyeler Şefliği"; }
 
 let dpSekme = "ozet", dpAra = "";
 const DP_TURLER_ELLE = ["GİRİŞ", "DEVİR", "SARF ÇIKIŞ", "DÜZELTME"];
@@ -24,10 +26,10 @@ async function dpHepsi(tablo, kolon, sirala, artan) {
 SAYFALAR.depo = function () { ortakSayfa(depoCiz); };
 function depoCiz() {
   const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"], ["giris", "📥 Malzeme girişi"], ["cikis", "📤 Sarf / kullanım çıkışı"]]
-    .concat(V.ayarlar && V.ayarlar.imalat ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
+    .concat(dpImalatVar() ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
     .concat([["hareket", "📜 Hareketler"]]);
   if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = "ozet";
-  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo' + (V.ayarlar && V.ayarlar.imalat ? " / İmalat" : "") + "</h1>" + ortakRozet() + "</div>" +
+  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo' + (dpImalatVar() ? " / İmalat" : "") + "</h1>" + ortakRozet() + "</div>" +
     '<div class="not" style="margin:-6px 0 10px">Bu bölümdeki kayıtlar sadece <b>' + esc(seflikAdi()) + "</b> içindir; başka şeflik göremez. İnternet gerekir.</div>" +
     '<div class="sekmeler" style="margin-bottom:10px">' + sekmeler.map(s => '<button data-dps="' + s[0] + '"' + (s[0] === dpSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>" +
     '<div id="dpGovde"><div class="kutu">Yükleniyor…</div></div>';
@@ -43,15 +45,15 @@ async function dpOzet() {
   const [stok, har, urun, tes] = await Promise.all([
     dpHepsi("depo_stok_v", "*", "ad", true),
     dpSorgu(sb.from("depo_hareket").select("*").order("created_at", { ascending: false }).limit(15)),
-    V.ayarlar.imalat ? dpHepsi("urun_kalan_v", "id,kod,ad,adet,kalan,created_at", "kod", true) : Promise.resolve([]),
-    V.ayarlar.imalat ? dpSorgu(sb.from("teslim").select("adet,tarih").gte("tarih", ayBas)) : Promise.resolve([])
+    dpImalatVar() ? dpHepsi("urun_kalan_v", "id,kod,ad,adet,kalan,created_at", "kod", true) : Promise.resolve([]),
+    dpImalatVar() ? dpSorgu(sb.from("teslim").select("adet,tarih").gte("tarih", ayBas)) : Promise.resolve([])
   ]);
   const ayGiris = await dpSorgu(sb.from("depo_hareket").select("id", { count: "exact" }).in("tur", ["GİRİŞ", "TRANSFER GİRİŞ"]).gte("tarih", ayBas));
   const kart = (renk, baslik, deger, alt) => '<div class="kutu" style="flex:1;min-width:170px;margin:0;border-top:4px solid ' + renk + '"><div class="not">' + baslik + '</div><div style="font-size:26px;font-weight:800;color:' + renk + '">' + deger + "</div>" + (alt ? '<div class="not">' + alt + "</div>" : "") + "</div>";
   const stoklu = stok.filter(s => +s.stok > 0), eksi = stok.filter(s => +s.stok < 0);
   let h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
     kart("#0a6fbf", "Depoda olan malzeme", stoklu.length + " kalem") + kart("#0097d6", "Bu ay depo girişi", ayGiris.length + " kayıt");
-  if (V.ayarlar.imalat) {
+  if (dpImalatVar()) {
     h += kart("#d67800", "Depoda hazır ürün", urun.reduce((t, u) => t + Math.max(0, +u.kalan), 0) + " adet", urun.filter(u => u.kalan > 0).length + " çeşit") +
       kart("#d67800", "Bu ay imal edilen", urun.filter(u => String(u.created_at).slice(0, 10) >= ayBas).reduce((t, u) => t + +u.adet, 0) + " adet") +
       kart("#2e7d32", "Bu ay teslim edilen", tes.reduce((t, x) => t + +x.adet, 0) + " adet");

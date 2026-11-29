@@ -49,7 +49,7 @@ function sef(k) {
   return (a.sefAdi && String(a.sefAdi).trim()) ? (k === "sefFormAdi" ? String(a.sefAdi).trim() : "") : SEF_VARSAYILAN[k];
 }
 function sefBaslikYaz() {
-  const s = document.querySelector("#yan .logo small"); if (s) s.textContent = "Personel İşleri · " + sef("sefAdi"); document.title = "Muhasebe – " + sef("sefAdi");
+  const s = document.querySelector("#yan .logo small"); if (s) s.textContent = sef("sefAdi"); document.title = "Teknik Panel – " + sef("sefAdi");
   const m = document.getElementById("menuSaha"); if (m) m.hidden = !(V.ayarlar && V.ayarlar.sahaRaporu);
 }
 function tarihNesne(s) { if (!s) return null; const p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -174,11 +174,26 @@ function telefonYaz(t) {
   if (r.length === 10 && r[0] === "5") r = "0" + r;
   return r.length === 11 ? r.replace(/(\d)(\d{3})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4 $5") : String(t || "");
 }
+// Beden ölçüleri (2026-11-29j, Fatih istedi): personel kaydında, toplu liste PDF (şirket şirket, çalışanlar)
+const BEDEN_ALANLAR = [["bTisort", "Tişört"], ["bGomlek", "Gömlek"], ["bPantolon", "Pantolon"], ["bAyakkabi", "Ayakkabı"], ["bMont", "Yelek / mont"]];
+function bedenPdf() {
+  const ks = V.personel.filter(p => p.aktif);
+  if (!ks.length) { bildir("Çalışan personel yok.", true); return; }
+  const th = "border:1px solid #888;padding:5px 6px;background:#1F4E78;color:#fff;text-align:left", td = "border:1px solid #999;padding:5px 6px";
+  const govde = GRUPLAR.map(g => [g, ks.filter(p => sirketKlasoru(p) === g[0]).sort((a, b) => a.ad.localeCompare(b.ad, "tr"))]).filter(x => x[1].length).map(([g, l]) =>
+    '<div class="blok"><div class="bb"><b>' + esc(g[1]) + "</b> (" + l.length + " kişi)</div>" +
+    '<table style="border-collapse:collapse;width:100%"><thead><tr><th style="' + th + ';width:28px">S.N</th><th style="' + th + '">ADI SOYADI</th><th style="' + th + '">BRANŞ</th>' +
+    BEDEN_ALANLAR.map(b => '<th style="' + th + ';text-align:center">' + b[1].toLocaleUpperCase("tr-TR") + "</th>").join("") + "</tr></thead><tbody>" +
+    l.map((p, i) => "<tr><td style=\"" + td + "\">" + (i + 1) + "</td><td style=\"" + td + "\">" + esc(p.ad) + "</td><td style=\"" + td + "\">" + esc(p.gorev || "") + "</td>" +
+      BEDEN_ALANLAR.map(b => '<td style="' + td + ';text-align:center">' + esc(p[b[0]] || "") + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>").join("");
+  const bas = '<div style="text-align:center;margin-bottom:10px"><div style="font-size:13pt;font-weight:bold">İŞLETMELER MÜDÜRLÜĞÜ – ' + esc(sef("sefAdi") || "") + '</div><div style="font-size:12pt">PERSONEL BEDEN ÖLÇÜLERİ LİSTESİ</div><div style="font-size:9pt;color:#555">' + goster(bugun()) + "</div></div>";
+  tgYazdir("BEDEN LISTESI " + goster(bugun()), bas + govde, true);
+}
 SAYFALAR.personel = function () {
   const yil = new Date().getFullYear();
   $("#icerik").innerHTML =
     '<div class="ust"><h1>Personel</h1><input class="ara" id="ara" placeholder="Ara: ad, sicil, branş, telefon…" value="' + esc(personelArama) + '">' +
-    '<button class="ana" id="yeni">+ Yeni personel</button></div>' +
+    '<button id="bedenPdf">👕 Beden listesi PDF</button> <button class="ana" id="yeni">+ Yeni personel</button></div>' +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="gruplar"></div>' +
     '<label class="not" style="margin-left:auto"><input type="checkbox" id="pasif"' + (pasifGoster ? " checked" : "") + "> Ayrılanları da göster</label></div>" +
     '<div id="liste"></div>';
@@ -211,6 +226,7 @@ SAYFALAR.personel = function () {
   $("#ara").oninput = e => { personelArama = e.target.value; ciz(); };
   $("#pasif").onchange = e => { pasifGoster = e.target.checked; ciz(); };
   $("#yeni").onclick = () => personelPencere(null);
+  $("#bedenPdf").onclick = bedenPdf;
   ciz();
   $("#ara").focus();
 };
@@ -308,6 +324,7 @@ function personelPencere(id) {
     alan("bina", "Çalıştığı bina") + alan("mudurluk", "Müdürlük") +
     alan("telefon", "Telefon") + '<div><label>Durum</label><select name="aktif"><option value="1"' + (p.aktif ? " selected" : "") + '>Çalışıyor</option><option value="0"' + (!p.aktif ? " selected" : "") + ">Ayrıldı</option></select></div>" +
     alan("babaAdi", "Baba adı") + alan("dogumYeriYili", "Doğum yeri / yılı (ör. Kahramanmaraş / 2006)") + alan("ogrenim", "Öğrenim durumu") + "<div></div>" +
+    '<div class="tam"><h2 style="margin:8px 0 0">👕 Beden ölçüleri</h2></div>' + BEDEN_ALANLAR.map(b => alan(b[0], b[1])).join("") +
     alan("adres", "Adres", "text", true) + alan("aciklama", "Not", "text", true) +
     (id ? '<div class="tam"><h2 style="margin-top:8px">' + yil + ' yıllık izin bakiyesi</h2><div class="form" style="grid-template-columns:repeat(3,1fr)">' +
       '<div><label>Önceki yıldan devreden</label><input name="b_dev" type="number" step="0.5" value="' + bk.dev + '"></div>' +
@@ -346,6 +363,7 @@ function personelPencere(id) {
       bina: g("bina"), mudurluk: g("mudurluk"), telefon: g("telefon"), adres: g("adres"), aciklama: g("aciklama"), aktif: g("aktif") === "1",
       babaAdi: g("babaAdi"), dogumYeriYili: g("dogumYeriYili"), ogrenim: g("ogrenim")
     });
+    BEDEN_ALANLAR.forEach(b => { const v = trBuyuk(g(b[0])); if (v) yeni[b[0]] = v; else delete yeni[b[0]]; });
     if (!id) { yeni.id = yeniId(V.personel); V.personel.push(yeni); }
     else V.personel[V.personel.findIndex(x => x.id === id)] = yeni;
     let bakiyeDegisti = false;
@@ -825,7 +843,6 @@ SAYFALAR.ayarlar = function () {
      ["cirakImza2Ad", "Çırak formu 2. imza: ad soyad"], ["cirakImza2Unvan", "Çırak formu 2. imza: unvan"]]
       .map(([k, l]) => '<div><label>' + l + '</label><input name="' + k + '" value="' + esc(a[k]) + '" placeholder="' + esc(sef(k)) + '"></div>').join("") +
     '<div><label>📸 Haftalık saha raporu</label><select name="sahaRaporu"><option value="0">Menüde gösterme</option><option value="1"' + (a.sahaRaporu ? " selected" : "") + '>Menüde göster</option></select></div>' +
-    '<div><label>🔨 İmalat bölümü (Depo menüsünde)</label><select name="imalat"><option value="0">Gösterme</option><option value="1"' + (a.imalat ? " selected" : "") + '>Göster</option></select></div>' +
     '<div><label>Saha raporu branşları (virgülle ayır)</label><input name="sahaBranslar" value="' + esc(a.sahaBranslar) + '" placeholder="Elektrik, Tesisat, İnşaat, Mekanik"></div>' +
     '<div class="tam"><button class="ana" type="button" id="sKaydet">Kaydet</button></div></form></div>' +
     '<div class="kutu"><div class="ust"><h2 style="flex:1;margin:0">Resmi tatiller</h2><select id="ty" style="width:auto"></select></div>' +
@@ -865,7 +882,6 @@ SAYFALAR.ayarlar = function () {
     const y = Object.assign({}, V.ayarlar);
     Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri").concat(["sahaBranslar"]).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
     if ($("#sf").sahaRaporu.value === "1") y.sahaRaporu = true; else delete y.sahaRaporu;
-    if ($("#sf").imalat.value === "1") y.imalat = true; else delete y.imalat;
     V.ayarlar = y;
     if (await kaydet("ayarlar")) { sefBaslikYaz(); bildir("Şeflik bilgileri kaydedildi."); git(); }
   };
@@ -1661,7 +1677,7 @@ function kilitEkrani() {
   if (!o) { o = document.createElement("div"); o.id = "kilit"; document.body.appendChild(o); }
   o.style.cssText = "position:fixed;inset:0;z-index:200;background:#eef3f8;display:flex;align-items:center;justify-content:center;padding:16px";
   o.innerHTML = '<div style="background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.12);padding:26px 28px;max-width:380px;width:100%;text-align:center;font:15px system-ui,Arial">' +
-    '<div style="font-size:40px">🔒</div><div style="color:#1F4E78;font-weight:bold;font-size:20px;margin:4px 0">MUHASEBE</div>' +
+    '<div style="font-size:40px">🔒</div><div style="color:#1F4E78;font-weight:bold;font-size:20px;margin:4px 0">TEKNİK PANEL</div>' +
     '<div style="color:#64748b;margin-bottom:10px">Devam etmek için şifreyi gir.</div>' +
     '<input id="kilitSifre" type="password" style="width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #9aa9b8;border-radius:8px;text-align:center" autocomplete="current-password">' +
     '<div id="kilitHata" style="color:#c0392b;min-height:18px;margin:8px 0;font-size:13px"></div>' +

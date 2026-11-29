@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Muhasebe – Personel İşleri</title>
+<title>Teknik Panel</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1F4E78">
 <link rel="stylesheet" href="stil.css">
@@ -21,18 +21,24 @@
 </head>
 <body>
 <aside id="yan">
-  <div class="logo">MUHASEBE<small>Personel İşleri · Avrupa Bakım Şefliği</small></div>
+  <div class="logo"><span class="logo-m">TP</span><div><b>TEKNİK PANEL</b><small>Avrupa Bakım Şefliği</small></div></div>
   <nav id="menu">
+    <div class="mgrup">Genel</div>
     <a href="#ana" data-sayfa="ana">🏠 Ana Sayfa / İzinler</a>
+    <div class="mgrup">Personel</div>
     <a href="#personel" data-sayfa="personel">👥 Personel</a>
     <a href="#mesai" data-sayfa="mesai">⏱ Mesai</a>
+    <a href="#zimmet" data-sayfa="zimmet">📦 Zimmet</a>
+    <div class="mgrup">Tesis ve evrak</div>
     <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
     <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
-    <a href="#zimmet" data-sayfa="zimmet">📦 Zimmet</a>
-    <a href="#depo" data-sayfa="depo">🏭 Depo / İmalat</a>
-    <a href="#ihale" data-sayfa="ihale">📑 İhale / Talep</a>
-    <a href="#gtalep" data-sayfa="gtalep">📝 Genel Talep</a>
-    <a href="#transfer" data-sayfa="transfer">🔁 Şeflikler arası</a>
+    <a href="#evrak" data-sayfa="evrak">📂 Firma Evrakları</a>
+    <div class="mgrup mgrup-ortak">🔐 Ortak alan <span>şifreli</span></div>
+    <a href="#ihale" data-sayfa="ihale" class="ortak">📑 İhale / Talep</a>
+    <a href="#gtalep" data-sayfa="gtalep" class="ortak">📝 Genel Talep</a>
+    <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">🏭 Depo</a>
+    <a href="#transfer" data-sayfa="transfer" class="ortak">🔁 Şeflikler arası</a>
+    <div class="mgrup">Sistem</div>
     <a href="#ayarlar" data-sayfa="ayarlar">⚙ Ayarlar</a>
   </nav>
   <div id="durum"></div>
@@ -43,7 +49,7 @@
 
 <div id="kapi" hidden>
   <div class="kutu">
-    <h1>MUHASEBE – Personel İşleri</h1>
+    <h1>TEKNİK PANEL</h1>
     <div id="kapiIcerik"></div>
     <div class="hata" id="kapiHata"></div>
   </div>
@@ -56,6 +62,7 @@
 <script src="saha.js"></script>
 <script src="ortak.js"></script>
 <script src="depo.js"></script>
+<script src="evrak.js"></script>
 <script>
 (function () {
   const kapi = document.getElementById("kapi"), icerik = document.getElementById("kapiIcerik"), hataEl = document.getElementById("kapiHata");
@@ -118,7 +125,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-11-29i";
+  const SURUM = "2026-11-29j";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

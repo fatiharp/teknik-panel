@@ -1,7 +1,7 @@
 {
-  "name": "Muhasebe – Personel İşleri",
-  "short_name": "MUHASEBE",
-  "description": "Personel, izin ve özlük takibi",
+  "name": "Teknik Panel",
+  "short_name": "TEKNİK PANEL",
+  "description": "Şeflik personel, izin, mesai, depo, talep ve saha işleri",
   "lang": "tr",
   "start_url": ".",
   "scope": ".",
