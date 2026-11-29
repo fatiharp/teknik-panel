@@ -1441,7 +1441,11 @@ function sbGirisEkrani(sonra) {
 }
 async function sbCikis() {
   if (!confirm("Ortak alandan çıkış yapılsın mı? Tekrar girmek için şifre gerekir.")) return;
-  try { await sbClient().auth.signOut(); } catch (e) {}
+  // 2026-11-29k: başka PC'de "çıkış yapıldı" deyip oturum kalıyordu (sunucu signOut hatası sessizce yutuluyordu).
+  // Yerel oturumu kesin sil (scope local, sunucuya gitmez) + tarayıcıdaki anahtarı elle de temizle.
+  const sb = sbClient();
+  try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+  try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
   SB_SEF = null; SB_KULLANICI = ""; bildir("Ortak alandan çıkış yapıldı."); git();
 }
 function ortakSayfa(ciz) {
