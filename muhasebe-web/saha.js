@@ -390,14 +390,14 @@ function whatsappPencere(r) {
     '<div class="not">Dönem: <b>' + goster(r.bas) + " – " + goster(r.bit) + "</b>. Sadece bu tarihler arasındaki mesajlar ve fotoğraflar alınır.</div>" +
     '<h2 style="margin-top:12px">1) Sohbet (WhatsApp → grup → Sohbeti dışa aktar)</h2><input type="file" id="waSohbet" accept=".zip,.txt">' +
     '<h2 style="margin-top:12px">2) Fotoğraflar (WhatsApp\'tan indirilen zip ya da fotoğraflar)</h2><input type="file" id="waFoto" accept=".zip,.jpg,.jpeg" multiple>' +
-    '<div class="not" style="margin-top:6px">Dosyalar genelde <b>İndirilenler</b> klasöründe olur. Sohbet zip\'inin içinde fotoğraflar da varsa 2. adımı boş bırakabilirsin.</div>' +
+    '<div class="not" style="margin-top:6px">Dosyalar genelde <b>İndirilenler</b> klasöründe olur. Sohbet ve fotoğraflar tek zip\'teyse hangi kutuya koyduğun fark etmez.</div>' +
     (r.isler.length ? '<div class="eksi" style="margin-top:10px">⚠ Bu rapordaki ' + r.isler.length + " kartın yerine yenileri gelecek (düzeltmelerin silinir).</div>" : "") +
     '<div id="waDurum" class="not" style="margin-top:8px"></div>' +
     '<div class="pencere-alt"><button id="waIptal">Vazgeç</button><button class="ana" id="waAl">İçe aktar</button></div>');
   $("#waIptal").onclick = pencereKapat;
   $("#waAl").onclick = async () => {
     const sz = $("#waSohbet").files[0], fz = Array.from($("#waFoto").files || []);
-    if (!sz) { bildir("Sohbet dosyasını seç.", true); return; }
+    if (!sz && !fz.length) { bildir("Sohbet ya da fotoğraf zip'ini seç.", true); return; }
     const durum = t => { const d = $("#waDurum"); if (d) d.textContent = t; };
     $("#waAl").disabled = true;
     try {
@@ -411,13 +411,13 @@ function whatsappPencere(r) {
           else if (/^WhatsApp Image .*\.jpe?g$/i.test(ad)) resimler.push({ ad, al: () => e.async("blob") });
         }
       };
-      durum("Sohbet okunuyor…");
-      if (/\.zip$/i.test(sz.name)) await zipAc(sz); else sohbet = await sz.text();
-      if (!sohbet) throw new Error("Seçilen dosyada sohbet metni (.txt) bulunamadı.");
-      for (const f of fz) {
-        if (/\.zip$/i.test(f.name)) { durum("Fotoğraf zip'i açılıyor: " + f.name); await zipAc(f); }
+      // 2026-11-30: sohbet hangi kutuda olursa olsun bulunur (tek zip'te sohbet + fotoğraflar 2. kutuya da konabilir)
+      for (const f of [sz].concat(fz).filter(Boolean)) {
+        if (/\.zip$/i.test(f.name)) { durum("Zip açılıyor: " + f.name); await zipAc(f); }
+        else if (/\.txt$/i.test(f.name)) { if (!sohbet || /chat/i.test(f.name)) sohbet = await f.text(); }
         else if (/^WhatsApp Image .*\.jpe?g$/i.test(f.name)) resimler.push({ ad: f.name, al: async () => f });
       }
+      if (!sohbet) throw new Error("Seçilen dosyalarda sohbet metni (.txt) yok. WhatsApp → grup → Sohbeti dışa aktar ile çıkan zip'i de seç (fotoğraf zip'inde sohbet olmaz).");
       // Sohbette bu döneme ait mesaj yoksa: mesajların tarihlerini söyle, dönemi o haftaya çevirmeyi teklif et
       const mesajlar = sohbetiOku(sohbet);
       if (!mesajlar.length) throw new Error("Sohbet dosyasında okunabilen mesaj yok.");
