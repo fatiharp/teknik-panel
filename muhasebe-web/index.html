@@ -34,7 +34,6 @@
     <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
     <a href="#evrak" data-sayfa="evrak">📂 Firma Evrakları</a>
     <div class="mgrup mgrup-ortak">🔐 Ortak alan <span>şifreli</span></div>
-    <a href="#gtalep" data-sayfa="gtalep" class="ortak">📝 Genel Talep</a>
     <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">🏭 Depo</a>
     <a href="#transfer" data-sayfa="transfer" class="ortak">🔁 Şeflikler arası</a>
     <div class="mgrup">Sistem</div>
@@ -157,7 +156,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-01d";
+  const SURUM = "2026-12-01e";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
