@@ -21,35 +21,34 @@
 </head>
 <body>
 <aside id="yan">
-  <div class="logo"><span class="logo-m">TP</span><div><b>TEKNİK PANEL</b><small>Avrupa Bakım Şefliği</small></div></div>
+  <div class="logo"><span class="logo-m">TP</span><div><b>TEKNÄ°K PANEL</b><small>Avrupa BakÄ±m ÅefliÄŸi</small></div></div>
   <nav id="menu">
     <div class="mgrup">Genel</div>
-    <a href="#ana" data-sayfa="ana">🏠 Ana Sayfa / İzinler</a>
+    <a href="#ana" data-sayfa="ana">ğŸ  Ana Sayfa / Ä°zinler</a>
     <div class="mgrup">Personel</div>
-    <a href="#personel" data-sayfa="personel">👥 Personel</a>
-    <a href="#mesai" data-sayfa="mesai">⏱ Mesai</a>
-    <a href="#zimmet" data-sayfa="zimmet">📦 Zimmet</a>
+    <a href="#personel" data-sayfa="personel">ğŸ‘¥ Personel</a>
+    <a href="#mesai" data-sayfa="mesai">â± Mesai</a>
+    <a href="#zimmet" data-sayfa="zimmet">ğŸ“¦ Zimmet</a>
     <div class="mgrup">Tesis ve evrak</div>
-    <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
-    <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
-    <a href="#evrak" data-sayfa="evrak">📂 Firma Evrakları</a>
-    <div class="mgrup mgrup-ortak">🔐 Ortak alan <span>şifreli</span></div>
-    <a href="#ihale" data-sayfa="ihale" class="ortak">📑 İhale / Talep</a>
-    <a href="#gtalep" data-sayfa="gtalep" class="ortak">📝 Genel Talep</a>
-    <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">🏭 Depo</a>
-    <a href="#transfer" data-sayfa="transfer" class="ortak">🔁 Şeflikler arası</a>
+    <a href="#tesisler" data-sayfa="tesisler">ğŸ¢ Tesisler</a>
+    <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>ğŸ“¸ Saha Raporu</a>
+    <a href="#evrak" data-sayfa="evrak">ğŸ“‚ Firma EvraklarÄ±</a>
+    <div class="mgrup mgrup-ortak">ğŸ” Ortak alan <span>ÅŸifreli</span></div>
+    <a href="#gtalep" data-sayfa="gtalep" class="ortak">ğŸ“ Genel Talep</a>
+    <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">ğŸ­ Depo</a>
+    <a href="#transfer" data-sayfa="transfer" class="ortak">ğŸ” Åeflikler arasÄ±</a>
     <div class="mgrup">Sistem</div>
-    <a href="#ayarlar" data-sayfa="ayarlar">⚙ Ayarlar</a>
+    <a href="#ayarlar" data-sayfa="ayarlar">âš™ Ayarlar</a>
   </nav>
   <div id="durum"></div>
 </aside>
-<main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>
+<main id="icerik"><div class="yukleniyor">YÃ¼kleniyorâ€¦</div></main>
 <div id="pencere" hidden><div id="pencereKutu"></div></div>
 <div id="bildirim" hidden></div>
 
 <div id="kapi" hidden>
   <div class="kutu">
-    <h1>TEKNİK PANEL</h1>
+    <h1>TEKNÄ°K PANEL</h1>
     <div id="kapiIcerik"></div>
     <div class="hata" id="kapiHata"></div>
   </div>
@@ -71,7 +70,7 @@
   async function handleKaydet(h) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
   async function handleOku() { try { const db = await idb(); return await new Promise(res => { const t = db.transaction("h", "readonly"); const q = t.objectStore("h").get(KEY); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function izinVar(h, istek) { const o = { mode: "readwrite" }; if ((await h.queryPermission(o)) === "granted") return true; if (!istek) return false; return (await h.requestPermission(o)) === "granted"; }
-  // Kayıtlı klasörler (2026-11-29o): Avrupa + Atölye klasörleri aynı bilgisayarda; menüden geçiş.
+  // KayÄ±tlÄ± klasÃ¶rler (2026-11-29o): Avrupa + AtÃ¶lye klasÃ¶rleri aynÄ± bilgisayarda; menÃ¼den geÃ§iÅŸ.
   async function listeOku() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("h", "readonly").objectStore("h").get("liste"); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch (e) { return []; } }
   async function listeYaz(l) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(l, "liste"); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
   async function listeyeEkle(h) {
@@ -81,18 +80,18 @@
   }
   function ortakOturumTemizle() { try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
   async function klasoreGec(h) {
-    if (!(await izinVar(h, true))) { hataEl.textContent = "Klasöre izin verilmedi."; return; }
-    if (!(await gecerliKok(h))) { hataEl.textContent = h.name + " klasörü bulunamadı ya da kayıt klasörü değil."; return; }
+    if (!(await izinVar(h, true))) { hataEl.textContent = "KlasÃ¶re izin verilmedi."; return; }
+    if (!(await gecerliKok(h))) { hataEl.textContent = h.name + " klasÃ¶rÃ¼ bulunamadÄ± ya da kayÄ±t klasÃ¶rÃ¼ deÄŸil."; return; }
     const once = await handleOku(); let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
     await handleKaydet(h); await listeyeEkle(h);
-    if (!ayni) ortakOturumTemizle();   // başka şefliğin ortak alan girişi taşınmasın
+    if (!ayni) ortakOturumTemizle();   // baÅŸka ÅŸefliÄŸin ortak alan giriÅŸi taÅŸÄ±nmasÄ±n
     location.hash = "#ana"; location.reload();
   }
   window.klasorDegistir = async function () {
     const l = await listeOku(), aktif = DK.handle;
-    let html = "<p>Hangi şefliğin kayıtlarıyla çalışacaksın?</p>";
-    for (let i = 0; i < l.length; i++) { let a = false; try { a = !!(aktif && await l[i].isSameEntry(aktif)); } catch (e) {} html += '<div><button data-kl="' + i + '" style="min-width:260px' + (a ? ";opacity:.6" : "") + '">📁 ' + l[i].name + (a ? " (açık)" : "") + "</button></div>"; }
-    html += '<div><button class="ikinci" id="klBaska" style="margin-left:0">+ Başka klasör seç</button> <button class="ikinci" id="klVazgec">Vazgeç</button></div>';
+    let html = "<p>Hangi ÅŸefliÄŸin kayÄ±tlarÄ±yla Ã§alÄ±ÅŸacaksÄ±n?</p>";
+    for (let i = 0; i < l.length; i++) { let a = false; try { a = !!(aktif && await l[i].isSameEntry(aktif)); } catch (e) {} html += '<div><button data-kl="' + i + '" style="min-width:260px' + (a ? ";opacity:.6" : "") + '">ğŸ“ ' + l[i].name + (a ? " (aÃ§Ä±k)" : "") + "</button></div>"; }
+    html += '<div><button class="ikinci" id="klBaska" style="margin-left:0">+ BaÅŸka klasÃ¶r seÃ§</button> <button class="ikinci" id="klVazgec">VazgeÃ§</button></div>';
     goster(html);
     icerik.querySelectorAll("[data-kl]").forEach(b => b.onclick = () => klasoreGec(l[+b.dataset.kl]));
     document.getElementById("klBaska").onclick = klasorSec;
@@ -106,8 +105,8 @@
   async function basla(h) {
     DK.handle = h; kapat();
     const du = document.getElementById("durum");
-    du.innerHTML = ""; du.append("📁 " + (h.name || "klasör") + " ");
-    const kd = document.createElement("a"); kd.href = "javascript:void 0"; kd.textContent = "· Değiştir"; kd.style.cssText = "color:#ffd58a;text-decoration:none"; kd.onclick = window.klasorDegistir; du.append(kd);
+    du.innerHTML = ""; du.append("ğŸ“ " + (h.name || "klasÃ¶r") + " ");
+    const kd = document.createElement("a"); kd.href = "javascript:void 0"; kd.textContent = "Â· DeÄŸiÅŸtir"; kd.style.cssText = "color:#ffd58a;text-decoration:none"; kd.onclick = window.klasorDegistir; du.append(kd);
     listeyeEkle(h);
     await window.baslat();
   }
@@ -116,33 +115,33 @@
     hataEl.textContent = "";
     let h;
     try { h = await window.showDirectoryPicker({ mode: "readwrite", id: "teknikpanel" }); }
-    catch (e) { return; } // kullanıcı vazgeçti
-    if (!(await gecerliKok(h))) { hataEl.textContent = "Bu klasör programın kayıt klasörü değil (içinde 2-KAYITLAR yok). Lütfen TEKNİK PANEL ya da ATÖLYE PANEL klasörünü seç."; return; }
-    if (!(await izinVar(h, true))) { hataEl.textContent = "Klasöre yazma izni verilmedi."; return; }
+    catch (e) { return; } // kullanÄ±cÄ± vazgeÃ§ti
+    if (!(await gecerliKok(h))) { hataEl.textContent = "Bu klasÃ¶r programÄ±n kayÄ±t klasÃ¶rÃ¼ deÄŸil (iÃ§inde 2-KAYITLAR yok). LÃ¼tfen TEKNÄ°K PANEL ya da ATÃ–LYE PANEL klasÃ¶rÃ¼nÃ¼ seÃ§."; return; }
+    if (!(await izinVar(h, true))) { hataEl.textContent = "KlasÃ¶re yazma izni verilmedi."; return; }
     let once = null; try { once = await handleOku(); } catch (e) {}
     let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
     try { await handleKaydet(h); await listeyeEkle(h); } catch (e) {}
-    if (DK.handle) { if (!ayni) ortakOturumTemizle(); location.hash = "#ana"; location.reload(); return; }   // program açıkken klasör değişti
+    if (DK.handle) { if (!ayni) ortakOturumTemizle(); location.hash = "#ana"; location.reload(); return; }   // program aÃ§Ä±kken klasÃ¶r deÄŸiÅŸti
     basla(h);
   }
 
   function ekranSec() {
-    goster('<p>Program kayıtların <b>TEKNİK PANEL</b> (Atölyeler Şefliği için <b>ATÖLYE PANEL</b>) klasöründe. Başlamak için bir kez o klasörü göster.</p>' +
-      '<p><small>Seçtiğin klasörü hatırlar, her açılışta tekrar sormaz. Verilerin bu bilgisayarda kalır, internete gitmez.</small></p>' +
-      '<button id="btnSec">📁 Kayıt klasörünü seç</button>');
+    goster('<p>Program kayÄ±tlarÄ±n <b>TEKNÄ°K PANEL</b> (AtÃ¶lyeler ÅefliÄŸi iÃ§in <b>ATÃ–LYE PANEL</b>) klasÃ¶rÃ¼nde. BaÅŸlamak iÃ§in bir kez o klasÃ¶rÃ¼ gÃ¶ster.</p>' +
+      '<p><small>SeÃ§tiÄŸin klasÃ¶rÃ¼ hatÄ±rlar, her aÃ§Ä±lÄ±ÅŸta tekrar sormaz. Verilerin bu bilgisayarda kalÄ±r, internete gitmez.</small></p>' +
+      '<button id="btnSec">ğŸ“ KayÄ±t klasÃ¶rÃ¼nÃ¼ seÃ§</button>');
     document.getElementById("btnSec").onclick = klasorSec;
   }
   function ekranDevam(h) {
-    goster('<p>Hoş geldin. Kayıtlarına erişmek için devam et.</p><button id="btnDevam">Devam et (' + h.name + ')</button> <button class="ikinci" id="btnBaska">Başka klasör seç</button>');
+    goster('<p>HoÅŸ geldin. KayÄ±tlarÄ±na eriÅŸmek iÃ§in devam et.</p><button id="btnDevam">Devam et (' + h.name + ')</button> <button class="ikinci" id="btnBaska">BaÅŸka klasÃ¶r seÃ§</button>');
     document.getElementById("btnDevam").onclick = async () => { if (await izinVar(h, true) && await gecerliKok(h)) basla(h); else ekranSec(); };
     document.getElementById("btnBaska").onclick = klasorSec;
   }
   function ekranYok() {
-    goster('<p>Bu program <b>Google Chrome</b> ya da <b>Microsoft Edge</b> ile çalışır. Lütfen bu sayfayı Chrome ile aç.</p>');
+    goster('<p>Bu program <b>Google Chrome</b> ya da <b>Microsoft Edge</b> ile Ã§alÄ±ÅŸÄ±r. LÃ¼tfen bu sayfayÄ± Chrome ile aÃ§.</p>');
   }
 
   window.addEventListener("DOMContentLoaded", async () => {
-    // Deneme modu: ?demo — klasör seçmeden yerel test sunucusundan okur
+    // Deneme modu: ?demo â€” klasÃ¶r seÃ§meden yerel test sunucusundan okur
     if (location.search.indexOf("demo") >= 0) { DK.demo = true; document.getElementById("durum").textContent = "deneme"; try { await window.baslat(); } catch (e) {} return; }
     if (!window.showDirectoryPicker) { ekranYok(); return; }
     const h = await handleOku();
@@ -152,13 +151,13 @@
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(r => { try { r.update(); } catch (e) {} }).catch(() => {}));
-    // Yeni sürüm devreye girince sayfayı bir kez tazele (eski/yeni dosya karışmasın)
+    // Yeni sÃ¼rÃ¼m devreye girince sayfayÄ± bir kez tazele (eski/yeni dosya karÄ±ÅŸmasÄ±n)
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (!window.__swYenilendi) { window.__swYenilendi = true; location.reload(); } });
   }
 
-  // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
-  // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-01b";
+  // Yeni sÃ¼rÃ¼m uyarÄ±sÄ±: GitHub'a yeni sÃ¼rÃ¼m yÃ¼klenince aÃ§Ä±k pencere eski kodla Ã§alÄ±ÅŸmasÄ±n.
+  // Her yÃ¼klemede surum.txt ile aÅŸaÄŸÄ±daki SURUM aynÄ± deÄŸere Ã§Ä±karÄ±lÄ±r.
+  const SURUM = "2026-12-01d";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
@@ -168,7 +167,7 @@
     if (document.getElementById("yeniSurum")) return;
     const d = document.createElement("div");
     d.id = "yeniSurum";
-    d.innerHTML = "🔄 Programın yeni sürümü var. <b>Yenilemek için tıkla</b>";
+    d.innerHTML = "ğŸ”„ ProgramÄ±n yeni sÃ¼rÃ¼mÃ¼ var. <b>Yenilemek iÃ§in tÄ±kla</b>";
     d.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100;background:#1F4E78;color:#fff;padding:10px 18px;border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);font:15px system-ui,Arial";
     d.onclick = tamTemizleYenile;
     document.body.appendChild(d);
@@ -180,7 +179,7 @@
       if (t && t !== SURUM) {
         const pencereAcik = document.getElementById("pencere") && !document.getElementById("pencere").hidden;
         let denendi = ""; try { denendi = sessionStorage.getItem("surumYenile") || ""; } catch (e) {}
-        // Pencere/form açık değilse ve bu sürüm için daha önce denemediysek kendiliğinden tam temizleyip yenile
+        // Pencere/form aÃ§Ä±k deÄŸilse ve bu sÃ¼rÃ¼m iÃ§in daha Ã¶nce denemediysek kendiliÄŸinden tam temizleyip yenile
         if (!pencereAcik && denendi !== t) { try { sessionStorage.setItem("surumYenile", t); } catch (e) {} tamTemizleYenile(); return; }
         yeniSurumGoster();
       }

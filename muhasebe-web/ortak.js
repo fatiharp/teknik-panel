@@ -197,13 +197,12 @@ SAYFALAR.gtalep = function () { ortakSayfa(gtalepCiz); };
 async function gtalepCiz() {
   if (gtSekme !== "yeni") return talepGecmisSayfa(gtSekme === "gecmis" ? "genel" : "karsilik");
   $("#icerik").innerHTML = '<div class="ust"><h1>📝 Genel Talep</h1>' + ortakRozet() + "</div>" + talepSekmeleri("genel") +
-    '<div class="not" style="margin:-6px 0 10px">İhale listesinde olmayan malzemeyi buradan iste. <b>Karşılık</b> ihale kalemlerini sonra, Plantuma yazıldığında <b>📜 Genel talepler</b> sekmesinden "🔁 Plantum karşılığı gir" ile yazarsın. Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
+    '<div class="not" style="margin:-6px 0 10px">İhtiyaç duyulan malzemeyi buradan iste. Talep formu aynı şablonla Excel iner ve <b>' + TALEP_KLASOR + '</b> klasörüne kaydedilir.</div>' +
     '<div class="kutu"><div class="form" style="grid-template-columns:1fr 1fr 2fr;margin-bottom:8px"><div><label>Branş (tüm satırlar)</label><input id="gtBrans" placeholder="ör. BOYA"></div><div><label>Tesis (tüm satırlar)</label><input id="gtTesis" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + "</div><div></div></div>" +
     '<div style="overflow:auto"><table class="ptablo" style="width:100%;min-width:980px"><thead><tr><th>Malzemenin cinsi</th><th style="width:80px">Miktar</th><th style="width:80px">Birim</th><th>Açıklama</th><th style="width:110px">Branş</th><th style="width:150px">Tesis</th><th style="width:36px"></th></tr></thead><tbody id="gtT"></tbody></table></div>' +
     '<datalist id="dlGtIhale"></datalist><div class="ust" style="margin-top:8px"><button id="gtEkle" class="kucuk">+ satır ekle</button><span style="flex:1"></span><button class="ana" id="gtOlustur">✓ Talep oluştur + Excel</button></div></div>';
   ortakRozetBagla();
   talepSekmeBagla("genel");
-  try { if (!ihaleStok.length) await ihaleStokYukle(); $("#dlGtIhale").innerHTML = ihaleStok.map(s => '<option value="' + esc(s.urun_kodu + " · " + s.ad) + '">kalan ' + s.kalan + " " + esc(s.birim || "") + "</option>").join(""); } catch (e) {}
   const satir = () => '<tr><td><input data-g="ad" placeholder="ör. Lekeli isli yüzey boyası 2,5 L"></td><td><input data-g="miktar" type="number" min="0" step="any"></td><td><input data-g="birim" placeholder="ADET"></td><td><input data-g="aciklama"></td>' +
     '<td><input data-g="brans"></td><td><input data-g="tesis" list="dlOrtakTesis"></td><td><button class="kucuk tehlike" data-gtsil>✕</button></td></tr>';
   const ekle = () => { $("#gtT").insertAdjacentHTML("beforeend", satir()); const tr = $("#gtT").lastElementChild; $("[data-gtsil]", tr).onclick = () => tr.remove(); };
@@ -260,7 +259,7 @@ let ihaleSekme = "yeni", gtSekme = "yeni";
 function tgGunOnce(n) { const d = new Date(); d.setDate(d.getDate() - n); return tarihMetin(d); }
 const TG_FILTRE = { ihale: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" }, genel: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" }, karsilik: { bas: tgGunOnce(30), bit: bugun(), kim: "ben", ara: "" } };
 function talepSekmeleri(sayfa) {
-  const l = sayfa === "ihale" ? [["yeni", "🛒 Yeni talep"], ["gecmis", "📜 Talep geçmişi"]] : [["yeni", "📝 Yeni genel talep"], ["gecmis", "📜 Genel talepler"], ["karsilik", "🔁 Karşılık düşümleri"]];
+  const l = sayfa === "ihale" ? [["yeni", "🛒 Yeni talep"], ["gecmis", "📜 Talep geçmişi"]] : [["yeni", "📝 Yeni genel talep"], ["gecmis", "📜 Genel talepler"]];
   const secili = sayfa === "ihale" ? ihaleSekme : gtSekme;
   return '<div class="sekmeler" style="margin:0 0 12px">' + l.map(s => '<button data-tsk="' + sayfa + ":" + s[0] + '"' + (s[0] === secili ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>";
 }
@@ -284,7 +283,6 @@ async function talepGecmisSayfa(tur) {
     '<div><label class="not">Başlangıç</label><br><input type="date" id="tgBas" value="' + f.bas + '"></div>' +
     '<div><label class="not">Bitiş</label><br><input type="date" id="tgBit" value="' + f.bit + '"></div>' +
     '<div><label class="not">Şeflik</label><br><select id="tgKim"><option value="ben">' + esc(seflikAdi()) + '</option><option value="hepsi"' + (f.kim === "hepsi" ? " selected" : "") + ">Tüm şeflikler</option></select></div>" +
-    (tur === "genel" ? '<div><label class="not">Durum</label><br><select id="tgDurum"><option value="">Hepsi</option><option value="Karşılık bekliyor"' + (f.durum === "Karşılık bekliyor" ? " selected" : "") + '>🟠 Karşılık bekleyen</option><option value="Karşılık girildi"' + (f.durum === "Karşılık girildi" ? " selected" : "") + '>🟢 Karşılık girildi</option></select></div>' : "") +
     '<div style="flex:1;min-width:200px"><label class="not">Ara (malzeme, kod, tesis, talep no)</label><br><input id="tgAra" style="width:100%" value="' + esc(f.ara) + '" placeholder="ör. boya, 1110314, FLORYA"></div>' +
     '<div style="display:flex;gap:6px"><button data-tgk="ay" class="kucuk">Bu ay</button><button data-tgk="30" class="kucuk">Son 30 gün</button><button data-tgk="yil" class="kucuk">Bu yıl</button></div>' +
     '<button class="ana" id="tgUygula">🔎 Listele</button><button id="tgPdf">📄 PDF al</button></div></div>' +
@@ -305,10 +303,10 @@ async function talepGecmisSayfa(tur) {
   const uyar = (t, k) => !a || trKucuk([t.id, k.urun_kodu, k.ad, k.tesis, k.brans, k.aciklama, k.karsilik_kodu, k.karsilik_ad].join(" ")).includes(a);
   const aralik = goster(f.bas) + " – " + goster(f.bit) + (f.kim === "ben" ? " · " + seflikAdi() : " · tüm şeflikler") + (f.ara ? " · arama: " + f.ara : "");
   if (tur === "karsilik") return tgKarsilikCiz(l, uyar, aralik);
-  const talepler = l.filter(t => tur !== "genel" || !f.durum || (t.durum || "Karşılık bekliyor") === f.durum).map(t => Object.assign({}, t, { kal: (t.kalemler || []).filter(k => uyar(t, k)) })).filter(t => t.kal.length);
+  const talepler = l.map(t => Object.assign({}, t, { kal: (t.kalemler || []).filter(k => uyar(t, k)) })).filter(t => t.kal.length);
   const kalemSay = talepler.reduce((s, t) => s + t.kal.length, 0), karsSay = talepler.reduce((s, t) => s + t.kal.filter(k => k.karsilik_kodu).length, 0);
   const kart = (r, b, d) => '<div class="kutu" style="flex:1;min-width:150px;margin:0;border-top:4px solid ' + r + '"><div class="not">' + b + '</div><div style="font-size:24px;font-weight:800;color:' + r + '">' + d + "</div></div>";
-  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#1F4E78", "Talep", talepler.length) + kart("#0a6fbf", "Kalem", kalemSay) + (tur === "genel" ? kart("#b26a00", "🟠 Karşılık bekleyen", talepler.filter(t => (t.durum || "Karşılık bekliyor") !== "Karşılık girildi").length) + kart("#2e7d32", "🟢 Karşılık girildi", talepler.filter(t => t.durum === "Karşılık girildi").length) : "") +
+  $("#tgOzet").innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">' + kart("#1F4E78", "Talep", talepler.length) + kart("#0a6fbf", "Kalem", kalemSay) +
     '<div class="kutu" style="flex:2;min-width:220px;margin:0;display:flex;align-items:center"><div class="not">Aralık: <b>' + esc(aralik) + "</b></div></div></div>";
   const tablo = t => {
     const g = tur === "genel";
@@ -323,24 +321,24 @@ async function talepGecmisSayfa(tur) {
     '<span style="font-size:16px;font-weight:800;color:#1F4E78">' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</span>" +
     '<span class="dpill">' + esc(goster(t.tarih)) + '</span><span class="dpill" style="background:#e8f0fb;color:#1F4E78;border-color:#cfe0f5">' + esc(t.seflik) + '</span><span class="not">' + (t.kalemler || []).length + " kalem</span>" +
     '<span style="flex:1"></span><button class="kucuk" data-tgx="' + t.id + '">📊 Excel</button><button class="kucuk" data-tgp="' + t.id + '">📄 PDF</button>' +
-    (t.seflik === seflikAdi() ? (tur === "ihale" ? '<button class="kucuk" data-tgd="' + t.id + '">✏ Düzelt</button>' : '<button class="kucuk ana" data-tgf="' + t.id + '">🔁 Plantum karşılığı gir</button>') + '<button class="kucuk tehlike" data-tgs="' + t.id + '">🗑 Sil</button>' : "") + "</div>" + tablo(t) + (tur === "genel" ? gtKarsilikBlok(t) : "") + "</div>").join("")
+    (t.seflik === seflikAdi() ? (tur === "ihale" ? '<button class="kucuk" data-tgd="' + t.id + '">✏ Düzelt</button>' : "") + '<button class="kucuk tehlike" data-tgs="' + t.id + '">🗑 Sil</button>' : "") + "</div>" + tablo(t) + "</div>").join("")
     : '<div class="kutu not">Bu aralıkta talep bulunamadı. Tarihleri genişletip tekrar <b>Listele</b>.</div>';
   const bul = id => l.find(x => x.id == id), excelVeri = t => ({ genel: tur === "genel", id: t.id, tarih: t.tarih, seflik: t.seflik, kalemler: (t.kalemler || []).map(k => ({ urun_kodu: tur === "genel" ? "" : k.urun_kodu, ad: k.ad, miktar: k.miktar, birim: k.birim, aciklama: k.aciklama, brans: k.brans, tesis: k.tesis })) });
   $$("#tgListe [data-tgx]").forEach(b => b.onclick = () => talepExcel(excelVeri(bul(b.dataset.tgx))));
-  $$("#tgListe [data-tgp]").forEach(b => b.onclick = () => talepFormPdf(excelVeri(bul(b.dataset.tgp)), tur === "genel" ? bul(b.dataset.tgp) : null));
+  $$("#tgListe [data-tgp]").forEach(b => b.onclick = () => talepFormPdf(excelVeri(bul(b.dataset.tgp)), null));
   $$("#tgListe [data-tgd]").forEach(b => b.onclick = () => talepDuzeltPencere(bul(b.dataset.tgd)));
   $$("#tgListe [data-tgf]").forEach(b => b.onclick = () => gtKarsilikEditor(bul(b.dataset.tgf), b.closest(".kutu"), () => talepGecmisSayfa(tur)));
   $$("#tgListe [data-tgs]").forEach(b => b.onclick = async () => {
     const t = bul(b.dataset.tgs);
     if (tur === "ihale") return talepSil(t);
-    if (!confirm("Genel talep No " + t.id + " silinsin mi?\n\nKarşılık miktarları ihaleye geri döner, Excel dosyası klasörden KALICI olarak silinir.")) return;
+    if (!confirm("Genel talep No " + t.id + " silinsin mi?\n\nExcel dosyası klasörden KALICI olarak silinir.")) return;
     const { error } = await sbClient().rpc("genel_talep_sil", { p_id: t.id });
     if (error) { bildir("Silinemedi: " + error.message, true); return; }
     await talepDosyaSil({ genel: true, id: t.id, tarih: t.tarih }); try { await ihaleStokYukle(); } catch (e) {}
     bildir("Genel talep No " + t.id + " silindi."); talepGecmisSayfa(tur);
   });
   $("#tgPdf").onclick = () => {
-    const satir = talepler.map(t => '<div class="blok"><div class="bb"><b>' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</b> · " + esc(goster(t.tarih)) + " · " + esc(t.seflik) + "</div>" + tablo(t).replace(/ class="not"/g, "") + (tur === "genel" ? gtKarsilikBlok(t, true) : "") + "</div>").join("");
+    const satir = talepler.map(t => '<div class="blok"><div class="bb"><b>' + (tur === "genel" ? "Genel Talep No " : "Talep No ") + t.id + "</b> · " + esc(goster(t.tarih)) + " · " + esc(t.seflik) + "</div>" + tablo(t).replace(/ class="not"/g, "") + "</div>").join("");
     tgPdfYazdir((tur === "genel" ? "GENEL TALEPLER" : "TALEP GEÇMİŞİ") + " " + goster(f.bas) + " - " + goster(f.bit), (tur === "genel" ? "GENEL TALEP LİSTESİ" : "İHALE TALEP LİSTESİ"), aralik + " · " + talepler.length + " talep, " + kalemSay + " kalem", satir || "<p>Kayıt yok.</p>");
   };
 }
