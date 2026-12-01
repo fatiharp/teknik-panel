@@ -83,7 +83,7 @@ function bildir(m, hata) {
   b.textContent = m; b.className = hata ? "hata" : ""; b.hidden = false;
   clearTimeout(bildirimZaman); bildirimZaman = setTimeout(() => { b.hidden = true; }, hata ? 7000 : 3000);
 }
-function pencereAc(html) { $("#pencereKutu").innerHTML = html; $("#pencere").hidden = false; const i = $("#pencereKutu input, #pencereKutu select"); if (i) i.focus(); }
+function pencereAc(html) { $("#pencereKutu").classList.remove("pk-genis"); $("#pencereKutu").innerHTML = html; $("#pencere").hidden = false; const i = $("#pencereKutu input, #pencereKutu select"); if (i) i.focus(); }
 function pencereKapat() { $("#pencere").hidden = true; $("#pencereKutu").innerHTML = ""; }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#pencere").hidden) pencereKapat(); });
 
@@ -315,17 +315,18 @@ function personelPencere(id) {
   const bk = id ? bakiyeOku(id, yil) : null;
   const gecmis = id ? V.izinler.filter(i => i.personelId === id).sort((a, c) => a.baslangic < c.baslangic ? 1 : -1) : [];
   pencereAc(
+    '<div class="pk-duzen"><aside class="pk-kart" id="pkKart"></aside><div class="pk-sag">' +
     "<h2>" + (id ? esc(p.ad) : "Yeni personel") + "</h2>" +
-    '<form id="pf" class="form" autocomplete="off">' +
+    '<form id="pf" class="form pk-form" autocomplete="off">' +
     alan("ad", "Adı soyadı *") + alan("sicil", "Sicil no") + alan("tc", "T.C. kimlik no") + alan("iseGiris", "İşe giriş tarihi", "date") +
     alan("gorev", "Branş / yaptığı iş (ör. ELEKTRİK)") + alan("kadro", "Kadro (ör. USTA YARDIMCISI)") +
     '<div><label>Şirket</label><input name="sirket" list="dlSirket" value="' + esc(p.sirket) + '"><datalist id="dlSirket">' + secenek("sirket") + "</datalist></div>" +
     '<div><label>Statü</label><input name="statu" list="dlStatu" value="' + esc(p.statu) + '"><datalist id="dlStatu">' + secenek("statu") + "</datalist></div>" +
     alan("bina", "Çalıştığı bina") + alan("mudurluk", "Müdürlük") +
     alan("telefon", "Telefon") + '<div><label>Durum</label><select name="aktif"><option value="1"' + (p.aktif ? " selected" : "") + '>Çalışıyor</option><option value="0"' + (!p.aktif ? " selected" : "") + ">Ayrıldı</option></select></div>" +
-    alan("babaAdi", "Baba adı") + alan("dogumYeriYili", "Doğum yeri / yılı (ör. Kahramanmaraş / 2006)") + alan("ogrenim", "Öğrenim durumu") + "<div></div>" +
-    '<div class="tam"><h2 style="margin:8px 0 0">👕 Beden ölçüleri</h2></div>' + BEDEN_ALANLAR.map(b => alan(b[0], b[1])).join("") +
-    alan("adres", "Adres", "text", true) + alan("aciklama", "Not", "text", true) +
+    alan("babaAdi", "Baba adı") + alan("dogumYeriYili", "Doğum yeri / yılı (ör. Kahramanmaraş / 2006)") + alan("ogrenim", "Öğrenim durumu") +
+    '<div class="tam"><h3 class="pk-bas">👕 Beden ölçüleri</h3><div class="pk-beden">' + BEDEN_ALANLAR.map(b => alan(b[0], b[1])).join("") + "</div></div>" +
+    '<div class="tam pk-iki">' + alan("adres", "Adres") + alan("aciklama", "Not") + "</div>" +
     (id ? '<div class="tam"><h2 style="margin-top:8px">' + yil + ' yıllık izin bakiyesi</h2><div class="form" style="grid-template-columns:repeat(3,1fr)">' +
       '<div><label>Önceki yıldan devreden</label><input name="b_dev" type="number" step="0.5" value="' + bk.dev + '"></div>' +
       '<div><label>Bu yıl hak edilen</label><input name="b_hak" type="number" step="0.5" value="' + bk.hak + '"></div>' +
@@ -344,8 +345,27 @@ function personelPencere(id) {
         '<div class="tam"><a href="' + GIRIS_LINK + '" target="_blank" rel="noopener" class="ana" style="display:inline-block;text-decoration:none;padding:9px 16px">🔗 Giriş sayfasını aç (personel.ibb.istanbul)</a>' +
         ' <span class="not">Sayfa açılır, bilgileri buradan kopyalayıp girişini kendin yaparsın. Bu bilgiler bu bilgisayarda kalır, internete gitmez.</span></div></div>'; })() : "") +
     (id ? '<div id="pBelge" style="margin-top:16px"><h2>📁 Belgeler</h2><div class="not">Yükleniyor…</div></div>' : "") +
+    "</div></div>" +
     '<div class="pencere-alt">' + (id ? '<button class="sol" id="pIzin">+ Bu kişiye izin gir</button>' : "") +
     '<button id="pIptal">Vazgeç</button><button class="ana" id="pKaydet">Kaydet</button></div>');
+  $("#pencereKutu").classList.add("pk-genis");
+  // Sol künye kartı (2026-12-01b): formdaki değerlerden canlı çizilir
+  const kartCiz = () => {
+    const f = $("#pf"); if (!f) return;
+    const g = n => (f.elements[n] ? f.elements[n].value.trim() : "");
+    const ad = g("ad"), bas = ad.split(/\s+/).filter(Boolean), harf = ((bas[0] || "?")[0] + (bas.length > 1 ? bas[bas.length - 1][0] : "")).toLocaleUpperCase("tr-TR");
+    const aktif = g("aktif") !== "0", gir = g("iseGiris");
+    let kidem = "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(gir)) { const ay = (new Date().getFullYear() - +gir.slice(0, 4)) * 12 + (new Date().getMonth() + 1 - +gir.slice(5, 7)); kidem = ay >= 12 ? Math.floor(ay / 12) + " yıl" + (ay % 12 ? " " + (ay % 12) + " ay" : "") : Math.max(0, ay) + " ay"; }
+    const satir = (et, v) => v ? '<div class="pk-satir"><span>' + et + "</span><b>" + esc(v) + "</b></div>" : "";
+    $("#pkKart").innerHTML = '<div class="pk-avatar">' + esc(harf) + '</div><div class="pk-ad">' + esc(ad || "Yeni personel") + "</div>" +
+      '<div class="pk-alt">' + esc([g("gorev"), g("kadro")].filter(Boolean).join(" · ")) + "</div>" +
+      '<div class="pk-durum ' + (aktif ? "" : "ayrildi") + '">' + (aktif ? "Çalışıyor" : "Ayrıldı") + "</div>" +
+      satir("Sicil", g("sicil")) + satir("Kıdem", kidem) + satir("Şirket", g("sirket")) + satir("Bina", g("bina")) + satir("Telefon", g("telefon")) +
+      (id ? satir("Kalan izin", sayi(kalanIzin(id, yil)) + " gün") : "");
+  };
+  kartCiz();
+  $("#pf").addEventListener("input", kartCiz); $("#pf").addEventListener("change", kartCiz);
   $("#pIptal").onclick = pencereKapat;
   if (id) {
     $("#pIzin").onclick = () => izinPencere(null, id);

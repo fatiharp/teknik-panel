@@ -133,3 +133,31 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 #menu a .mrozet { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #e53935; color: #fff; font-size: 11.5px; font-weight: 800; display: inline-grid; place-items: center; box-shadow: 0 0 0 2px rgba(255,255,255,.25); animation: mrozetNabiz 2s ease-in-out infinite; }
 #menu a .mrozet[hidden] { display: none; }
 @keyframes mrozetNabiz { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+/* Depo raf haritası (2026-12-01a) */
+.raf-izgara{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-height:62vh;overflow:auto;padding:2px}
+.raf-kutu{border:1px solid #d5dde6;border-radius:10px;background:#f4f7fb;padding:10px}
+.raf-kutu.belirsiz{background:#fff8ec;border-style:dashed}
+.raf-bas{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:800;color:#0a3a66;font-size:16px;margin-bottom:6px}
+.raf-bitti{background:#fdecea;color:#c0392b;border-radius:8px;padding:1px 7px;font-weight:700}
+.raf-alt{font-size:12px;font-weight:700;color:#5a6b7d;margin:8px 0 3px;border-bottom:1px dashed #cfd8e2}
+.raf-kalem{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:6px;background:#fff;border:1px solid #e3e8ee;margin-bottom:3px;cursor:pointer;font-size:13px}
+.raf-kalem:hover{border-color:#0a6fbf;background:#eef5fc}
+.raf-kalem b{color:#1e7b34;white-space:nowrap}
+.raf-kalem.bitti b{color:#c0392b}
+/* Personel penceresi: sol künye kartı (2026-12-01b) */
+#pencereKutu.pk-genis{width:min(1180px,100%)}
+.pk-duzen{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start}
+.pk-kart{position:sticky;top:0;background:#f4f7fb;border:1px solid #d5dde6;border-radius:12px;padding:16px 14px;text-align:center}
+.pk-avatar{width:72px;height:72px;border-radius:50%;margin:0 auto 8px;background:linear-gradient(135deg,#0a6fbf,#0a3a66);color:#fff;font-size:26px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.pk-ad{font-weight:800;color:#0a3a66;font-size:16px;line-height:1.25}
+.pk-alt{color:#5a6b7d;font-size:12.5px;margin:3px 0 8px}
+.pk-durum{display:inline-block;background:#e6f4ea;color:#1e7b34;border-radius:10px;padding:2px 12px;font-size:12.5px;font-weight:700;margin-bottom:10px}
+.pk-durum.ayrildi{background:#fdecea;color:#c0392b}
+.pk-satir{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:5px 0;border-top:1px dashed #d5dde6;text-align:left}
+.pk-satir span{color:#5a6b7d}
+.pk-satir b{color:#1d2b3a;text-align:right;word-break:break-word}
+.pk-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pk-bas{margin:6px 0 6px;color:#0a3a66;font-size:15px}
+.pk-beden{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.pk-iki{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+@media (max-width:900px){.pk-duzen{grid-template-columns:1fr}.pk-kart{position:static}.pk-form{grid-template-columns:repeat(2,minmax(0,1fr))}.pk-beden{grid-template-columns:repeat(3,minmax(0,1fr))}}
