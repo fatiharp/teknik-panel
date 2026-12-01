@@ -1475,7 +1475,7 @@ function sbGirisEkrani(sonra) {
     '<label>Kullanıcı adı</label><input name="k" autocomplete="username" placeholder="avrupa / atolye / anadolu">' +
     '<label>Şifre</label><input name="s" type="password" autocomplete="current-password">' +
     '<button class="ana" type="submit">Giriş yap</button><div class="eksi" id="gHata"></div></form>' +
-    '<div class="og-bilgi"><div>📑 İhale / Talep · 📝 Genel Talep · 🏭 Depo · 🔁 Şeflikler arası</div>' +
+    '<div class="og-bilgi"><div>🏭 Depo · 🔁 Şeflikler arası</div>' +
     (V.ayarlar && V.ayarlar.bulutVeri ? "<div>Bu bilgisayar şefliğin ortak verisine bağlı: personel, izin, mesai ve diğer kayıtlar girişten sonra yüklenir. Başka şeflik göremez.</div></div>"
       : "<div>Bir kez girince bu bilgisayar hatırlar. Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div></div>") +
     "</div></div>";

@@ -183,7 +183,7 @@ async function dpGiris() {
   const satirlar = [];
   talepler.forEach(t => (t.kalemler || []).forEach(k => { const gl = gelen[t.id + "|" + k.urun_kodu] || 0; satirlar.push({ t, k, gelen: gl, kalan: +k.miktar - gl }); }));
   const bek = satirlar.filter(x => x.kalan > 0);
-  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">📥 Talep ettiğin malzemeler — gelince depoya al</h2><button class="kucuk" id="dgElle">+ Elle giriş</button> <button class="kucuk" id="dgDevir">+ Mevcut stok girişi</button></div>' +
+  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">📥 Talep ettiğin malzemeler — gelince depoya al</h2><button class="kucuk" id="dgElle">+ Elle giriş</button> <button class="kucuk" id="dgDevir">+ Mevcut stok girişi</button> <button class="kucuk" id="dgToplu">📂 Toplu mevcut stok (CSV)</button><input type="file" id="dgTopluDosya" accept=".csv,.txt" hidden></div>' +
     '<div class="not" style="margin-bottom:8px">İhale/Talep sayfasında açtığın talepler burada. Malzeme gelince <b>Depoya al</b>; eksik geldiyse gelen miktarı yaz, kalanı beklemede kalır. Hiç gelmeyecekse <b>Gelmeyecek</b> → kalan miktar ihaleye geri döner.</div>' +
     (bek.length ? '<div style="max-height:60vh;overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:80px">Talep</th><th style="width:90px">Tarih</th><th>Malzeme</th><th style="width:90px">İstenen</th><th style="width:80px">Gelen</th><th style="width:80px">Bekleyen</th><th style="width:200px"></th></tr></thead><tbody>' +
       bek.map((x, i) => "<tr><td>No " + x.t.id + "</td><td>" + dpTarih(x.t.tarih || x.t.created_at) + "</td><td>" + esc(x.k.ad) + ' <span class="not">(' + esc(x.k.urun_kodu) + ")" + (x.k.tesis ? " · " + esc(x.k.tesis) : "") + "</span></td><td>" + dpSayi(x.k.miktar) + " " + esc(x.k.birim || "") +
@@ -191,8 +191,52 @@ async function dpGiris() {
       : '<div class="not">Bekleyen talep malzemesi yok.</div>') + "</div>";
   $("#dgElle").onclick = () => dpHareketPencere("GİRİŞ");
   $("#dgDevir").onclick = () => dpHareketPencere("DEVİR");
+  $("#dgToplu").onclick = () => $("#dgTopluDosya").click();
+  $("#dgTopluDosya").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) dpTopluStok(f); };
   $$("#dpGovde [data-dga]").forEach(b => b.onclick = () => dpTalepDepoyaAl(bek[+b.dataset.dga]));
   $$("#dpGovde [data-dgy]").forEach(b => b.onclick = () => dpTalepGelmeyecek(bek[+b.dataset.dgy]));
+}
+/* Toplu mevcut stok (2026-12-01, Atölye depo Excel'leri): CSV başlığı AD;BİRİM;MİKTAR;DOLAP/RAF;AÇIKLAMA (; ya da , ile).
+   Her satır MEVCUT STOK (DEVİR) hareketi olarak giriş yapılan şefliğe yazılır. Aynı dosya iki kez yüklenmesin diye dosya adı açıklamada saklanır. */
+function dpCsvOku(t) {
+  t = t.replace(/^﻿/, "");
+  const ayr = (t.split(/\r?\n/)[0].match(/;/g) || []).length >= (t.split(/\r?\n/)[0].match(/,/g) || []).length ? ";" : ",";
+  const satirlar = []; let s = [], h = "", tirnak = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (tirnak) { if (c === '"') { if (t[i + 1] === '"') { h += '"'; i++; } else tirnak = false; } else h += c; }
+    else if (c === '"') tirnak = true;
+    else if (c === ayr) { s.push(h); h = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; s.push(h); h = ""; if (s.some(x => x.trim())) satirlar.push(s); s = []; }
+    else h += c;
+  }
+  s.push(h); if (s.some(x => x.trim())) satirlar.push(s);
+  return satirlar;
+}
+async function dpTopluStok(dosya) {
+  try {
+    const sat = dpCsvOku(await dosya.text());
+    const bas = sat.shift().map(x => trKucuk(x.trim()));
+    const sut = ad => bas.findIndex(b => b.startsWith(ad));
+    const iAd = sut("ad"), iB = sut("bir"), iM = sut("mik"), iR = sut("dol"), iA = sut("aç");
+    if (iAd < 0 || iM < 0) throw new Error("CSV başlığında AD ve MİKTAR sütunu olmalı.");
+    const etiket = "Toplu yükleme: " + dosya.name;
+    const kayit = sat.map(r => ({ tur: "DEVİR", ad: (r[iAd] || "").trim(), birim: iB >= 0 ? (r[iB] || "").trim() || null : null, miktar: +String(r[iM] || "").replace(",", "."),
+      dolap_raf: iR >= 0 ? (r[iR] || "").trim() || null : null, aciklama: [iA >= 0 ? (r[iA] || "").trim() : "", etiket].filter(Boolean).join(" · "), tarih: bugun() }))
+      .filter(k => k.ad && k.miktar > 0);
+    if (!kayit.length) throw new Error("Yüklenecek satır bulunamadı.");
+    const once = await sbClient().from("depo_hareket").select("id", { count: "exact", head: true }).like("aciklama", "%" + etiket);
+    if (once.error) throw new Error(once.error.message);
+    if (once.count) { if (!confirm("Bu dosya (" + dosya.name + ") daha önce yüklenmiş görünüyor (" + once.count + " satır). Yine de tekrar yüklensin mi? Stok iki kat olur.")) return; }
+    const raflar = new Set(kayit.map(k => k.dolap_raf)).size;
+    if (!confirm(seflikAdi() + " deposuna MEVCUT STOK olarak yüklenecek:\n\n• " + kayit.length + " satır\n• " + raflar + " farklı dolap/raf\n\nDevam?")) return;
+    let n = 0;
+    for (let i = 0; i < kayit.length; i += 400) {
+      await dpSorgu(sbClient().from("depo_hareket").insert(kayit.slice(i, i + 400)).select("id"));
+      n += Math.min(400, kayit.length - i); bildir("Yükleniyor… " + n + " / " + kayit.length);
+    }
+    bildir(n + " satır mevcut stok olarak yüklendi."); depoCiz();
+  } catch (e) { bildir("Toplu yükleme olmadı: " + e.message, true); }
 }
 function dpTalepDepoyaAl(x) {
   pencereAc("<h2>Depoya al</h2><div class=\"not\" style=\"margin-bottom:8px\">Talep No " + x.t.id + ": <b>" + esc(x.k.ad) + "</b> — bekleyen " + dpSayi(x.kalan) + " " + esc(x.k.birim || "") + "</div>" +
