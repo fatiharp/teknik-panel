@@ -398,11 +398,13 @@ async function calistir(){
   /* Teşhis (2026-12-01): aranan adlar ve Minerva'nın döndürdüğü adlar gösterilir */
   if(!ids.length){var gl=Object.keys(gorulen);yaz("Bu kişilere ait satınalma talebi bulunamadı.<div style='font-size:12.5px;margin-top:6px'>Aranan: <b>"+PERSONEL.map(esc).join(", ")+"</b><br>"+BASLANGIC+" sonrası Minerva'dan gelen satır: <b>"+okunan+"</b>"+(gl.length?"<br>Listede geçen adlar: <b>"+gl.slice(0,15).map(esc).join(", ")+"</b><br>Ayarlardaki adı bunlardan biriyle birebir aynı yap.":"<br>Minerva bu adla hiç kayıt döndürmedi: ad yanlış yazılmış olabilir ya da talepleri başka biri açıyor.")+"</div>");return}
   /* 2) firma eşleştirme (kalem bazında tedarikçi) */
-  for(var f=0;f<FIRMALAR.length;f++){var F=FIRMALAR[f];
+  /* Ayarlarda firma yoksa (2026-12-01, Atölye): firmaya ayırmadan tüm talepler tek Excel */
+  var hepsiTek=!FIRMALAR.length;if(hepsiTek)FIRMALAR=[{ad:"TÜM TALEPLER",dosya:"TUM_TALEPLER"}];
+  for(var f=0;f<(hepsiTek?0:FIRMALAR.length);f++){var F=FIRMALAR[f];
    for(var iy in iyler){yaz("Firma kalemleri okunuyor… <b>"+F.ad+"</b>");
     (await liste({PLIST_TIP:"L",PSRCTIP:"F",PSRCKEY:F.id,PBUSLOCA:iy})).forEach(function(r){var t=talep[r.id];if(t)t.sayac[F.ad]=(t.sayac[F.ad]||0)+1})}}
   var atanmamis=[];
-  ids.forEach(function(id){var t=talep[id],en=null,m=0;Object.keys(t.sayac).forEach(function(k){if(t.sayac[k]>m){m=t.sayac[k];en=k}});t.firma=en;if(!en)atanmamis.push(t)});
+  ids.forEach(function(id){var t=talep[id],en=null,m=0;Object.keys(t.sayac).forEach(function(k){if(t.sayac[k]>m){m=t.sayac[k];en=k}});t.firma=hepsiTek?"TÜM TALEPLER":en;if(!t.firma)atanmamis.push(t)});
   /* 3) kalemler */
   var al=ids.filter(function(id){return talep[id].firma}),say=0;
   await havuz(al,4,async function(id){var t=talep[id];
