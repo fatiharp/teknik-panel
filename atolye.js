@@ -380,14 +380,16 @@ async function calistir(){
   return hepsi}
  try{
   /* 1) personelin talepleri */
-  var talep={},iyler={};
+  var talep={},iyler={},gorulen={},okunan=0;
+  if(!PERSONEL.length){yaz("Ayarlarda kişi listesi boş.<br>Panel → ⚙ Ayarlar → ayar kodunda <b>personel</b> listesine talebi açan kişilerin adını yaz (Minerva'daki gibi).");return}
   for(var i=0;i<PERSONEL.length;i++){yaz("Talepler okunuyor… <b>"+PERSONEL[i]+"</b>");
-   (await liste({PSRCTIP:"D",PSRCKEY:PERSONEL[i]})).forEach(function(r){if(!r.id)return;
+   (await liste({PSRCTIP:"D",PSRCKEY:PERSONEL[i]})).forEach(function(r){if(!r.id)return;okunan++;
     /* sütunlar: 0 İşlem |1 ID |2 Tarih |3 Tip |4 No |5 İY |6 Personel |7 Ad */
-    if(tr(r.c[7])!==tr(PERSONEL[i]))return;
+    if(tr(r.c[7])!==tr(PERSONEL[i])){gorulen[r.c[7]||"(boş)"]=1;return}
     talep[r.id]={id:+r.id,tarih:r.c[2],iy:r.c[5],sayac:{},kalemler:[]};iyler[r.c[5]]=1})}
   var ids=Object.keys(talep);
-  if(!ids.length){yaz("Bu kişilere ait satınalma talebi bulunamadı.");return}
+  /* Teşhis (2026-12-01): aranan adlar ve Minerva'nın döndürdüğü adlar gösterilir */
+  if(!ids.length){var gl=Object.keys(gorulen);yaz("Bu kişilere ait satınalma talebi bulunamadı.<div style='font-size:12.5px;margin-top:6px'>Aranan: <b>"+PERSONEL.map(esc).join(", ")+"</b><br>"+BASLANGIC+" sonrası Minerva'dan gelen satır: <b>"+okunan+"</b>"+(gl.length?"<br>Listede geçen adlar: <b>"+gl.slice(0,15).map(esc).join(", ")+"</b><br>Ayarlardaki adı bunlardan biriyle birebir aynı yap.":"<br>Minerva bu adla hiç kayıt döndürmedi: ad yanlış yazılmış olabilir ya da talepleri başka biri açıyor.")+"</div>");return}
   /* 2) firma eşleştirme (kalem bazında tedarikçi) */
   for(var f=0;f<FIRMALAR.length;f++){var F=FIRMALAR[f];
    for(var iy in iyler){yaz("Firma kalemleri okunuyor… <b>"+F.ad+"</b>");
