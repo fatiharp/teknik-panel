@@ -45,12 +45,68 @@ const DK = {
     } catch (e) { return { veri: bos, surum: "0" }; }
   },
   async tumVeri() {
+    if (DK.bulut) return DK.bulutTumVeri();
     const sonuc = {}, surum = {};
     for (const ad of Object.keys(DK.KOKLER)) { const r = await DK.jsonOku(ad); sonuc[ad] = r.veri; surum[ad] = r.surum; }
     sonuc._surum = surum;
     return sonuc;
   },
+
+  /* ---- ORTAK VERİ (2026-12-01, Atölye 4 bilgisayar): koleksiyonlar Supabase panel_veri tablosunda (şeflik başına bir satır/koleksiyon).
+     Klasördeki ayarlar.json'da bulutVeri=true ise açılır. Her kayıt ayrıca klasördeki json'a YEDEK olarak yazılır.
+     Belgeler/dosyalar (formlar, PDF'ler) yine her bilgisayarın kendi klasöründe kalır. ---- */
+  bulut: false,
+  sb() { const c = window.sbClient && window.sbClient(); if (!c) throw new Error("Ortak alana bağlanılamadı (internet gerekli)."); return c; },
+  async bulutTumVeri() {
+    const { data, error } = await DK.sb().from("panel_veri").select("koleksiyon,veri,surum");
+    if (error) throw new Error("Ortak veriler alınamadı: " + error.message);
+    const sonuc = {}, surum = {}, yerelAyar = (await DK.jsonOku("ayarlar")).veri || {};
+    for (const ad of Object.keys(DK.KOKLER)) { sonuc[ad] = Array.isArray(DK.KOKLER[ad]) ? [] : {}; surum[ad] = "0"; }
+    for (const r of data || []) { sonuc[r.koleksiyon] = r.veri; surum[r.koleksiyon] = "b" + r.surum; }
+    // Bu bilgisayarı ortak veriye bağlayan işaret klasörde kalır
+    sonuc.ayarlar = Object.assign({}, sonuc.ayarlar && !Array.isArray(sonuc.ayarlar) ? sonuc.ayarlar : {}, { bulutVeri: true });
+    if (!sonuc.ayarlar.sefAdi && yerelAyar.sefAdi) sonuc.ayarlar.sefAdi = yerelAyar.sefAdi;
+    sonuc._surum = surum;
+    return sonuc;
+  },
+  async bulutYaz(ad, metin, surum) {
+    const s = String(surum || "");
+    const p = /^b\d+$/.test(s) ? +s.slice(1) : 0;
+    const { data, error } = await DK.sb().rpc("panel_veri_yaz", { p_koleksiyon: ad, p_veri: JSON.parse(metin), p_surum: p });
+    if (error) {
+      if (/SURUM_CAKISMA/.test(error.message)) throw new Error("Kayıtlar bu arada başka bilgisayardan değişmiş. Değişikliğin karışmasın diye kaydetmedim; sayfayı yenile (Ctrl+Shift+R) ve tekrar dene.");
+      throw new Error("Ortak alana kaydedilemedi: " + error.message);
+    }
+    try { if (DK.handle) await DK.jsonYazYerel(ad, metin, null); } catch (e) {}   // klasöre yedek
+    return { surum: "b" + data };
+  },
+  // Bu bilgisayarı ortak veriye bağla: ortak alanda olmayan koleksiyonları klasörden yükler, olanlara dokunmaz.
+  async bulutaGec() {
+    const { data, error } = await DK.sb().from("panel_veri").select("koleksiyon");
+    if (error) throw new Error(error.message);
+    const var_ = new Set((data || []).map(r => r.koleksiyon)), yuklenen = [];
+    for (const ad of Object.keys(DK.KOKLER)) {
+      if (var_.has(ad)) continue;
+      const r = await DK.jsonOku(ad); let v = r.veri;
+      if (ad === "ayarlar") { v = Object.assign({}, v); delete v.bulutVeri; }
+      if (Array.isArray(v) ? !v.length : !Object.keys(v).length) continue;
+      const e2 = (await DK.sb().rpc("panel_veri_yaz", { p_koleksiyon: ad, p_veri: v, p_surum: 0 })).error;
+      if (e2) throw new Error(ad + ": " + e2.message);
+      yuklenen.push(ad);
+    }
+    const ay = (await DK.jsonOku("ayarlar")).veri || {}; ay.bulutVeri = true;
+    await DK.jsonYazYerel("ayarlar", JSON.stringify(ay, null, 1), null);
+    return yuklenen;
+  },
+  async buluttanCik() {
+    const ay = (await DK.jsonOku("ayarlar")).veri || {}; delete ay.bulutVeri;
+    await DK.jsonYazYerel("ayarlar", JSON.stringify(ay, null, 1), null);
+  },
   async jsonYaz(ad, metin, surum) {
+    if (DK.bulut) return DK.bulutYaz(ad, metin, surum);
+    return DK.jsonYazYerel(ad, metin, surum);
+  },
+  async jsonYazYerel(ad, metin, surum) {
     const d = await DK.dizin("2-KAYITLAR", true);
     const fh = await d.getFileHandle(ad + ".json", { create: true });
     // Ekrandaki bilgi eskiyse (dosya bu arada başka yerden değiştiyse) üstüne yazma

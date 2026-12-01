@@ -870,6 +870,10 @@ SAYFALAR.ayarlar = function () {
     '<div id="tListe"></div></div>' +
     '<div class="kutu"><h2>Verilerin</h2><div class="not">Bütün çalışman tek klasörde: <b>' + esc(BILGI.veriKlasoru) + '</b><br>1-PROGRAM · 2-KAYITLAR (programın kayıtları; her gün otomatik yedek, son 60 gün) · 3-ŞABLONLAR · 4-PERSONEL (her kişinin İZİN, RAPOR, TUTANAK, ÖZLÜK, BORDRO klasörü) · 5-İZİN TAKİP · 6-PUANTAJ VE BORDRO</div>' +
     '<div style="margin-top:10px"><button id="vAc">Klasörü aç</button></div></div>' +
+    '<div class="kutu"><h2>☁ Ortak veri (birden çok bilgisayar)</h2><div class="not">' + (DK.bulut
+      ? "✅ Bu bilgisayar <b>ortak veriye bağlı</b> (" + esc(seflikAdi()) + "). Personel, izin, mesai, zimmet, tesis, saha raporu ve ayarlar internetteki ortak alanda; aynı şeflik girişiyle bağlanan tüm bilgisayarlar güncel kayıtları görür. Her kayıt bu klasöre de yedeklenir. Belgeler (form, PDF, fotoğraf) yine bu bilgisayarın klasöründe kalır."
+      : "Bu bilgisayar kayıtları sadece kendi klasöründe tutuyor. <b>Ortak veriye bağla</b> dersen kayıtlar şeflik girişinle internetteki ortak alana taşınır; aynı şeflik kullanıcısıyla bağlanan diğer bilgisayarlar da aynı kayıtları görür ve girer. Ortak alanda zaten kayıt varsa onlar kullanılır (bu bilgisayardakiler üstüne yazılmaz).") +
+    '</div><div style="margin-top:10px">' + (DK.bulut ? '<button id="bCik" class="tehlike">Bu bilgisayarı ortak veriden ayır</button>' : '<button id="bGec" class="ana">☁ Ortak veriye bağla</button>') + "</div></div>" +
     '<div class="kutu"><h2>🔒 Program kilidi</h2><div class="not" id="kilitDurum"></div>' +
     '<div class="form" style="grid-template-columns:1fr auto;align-items:end;margin-top:8px"><div><label id="kilitEt">Şifre belirle</label><input type="password" id="kSifre" autocomplete="new-password"></div><button class="ana" id="kKaydet">Kaydet</button></div>' +
     '<div style="margin-top:8px"><button id="kKaldir" class="tehlike">Kilidi kaldır</button></div>' +
@@ -906,6 +910,21 @@ SAYFALAR.ayarlar = function () {
     if (await kaydet("ayarlar")) { sefBaslikYaz(); bildir("Şeflik bilgileri kaydedildi."); git(); }
   };
   $("#vAc").onclick = () => api("/api/ac", { yol: BILGI.veriKlasoru }).catch(e => bildir(e.message, true));
+  const bGec = $("#bGec");
+  if (bGec) bGec.onclick = () => {
+    if (DK.demo) { bildir("Deneme modunda kullanılamaz.", true); return; }
+    const devam = async () => {
+      if (!confirm("Bu bilgisayar " + seflikAdi() + " ortak verisine bağlanacak.\n\nOrtak alanda henüz olmayan kayıtlar (personel, izin, mesai…) bu klasörden yüklenecek; ortak alanda olanlar korunacak.\n\nDevam?")) { git(); return; }
+      try { const y = await DK.bulutaGec(); bildir("Ortak veriye bağlandı." + (y.length ? " Yüklenen: " + y.join(", ") : "")); await window.baslat(); }
+      catch (e) { bildir("Bağlanamadı: " + e.message, true); }
+    };
+    ortakSayfa(devam);
+  };
+  const bCik = $("#bCik");
+  if (bCik) bCik.onclick = async () => {
+    if (!confirm("Bu bilgisayar ortak veriden ayrılsın mı?\n\nBundan sonra bu klasördeki yedek kayıtlarla çalışır; diğer bilgisayarlardaki değişiklikleri görmez. Ortak alandaki kayıtlar silinmez.")) return;
+    await DK.buluttanCik(); bildir("Ortak veriden ayrıldı."); await window.baslat();
+  };
   const kilitDurumYaz = () => {
     const d = $("#kilitDurum"); if (d) d.textContent = V.ayarlar.kilit ? "✅ Kilit açık — program açılışta şifre soruyor." : "⚠ Kilit yok — program şifresiz açılıyor.";
     const et = $("#kilitEt"); if (et) et.textContent = V.ayarlar.kilit ? "Yeni şifre (değiştir)" : "Şifre belirle";
@@ -1457,7 +1476,8 @@ function sbGirisEkrani(sonra) {
     '<label>Şifre</label><input name="s" type="password" autocomplete="current-password">' +
     '<button class="ana" type="submit">Giriş yap</button><div class="eksi" id="gHata"></div></form>' +
     '<div class="og-bilgi"><div>📑 İhale / Talep · 📝 Genel Talep · 🏭 Depo · 🔁 Şeflikler arası</div>' +
-    "<div>Bir kez girince bu bilgisayar hatırlar. Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div></div>" +
+    (V.ayarlar && V.ayarlar.bulutVeri ? "<div>Bu bilgisayar şefliğin ortak verisine bağlı: personel, izin, mesai ve diğer kayıtlar girişten sonra yüklenir. Başka şeflik göremez.</div></div>"
+      : "<div>Bir kez girince bu bilgisayar hatırlar. Personel, izin, mesai ve zimmet kayıtların bu bilgisayarda kalır, başka şeflik göremez.</div></div>") +
     "</div></div>";
   const ki = $("#gf").k; if (ki) ki.focus();
   $("#gf").onsubmit = async e => {
@@ -1688,6 +1708,16 @@ function seflikSec() {
 /* ---------------- başlat ---------------- */
 window.baslat = async function () {
   try {
+    // Ortak veri (Atölye 4 bilgisayar): klasördeki ayarlarda bulutVeri varsa önce ortak alan girişi, sonra veriler Supabase'ten
+    DK.bulut = false;
+    if (!DK.demo) {
+      const yerel = (await DK.jsonOku("ayarlar")).veri || {};
+      if (yerel.bulutVeri) {
+        V.ayarlar = yerel;
+        if (!(await sbGiris())) { sbGirisEkrani(() => window.baslat()); return; }
+        DK.bulut = true;
+      }
+    }
     const [veri, bilgi] = await Promise.all([api("/api/veri"), api("/api/bilgi")]);
     SURUM = veri._surum || {}; delete veri._surum;
     Object.assign(V, veri); BILGI = bilgi;
@@ -1699,7 +1729,8 @@ window.baslat = async function () {
     try { history.replaceState(null, "", location.pathname + location.search + "#ana"); } catch (e) { location.hash = "#ana"; }
     if (V.ayarlar && V.ayarlar.kilit && !kilitAcikMi()) kilitEkrani(); else git();
   } catch (e) {
-    $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + "</div>";
+    $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + ' <button id="bTekrar">Tekrar dene</button></div>';
+    const t = $("#bTekrar"); if (t) t.onclick = () => window.baslat();
   }
 };
 /* ---------------- Program giriş kilidi (basit, yerel) ---------------- */
