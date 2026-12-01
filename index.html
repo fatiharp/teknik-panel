@@ -4,52 +4,191 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Teknik Panel</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F4E78">
+<link rel="stylesheet" href="stil.css">
+<link rel="icon" type="image/png" href="formlar/tp-favicon.png">
 <style>
-  body { font: 16px/1.5 Arial, sans-serif; margin: 0; padding: 16px; background: #f4f6fa; color: #222; }
-  .kart { background: #fff; border-radius: 10px; padding: 16px; max-width: 640px; margin: 0 auto 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  h1 { color: #1F3864; font-size: 22px; margin: 0 0 8px; }
-  textarea { width: 100%; box-sizing: border-box; height: 110px; font: 13px monospace; padding: 8px; }
-  button, .yerimi { display: inline-block; padding: 12px 16px; font-size: 16px; border-radius: 8px; border: 0; background: #2E7D32; color: #fff; text-decoration: none; margin-top: 8px; }
-  ol { padding-left: 20px; }
+#kapi{position:fixed;inset:0;background:#eef3f8;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#kapi .kutu{max-width:520px;width:100%;background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.12);padding:26px 28px;text-align:center}
+#kapi h1{color:#1F4E78;margin:0 0 4px;font-size:22px}
+#kapi p{color:#4a5a6a;line-height:1.5;margin:10px 0}
+#kapi button{margin-top:10px;padding:12px 22px;border:0;border-radius:9px;background:#1F4E78;color:#fff;font:600 16px system-ui,Arial;cursor:pointer}
+#kapi .ikinci{background:#fff;color:#1F4E78;border:1px solid #1F4E78;margin-left:8px;font-weight:500}
+#kapi .hata{color:#c0392b;margin-top:12px;min-height:20px}
+#kapi small{color:#7a8aa0}
 </style>
 </head>
 <body>
-<div class="kart">
-  <h1>Teknik Panel</h1>
-  <p>Yer imini bir kez ekle. Sonraki güncellemeler kendiliğinden gelir, yer imini değiştirmen gerekmez.</p>
+<aside id="yan">
+  <div class="logo"><span class="logo-m">TP</span><div><b>TEKNÄ°K PANEL</b><small>Avrupa BakÄ±m ÅefliÄŸi</small></div></div>
+  <nav id="menu">
+    <div class="mgrup">Genel</div>
+    <a href="#ana" data-sayfa="ana">ğŸ  Ana Sayfa / Ä°zinler</a>
+    <div class="mgrup">Personel</div>
+    <a href="#personel" data-sayfa="personel">ğŸ‘¥ Personel</a>
+    <a href="#mesai" data-sayfa="mesai">â± Mesai</a>
+    <a href="#zimmet" data-sayfa="zimmet">ğŸ“¦ Zimmet</a>
+    <div class="mgrup">Tesis ve evrak</div>
+    <a href="#tesisler" data-sayfa="tesisler">ğŸ¢ Tesisler</a>
+    <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>ğŸ“¸ Saha Raporu</a>
+    <a href="#evrak" data-sayfa="evrak">ğŸ“‚ Firma EvraklarÄ±</a>
+    <div class="mgrup mgrup-ortak">ğŸ” Ortak alan <span>ÅŸifreli</span></div>
+    <a href="#gtalep" data-sayfa="gtalep" class="ortak">ğŸ“ Genel Talep</a>
+    <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">ğŸ­ Depo</a>
+    <a href="#transfer" data-sayfa="transfer" class="ortak">ğŸ” Åeflikler arasÄ±</a>
+    <div class="mgrup">Sistem</div>
+    <a href="#ayarlar" data-sayfa="ayarlar">âš™ Ayarlar</a>
+  </nav>
+  <div id="durum"></div>
+</aside>
+<main id="icerik"><div class="yukleniyor">YÃ¼kleniyorâ€¦</div></main>
+<div id="pencere" hidden><div id="pencereKutu"></div></div>
+<div id="bildirim" hidden></div>
+
+<div id="kapi" hidden>
+  <div class="kutu">
+    <h1>TEKNÄ°K PANEL</h1>
+    <div id="kapiIcerik"></div>
+    <div class="hata" id="kapiHata"></div>
+  </div>
 </div>
 
-<div class="kart">
-  <b>Bilgisayar (Chrome):</b>
-  <p>Aşağıdaki yeşil düğmeyi fareyle tutup yukarıdaki yer imleri çubuğuna sürükle.</p>
-  <a class="yerimi" id="yerimi" href="#">TEKNİK PANEL</a>
-</div>
-
-<div class="kart">
-  <b>iPhone (Safari) ya da elle ekleme:</b>
-  <ol>
-    <li>Aşağıdaki "Kodu kopyala" düğmesine bas.</li>
-    <li>Safari'de bu sayfayı yer imlerine ekle (Paylaş simgesi ⬆️ → "Yer İşareti Ekle"), adını <b>TEKNİK PANEL</b> yap, Kaydet.</li>
-    <li>Yer İşaretleri 📖 → "Düzenle" → TEKNİK PANEL'e dokun → adres kısmını tamamen sil → kopyaladığın kodu yapıştır → Bitti.</li>
-  </ol>
-  <textarea id="kod" readonly></textarea>
-  <button id="kopyala">Kodu kopyala</button>
-</div>
-
+<script src="jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="veri_katmani.js"></script>
+<script src="uygulama.js"></script>
+<script src="saha.js"></script>
+<script src="ortak.js"></script>
+<script src="depo.js"></script>
+<script src="evrak.js"></script>
 <script>
-  var kok = location.href.replace(/[#?].*$/, "").replace(/[^\/]*$/, "");
-  var kod = "javascript:(function(){var s=document.createElement('script');" +
-    "s.src='" + kok + "panel.js?t='+Date.now();" +
-    "s.onerror=function(){alert('Teknik Panel yüklenemedi: Bu sayfa dışarıdan betik yüklemeye izin vermiyor olabilir.')};" +
-    "(document.head||document.documentElement).appendChild(s)})();";
-  document.getElementById("yerimi").href = kod;
-  document.getElementById("kod").value = kod;
-  document.getElementById("kopyala").onclick = function () {
-    var t = document.getElementById("kod");
-    t.select();
-    try { navigator.clipboard.writeText(kod); } catch (e) { document.execCommand("copy"); }
-    this.textContent = "Kopyalandı ✓";
+(function () {
+  const kapi = document.getElementById("kapi"), icerik = document.getElementById("kapiIcerik"), hataEl = document.getElementById("kapiHata");
+  const DB = "muhasebeFS", KEY = "kok";
+  function idb() { return new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function handleKaydet(h) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(h, KEY); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  async function handleOku() { try { const db = await idb(); return await new Promise(res => { const t = db.transaction("h", "readonly"); const q = t.objectStore("h").get(KEY); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+  async function izinVar(h, istek) { const o = { mode: "readwrite" }; if ((await h.queryPermission(o)) === "granted") return true; if (!istek) return false; return (await h.requestPermission(o)) === "granted"; }
+  // KayÄ±tlÄ± klasÃ¶rler (2026-11-29o): Avrupa + AtÃ¶lye klasÃ¶rleri aynÄ± bilgisayarda; menÃ¼den geÃ§iÅŸ.
+  async function listeOku() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("h", "readonly").objectStore("h").get("liste"); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch (e) { return []; } }
+  async function listeYaz(l) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(l, "liste"); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  async function listeyeEkle(h) {
+    const l = await listeOku();
+    for (const x of l) { try { if (await x.isSameEntry(h)) return; } catch (e) {} }
+    l.push(h); try { await listeYaz(l); } catch (e) {}
+  }
+  function ortakOturumTemizle() { try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+  async function klasoreGec(h) {
+    if (!(await izinVar(h, true))) { hataEl.textContent = "KlasÃ¶re izin verilmedi."; return; }
+    if (!(await gecerliKok(h))) { hataEl.textContent = h.name + " klasÃ¶rÃ¼ bulunamadÄ± ya da kayÄ±t klasÃ¶rÃ¼ deÄŸil."; return; }
+    const once = await handleOku(); let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
+    await handleKaydet(h); await listeyeEkle(h);
+    if (!ayni) ortakOturumTemizle();   // baÅŸka ÅŸefliÄŸin ortak alan giriÅŸi taÅŸÄ±nmasÄ±n
+    location.hash = "#ana"; location.reload();
+  }
+  window.klasorDegistir = async function () {
+    const l = await listeOku(), aktif = DK.handle;
+    let html = "<p>Hangi ÅŸefliÄŸin kayÄ±tlarÄ±yla Ã§alÄ±ÅŸacaksÄ±n?</p>";
+    for (let i = 0; i < l.length; i++) { let a = false; try { a = !!(aktif && await l[i].isSameEntry(aktif)); } catch (e) {} html += '<div><button data-kl="' + i + '" style="min-width:260px' + (a ? ";opacity:.6" : "") + '">ğŸ“ ' + l[i].name + (a ? " (aÃ§Ä±k)" : "") + "</button></div>"; }
+    html += '<div><button class="ikinci" id="klBaska" style="margin-left:0">+ BaÅŸka klasÃ¶r seÃ§</button> <button class="ikinci" id="klVazgec">VazgeÃ§</button></div>';
+    goster(html);
+    icerik.querySelectorAll("[data-kl]").forEach(b => b.onclick = () => klasoreGec(l[+b.dataset.kl]));
+    document.getElementById("klBaska").onclick = klasorSec;
+    document.getElementById("klVazgec").onclick = kapat;
   };
+  async function gecerliKok(h) { try { await h.getDirectoryHandle("2-KAYITLAR"); return true; } catch (e) { return false; } }
+
+  function goster(html) { kapi.hidden = false; icerik.innerHTML = html; hataEl.textContent = ""; }
+  function kapat() { kapi.hidden = true; }
+
+  async function basla(h) {
+    DK.handle = h; kapat();
+    const du = document.getElementById("durum");
+    du.innerHTML = ""; du.append("ğŸ“ " + (h.name || "klasÃ¶r") + " ");
+    const kd = document.createElement("a"); kd.href = "javascript:void 0"; kd.textContent = "Â· DeÄŸiÅŸtir"; kd.style.cssText = "color:#ffd58a;text-decoration:none"; kd.onclick = window.klasorDegistir; du.append(kd);
+    listeyeEkle(h);
+    await window.baslat();
+  }
+
+  async function klasorSec() {
+    hataEl.textContent = "";
+    let h;
+    try { h = await window.showDirectoryPicker({ mode: "readwrite", id: "teknikpanel" }); }
+    catch (e) { return; } // kullanÄ±cÄ± vazgeÃ§ti
+    if (!(await gecerliKok(h))) { hataEl.textContent = "Bu klasÃ¶r programÄ±n kayÄ±t klasÃ¶rÃ¼ deÄŸil (iÃ§inde 2-KAYITLAR yok). LÃ¼tfen TEKNÄ°K PANEL ya da ATÃ–LYE PANEL klasÃ¶rÃ¼nÃ¼ seÃ§."; return; }
+    if (!(await izinVar(h, true))) { hataEl.textContent = "KlasÃ¶re yazma izni verilmedi."; return; }
+    let once = null; try { once = await handleOku(); } catch (e) {}
+    let ayni = false; try { ayni = !!(once && await once.isSameEntry(h)); } catch (e) {}
+    try { await handleKaydet(h); await listeyeEkle(h); } catch (e) {}
+    if (DK.handle) { if (!ayni) ortakOturumTemizle(); location.hash = "#ana"; location.reload(); return; }   // program aÃ§Ä±kken klasÃ¶r deÄŸiÅŸti
+    basla(h);
+  }
+
+  function ekranSec() {
+    goster('<p>Program kayÄ±tlarÄ±n <b>TEKNÄ°K PANEL</b> (AtÃ¶lyeler ÅefliÄŸi iÃ§in <b>ATÃ–LYE PANEL</b>) klasÃ¶rÃ¼nde. BaÅŸlamak iÃ§in bir kez o klasÃ¶rÃ¼ gÃ¶ster.</p>' +
+      '<p><small>SeÃ§tiÄŸin klasÃ¶rÃ¼ hatÄ±rlar, her aÃ§Ä±lÄ±ÅŸta tekrar sormaz. Verilerin bu bilgisayarda kalÄ±r, internete gitmez.</small></p>' +
+      '<button id="btnSec">ğŸ“ KayÄ±t klasÃ¶rÃ¼nÃ¼ seÃ§</button>');
+    document.getElementById("btnSec").onclick = klasorSec;
+  }
+  function ekranDevam(h) {
+    goster('<p>HoÅŸ geldin. KayÄ±tlarÄ±na eriÅŸmek iÃ§in devam et.</p><button id="btnDevam">Devam et (' + h.name + ')</button> <button class="ikinci" id="btnBaska">BaÅŸka klasÃ¶r seÃ§</button>');
+    document.getElementById("btnDevam").onclick = async () => { if (await izinVar(h, true) && await gecerliKok(h)) basla(h); else ekranSec(); };
+    document.getElementById("btnBaska").onclick = klasorSec;
+  }
+  function ekranYok() {
+    goster('<p>Bu program <b>Google Chrome</b> ya da <b>Microsoft Edge</b> ile Ã§alÄ±ÅŸÄ±r. LÃ¼tfen bu sayfayÄ± Chrome ile aÃ§.</p>');
+  }
+
+  window.addEventListener("DOMContentLoaded", async () => {
+    // Deneme modu: ?demo â€” klasÃ¶r seÃ§meden yerel test sunucusundan okur
+    if (location.search.indexOf("demo") >= 0) { DK.demo = true; document.getElementById("durum").textContent = "deneme"; try { await window.baslat(); } catch (e) {} return; }
+    if (!window.showDirectoryPicker) { ekranYok(); return; }
+    const h = await handleOku();
+    if (h && (await izinVar(h, false)) && (await gecerliKok(h))) { basla(h); return; }
+    if (h) ekranDevam(h); else ekranSec();
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(r => { try { r.update(); } catch (e) {} }).catch(() => {}));
+    // Yeni sÃ¼rÃ¼m devreye girince sayfayÄ± bir kez tazele (eski/yeni dosya karÄ±ÅŸmasÄ±n)
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!window.__swYenilendi) { window.__swYenilendi = true; location.reload(); } });
+  }
+
+  // Yeni sÃ¼rÃ¼m uyarÄ±sÄ±: GitHub'a yeni sÃ¼rÃ¼m yÃ¼klenince aÃ§Ä±k pencere eski kodla Ã§alÄ±ÅŸmasÄ±n.
+  // Her yÃ¼klemede surum.txt ile aÅŸaÄŸÄ±daki SURUM aynÄ± deÄŸere Ã§Ä±karÄ±lÄ±r.
+  const SURUM = "2026-12-01d";
+  async function tamTemizleYenile() {
+    try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
+    try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
+    location.reload();
+  }
+  function yeniSurumGoster() {
+    if (document.getElementById("yeniSurum")) return;
+    const d = document.createElement("div");
+    d.id = "yeniSurum";
+    d.innerHTML = "ğŸ”„ ProgramÄ±n yeni sÃ¼rÃ¼mÃ¼ var. <b>Yenilemek iÃ§in tÄ±kla</b>";
+    d.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100;background:#1F4E78;color:#fff;padding:10px 18px;border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);font:15px system-ui,Arial";
+    d.onclick = tamTemizleYenile;
+    document.body.appendChild(d);
+  }
+  async function surumKontrol() {
+    if (location.search.indexOf("demo") >= 0) return;
+    try {
+      const t = (await (await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" })).text()).trim();
+      if (t && t !== SURUM) {
+        const pencereAcik = document.getElementById("pencere") && !document.getElementById("pencere").hidden;
+        let denendi = ""; try { denendi = sessionStorage.getItem("surumYenile") || ""; } catch (e) {}
+        // Pencere/form aÃ§Ä±k deÄŸilse ve bu sÃ¼rÃ¼m iÃ§in daha Ã¶nce denemediysek kendiliÄŸinden tam temizleyip yenile
+        if (!pencereAcik && denendi !== t) { try { sessionStorage.setItem("surumYenile", t); } catch (e) {} tamTemizleYenile(); return; }
+        yeniSurumGoster();
+      }
+    } catch (e) {}
+  }
+  setInterval(surumKontrol, 120000);
+  window.addEventListener("focus", surumKontrol);
+  window.addEventListener("load", () => setTimeout(surumKontrol, 3000));
+})();
 </script>
 </body>
 </html>
