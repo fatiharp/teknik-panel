@@ -230,3 +230,13 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .it-filtre input[type=date] { width: auto; }
 .it-tablo td { vertical-align: middle; }
 .it-satir { display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: 8px; margin-bottom: 6px; }
+.it-ay td { background: #eef3f9; color: var(--mavi-koyu); font-weight: 700; font-size: 13px; padding: 7px 12px; letter-spacing: .3px; }
+.it-satir-ana td { padding: 9px 10px; }
+.it-satir-ana.acik td { background: #f7fafd; border-bottom-color: transparent; }
+.it-ok { color: var(--soluk); text-align: center; }
+.it-bolum { display: inline-block; padding: 2px 9px; border-radius: 8px; background: var(--mavi-acik); color: var(--mavi-koyu); font-size: 12px; font-weight: 600; }
+.it-detay > td { background: #f7fafd; padding: 0 12px 14px; }
+.it-ic { width: 100%; border: 1px solid var(--cizgi); border-radius: 8px; overflow: hidden; }
+.it-ic th { background: #fff; font-size: 12px; color: var(--soluk); position: static; }
+.it-ic td { background: #fff; padding: 6px 10px; }
+.it-dugmeler { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
