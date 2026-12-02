@@ -178,3 +178,14 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .hr-liste{max-height:52vh;overflow:auto;border:1px solid #e3e8ee;border-radius:8px}
 .hr-tablo{width:100%;margin:0}
 .hr-tablo thead th{position:sticky;top:0;background:#eef3f8;z-index:1}
+/* Emanet (2026-12-02) */
+.em-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.em-kart { background: #fff; border: 1px solid var(--cizgi); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.em-kart > b { color: var(--mavi-koyu); font-size: 13.5px; margin-bottom: 4px; }
+.em-kart span { color: var(--soluk); display: flex; justify-content: space-between; }
+.em-kart span b { color: var(--yazi); }
+.em-kart.em-disari { border-left: 4px solid var(--turuncu); }
+.em-rozet { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12.5px; }
+.em-turuncu { background: #fff3e0; color: var(--turuncu); }
+.em-yesil { background: #e8f5e9; color: var(--yesil); font-weight: 600; }
+.em-satir { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 6px; }
