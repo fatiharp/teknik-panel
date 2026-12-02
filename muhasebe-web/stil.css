@@ -252,3 +252,9 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .dp-guncelle label { font-weight: 700; color: var(--mavi-koyu); }
 .dp-guncelle input { width: 110px; font-size: 16px; font-weight: 700; }
 .dp-guncelle .not { flex-basis: 100%; }
+
+/* İş kazası (2026-12-02) */
+.kz-form h3 { margin: 16px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--mavi-acik); color: var(--mavi-koyu); font-size: 14px; }
+.kz-form h3:first-child { margin-top: 0; }
+.kz-neden { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px; }
+.kz-neden label { color: var(--yazi) !important; font-size: 13px !important; }
