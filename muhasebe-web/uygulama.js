@@ -1448,7 +1448,10 @@ SAYFALAR.saha = yakinda("Haftalık Saha Raporu", "Haftanın işleri girilecek, r
 const SB_URL = "https://zhxtojsjvmwozyggdscw.supabase.co";
 const SB_KEY = "sb_publishable_dfouaK3GykJsWHGxOBWKyQ_tPcPfe5b";
 let SB = null;
-function sbClient() { if (!SB) { if (!window.supabase) return null; SB = window.supabase.createClient(SB_URL, SB_KEY); } return SB; }
+// 2026-12-02: auth.lock kapatıldı — supabase-js'in tarayıcı kilidi (navigator.locks) birden çok pencere/arka plan kontrolünde
+// takılıp getSession'ı sonsuza kadar bekletebiliyor ("Ortak alana bağlanıyor…" ekranında kalma).
+function sbClient() { if (!SB) { if (!window.supabase) return null; SB = window.supabase.createClient(SB_URL, SB_KEY, { auth: { lock: async (ad, sure, fn) => await fn() } }); } return SB; }
+function sbSureli(p, sn, ne) { return Promise.race([p, new Promise((_, red) => setTimeout(() => red(new Error((ne || "Ortak alan") + " " + sn + " saniyede cevap vermedi (internet yavaş ya da kesik).")), sn * 1000))]); }
 const SEFLIKLER = ["Avrupa Yakası Bakım Şefliği", "Anadolu Yakası Bakım Şefliği", "Atölyeler Şefliği"];
 // Ortak alan girişi (2026-11-29): şeflik artık seçilmez, Supabase kullanıcısından gelir (seflik_kullanici tablosu, benim_seflik()).
 // Kullanıcı adı "atolye" → atolye@teknikpanel.app. Oturum tarayıcıda hatırlanır. Kimse başka şeflik adına işlem yapamaz (sunucu kontrol eder).
@@ -1457,10 +1460,10 @@ function seflikAdi() { return SB_SEF || ""; }
 function sbEposta(ad) { ad = String(ad || "").trim().toLocaleLowerCase("tr-TR").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ş/g, "s").replace(/ç/g, "c").replace(/ğ/g, "g"); return ad.includes("@") ? ad : ad + "@teknikpanel.app"; }
 async function sbGiris() {
   const sb = sbClient(); if (!sb) throw new Error("Supabase yüklenemedi (internet gerekli).");
-  const { data } = await sb.auth.getSession();
+  const { data } = await sbSureli(sb.auth.getSession(), 10, "Giriş kontrolü");
   if (!data || !data.session) { SB_SEF = null; return false; }
   if (!SB_SEF) {
-    const r = await sb.rpc("benim_seflik"); if (r.error) throw new Error(r.error.message);
+    const r = await sbSureli(sb.rpc("benim_seflik"), 10, "Şeflik bilgisi"); if (r.error) throw new Error(r.error.message);
     SB_SEF = r.data || null; SB_KULLANICI = String(data.session.user.email || "").split("@")[0];
     // 2026-11-29o: açık klasörün şefliği ile ortak alan kullanıcısı uyuşmazsa (Avrupa klasöründe atolye girişi gibi) oturumu kapat, yeniden sor.
     const ilk = s => String(s || "").trim().split(/\s+/)[0].toLocaleLowerCase("tr-TR");
