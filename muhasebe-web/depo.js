@@ -53,7 +53,7 @@ async function dpHepsi(tablo, kolon, sirala, artan) {
 
 SAYFALAR.depo = function () { ortakSayfa(depoCiz); };
 function depoCiz() {
-  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"], ["giris", "📥 Malzeme girişi"], ["cikis", "📤 Sarf / kullanım çıkışı"]]
+  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"],["cikis", "📤 Sarf / kullanım çıkışı"]]
     .concat(dpImalatVar() ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
     .concat([["azalan", "⚠ Azalanlar"], ["hareket", "📜 Hareketler"]]);
   if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = "ozet";
@@ -166,6 +166,10 @@ async function dpStok() {
   const stok = await dpStokYerli();
   $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><input class="ara" id="dpAra" placeholder="Ara: malzeme, kod, raf…" value="' + esc(dpAra) + '"><label class="not"><input type="checkbox" id="dpSifir"> Stoğu biteni de göster</label><span class="not" id="dpSay"></span>' +
     '<span class="sekmeler" style="margin:0"><button data-dpg="harita">🗺 Raf haritası</button><button data-dpg="liste">☰ Liste</button></span><button id="dpExcel" class="kucuk">📊 Excel</button></div>' +
+    // Malzeme girişi sekmesi kaldırıldı (2026-12-02, Fatih): giriş düğmeleri burada
+    '<div class="dp-giris"><span class="not">📥 Malzeme girişi:</span><button class="kucuk ana" id="dgElle">+ Yeni malzeme girişi</button><button class="kucuk" id="dgDevir">+ Mevcut stok (sayım)</button>' +
+    '<button class="kucuk" id="dgToplu">📂 Toplu yükle (CSV)</button><button class="kucuk" id="dgTopluKontrol">🔎 Yüklenen dosyalar</button><input type="file" id="dgTopluDosya" accept=".csv,.txt" hidden>' +
+    '<span class="not">Var olan malzemenin stoğunu artırmak için malzemeye tıkla → Stok miktarı → Güncelle.</span></div>' +
     '<div id="dpHaritaK"></div><div id="dpListeK" style="max-height:calc(100vh - 260px);overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Kod</th><th>Malzeme</th><th style="width:110px">Stok</th><th style="width:110px">Dolap / raf</th><th style="width:100px">Son hareket</th></tr></thead><tbody id="dpStokT"></tbody></table></div></div>';
   const ciz = () => {
     const a = dpSade(dpAra), sifir = $("#dpSifir").checked;
@@ -198,6 +202,11 @@ async function dpStok() {
       '</td><td class="not">' + esc(s.dolap_raf || "-") + '</td><td class="not">' + dpTarih(s.son) + "</td></tr>").join("") || '<tr><td colspan="5" class="not">Depoda kayıt yok. "Malzeme girişi" sekmesinden başla.</td></tr>';
     $$("#dpStokT [data-dpk]").forEach(r => r.onclick = () => dpKalemGecmis(stok.find(s => dpAnahtar(s) === r.dataset.dpk)));
   };
+  $("#dgElle").onclick = () => dpHareketPencere("GİRİŞ");
+  $("#dgDevir").onclick = () => dpHareketPencere("DEVİR");
+  $("#dgToplu").onclick = () => $("#dgTopluDosya").click();
+  $("#dgTopluDosya").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) dpTopluStok(f); };
+  $("#dgTopluKontrol").onclick = () => dpTopluKontrol().catch(e => bildir("Okunamadı: " + e.message, true));
   $("#dpAra").oninput = e => { dpAra = e.target.value; ciz(); };
   $("#dpSifir").onchange = ciz;
   $$("[data-dpg]").forEach(b => b.onclick = () => { dpGorunum = b.dataset.dpg; try { localStorage.setItem("__tp_dpgor", dpGorunum); } catch (e) {} ciz(); });

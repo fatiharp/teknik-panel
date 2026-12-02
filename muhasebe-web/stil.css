@@ -264,3 +264,4 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .hr-baslik .hr-cikti{margin-left:auto;display:flex;gap:6px}
 .hr-depolar button.hr-ekle{border-style:dashed;color:var(--soluk);font-weight:600}
 .dp-az-liste{max-height:calc(100vh - 380px);overflow:auto;margin-top:8px}
+.dp-giris { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; margin: 0 0 10px; background: #f3f8f3; border: 1px solid #d6e9d6; border-radius: 8px; }
