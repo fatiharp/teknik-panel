@@ -25,7 +25,7 @@ SAYFALAR.ictalep = function () {
   const ozet = t => { const l = t.kalemler.map(k => k.ad); return esc(l.slice(0, 3).join(", ")) + (l.length > 3 ? ' <span class="not">+' + (l.length - 3) + " daha</span>" : ""); };
   const detay = t => '<tr class="it-detay"><td></td><td colspan="4"><table class="it-ic"><thead><tr><th style="width:44px">Sıra</th><th>Ürün adı</th><th style="width:160px">Miktar / birim</th><th>Açıklama</th></tr></thead><tbody>' +
     t.kalemler.map((k, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(k.ad) + "</td><td><b>" + esc(k.miktar || "—") + "</b></td><td class=\"not\">" + esc(k.aciklama || "") + "</td></tr>").join("") +
-    '</tbody></table><div class="it-dugmeler"><button class="kucuk ana" data-itp="' + t.id + '">🖨 Yazdır</button> <button class="kucuk" data-itc="' + t.id + '">⧉ Kopyala, yeni talep aç</button> <button class="kucuk" data-itd="' + t.id + '">✎ Düzelt</button> <button class="kucuk tehlike" data-its="' + t.id + '">🗑 Sil</button></div></td></tr>';
+    '</tbody></table><div class="it-dugmeler">' + (t.geldi ? '<span class="it-geldi">✔ Depoya alındı ' + goster(t.geldi) + "</span>" : '<button class="kucuk ana" data-itg="' + t.id + '">📥 Geldi, depoya al</button>') + ' <button class="kucuk" data-itp="' + t.id + '">🖨 Yazdır</button> <button class="kucuk" data-itc="' + t.id + '">⧉ Kopyala, yeni talep aç</button> <button class="kucuk" data-itd="' + t.id + '">✎ Düzelt</button> <button class="kucuk tehlike" data-its="' + t.id + '">🗑 Sil</button></div></td></tr>';
   ic.innerHTML = '<div class="ust"><h1>📝 Birim İç Talep</h1><button id="itImzalar">✎ Form bilgileri</button><button class="ana" id="itYeni">+ Yeni talep</button></div>' +
     (V.ic_talep.length ? "" : '<div class="kutu">Henüz talep yok. Eski Excel formları hazırlandıysa yükle: <button id="itYukle">📂 Eski talepleri yükle</button><input type="file" id="itDosya" accept=".json" hidden></div>') +
     '<div class="ust it-filtre"><input id="itAra" placeholder="Malzeme ya da bölüm ara (ör. çay, deterjan)…" value="' + esc(itAra) + '" style="max-width:300px">' +
@@ -38,7 +38,7 @@ SAYFALAR.ictalep = function () {
       aylar.map(g => '<tr class="it-ay"><td colspan="5">📅 ' + ayAd(g.k) + ' <span class="not">· ' + g.l.length + " talep</span></td></tr>" +
         g.l.map(t => { const ac = itAcik.has(t.id);
           return '<tr class="tikla it-satir-ana' + (ac ? " acik" : "") + '" data-ita="' + t.id + '"><td class="it-ok">' + (ac ? "▾" : "▸") + "</td><td><b>" + (t.tarih ? goster(t.tarih) : "—") + '</b></td><td><span class="it-bolum">' + esc(t.bolum || "DİĞER") + "</span></td><td>" + ozet(t) +
-            '</td><td class="sag"><b>' + t.kalemler.length + "</b></td></tr>" + (ac ? detay(t) : ""); }).join("")).join("") +
+            '</td><td class="sag">' + (t.geldi ? '<span class="it-geldi" title="Depoya alındı">✔</span> ' : "") + "<b>" + t.kalemler.length + "</b></td></tr>" + (ac ? detay(t) : ""); }).join("")).join("") +
       "</tbody></table></div>" : '<div class="kutu bos">Bu seçimde talep yok.</div>');
   $$("[data-itb]").forEach(b => b.onclick = () => { itBolum = b.dataset.itb; SAYFALAR.ictalep(); });
   $$("[data-ita]").forEach(r => r.onclick = () => { const id = +r.dataset.ita; itAcik.has(id) ? itAcik.delete(id) : itAcik.add(id); SAYFALAR.ictalep(); });
@@ -49,6 +49,13 @@ SAYFALAR.ictalep = function () {
   $("#itBit").onchange = e => { itBit = e.target.value; SAYFALAR.ictalep(); };
   $$("[data-itk]").forEach(b => b.onclick = () => { const k = b.dataset.itk, bg = bugun(); itBas = k === "ay" ? bg.slice(0, 8) + "01" : k === "yil" ? bg.slice(0, 5) + "01-01" : ""; itBit = ""; SAYFALAR.ictalep(); });
   $$("[data-itp]").forEach(b => b.onclick = () => itYazdir(V.ic_talep.find(t => t.id === +b.dataset.itp)));
+  $$("[data-itg]").forEach(b => b.onclick = async () => {
+    const t = V.ic_talep.find(x => x.id === +b.dataset.itg); if (!t) return;
+    if (typeof dpGelenPencere !== "function") return bildir("Depo bölümü yüklenmemiş.", true);
+    if (window.sbGiris && !(await sbGiris())) return bildir("Depoya almak için önce ortak alana (Depo) giriş yap.", true);
+    dpGelenPencere(t.kalemler.map(k => ({ ad: k.ad, miktar: k.miktar })), { kaynak: "Birim iç talep " + (t.tarih ? goster(t.tarih) : "") + (t.bolum ? " " + t.bolum : ""),
+      bitince: async tarih => { t.geldi = tarih; if (await kaydet("ic_talep")) SAYFALAR.ictalep(); } });
+  });
   $$("[data-itc]").forEach(b => b.onclick = () => { const t = V.ic_talep.find(x => x.id === +b.dataset.itc); itPencere(null, t); });
   $$("[data-itd]").forEach(b => b.onclick = () => itPencere(V.ic_talep.find(t => t.id === +b.dataset.itd)));
   $$("[data-its]").forEach(b => b.onclick = () => itSil(+b.dataset.its));

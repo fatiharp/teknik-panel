@@ -23,8 +23,9 @@ async function dpStokYerli() {
   const m = new Map();
   for (const x of h) {
     const k = (x.urun_kodu || "") + "|" + x.ad;
-    let u = m.get(k); if (!u) m.set(k, u = { urun_kodu: x.urun_kodu, ad: x.ad, birim: x.birim, raf: {}, bekleyen: 0 });
+    let u = m.get(k); if (!u) m.set(k, u = { urun_kodu: x.urun_kodu, ad: x.ad, birim: x.birim, raf: {}, bekleyen: 0, top: 0, tepe: 0 });
     if (x.birim) u.birim = x.birim;
+    u.top += +x.miktar || 0; if (u.top > u.tepe) u.tepe = u.top;   // en yüksek toplam stok (varsayılan asgari için)
     const r = (x.dolap_raf || "").trim(), mk = +x.miktar || 0;
     if (!r && mk < 0) { u.bekleyen += -mk; continue; }
     const b = u.raf[r] = u.raf[r] || { stok: 0, son: "" };
@@ -36,7 +37,7 @@ async function dpStokYerli() {
     for (const [, b] of rl) { if (u.bekleyen <= 0) break; const d = Math.min(Math.max(b.stok, 0), u.bekleyen); b.stok -= d; u.bekleyen -= d; }
     if (u.bekleyen > 0 && rl.length) rl[0][1].stok -= u.bekleyen;
     else if (u.bekleyen > 0) rl.push(["", { stok: -u.bekleyen, son: "" }]);
-    for (const [r, b] of rl) l.push({ urun_kodu: u.urun_kodu, ad: u.ad, birim: u.birim, stok: Math.round(b.stok * 1000) / 1000, dolap_raf: r || null, son: b.son });
+    for (const [r, b] of rl) l.push({ urun_kodu: u.urun_kodu, ad: u.ad, birim: u.birim, stok: Math.round(b.stok * 1000) / 1000, dolap_raf: r || null, son: b.son, tepe: u.tepe });
   }
   return l.sort((a, b) => a.ad.localeCompare(b.ad, "tr") || String(a.dolap_raf || "").localeCompare(String(b.dolap_raf || ""), "tr"));
 }
@@ -70,7 +71,7 @@ function depoCiz() {
 async function dpOzet() {
   const sb = sbClient(), ayBas = bugun().slice(0, 8) + "01";
   const [stok, har, urun, tes] = await Promise.all([
-    dpHepsi("depo_stok_v", "*", "ad", true),
+    dpStokYerli().then(dpToplamlar),
     dpSorgu(sb.from("depo_hareket").select("*").order("created_at", { ascending: false }).limit(15)),
     dpImalatVar() ? dpHepsi("urun_kalan_v", "id,kod,ad,adet,kalan,created_at", "kod", true) : Promise.resolve([]),
     dpImalatVar() ? dpSorgu(sb.from("teslim").select("adet,tarih").gte("tarih", ayBas)) : Promise.resolve([])
@@ -189,7 +190,7 @@ async function dpKalemGecmis(s) {
   const l = await dpSorgu(q);
   pencereAc("<h2>" + esc(s.ad) + '</h2><div class="not" style="margin-bottom:8px">Stok: <b>' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</b>" + (s.dolap_raf ? " · raf " + esc(s.dolap_raf) : "") + "</div>" +
     '<div style="max-height:55vh;overflow:auto">' + dpHareketTablo(l, false) + "</div>" +
-    '<div class="dp-asgari">⚠ Asgari stok (bu miktarın altına düşünce "Azalanlar"da görünür): <input type="number" min="0" step="any" id="dkMin" value="' + esc(dpMin(s) == null ? "" : dpMin(s)) + '" placeholder="yok"> ' + esc(s.birim || "") + ' <button class="kucuk" id="dkMinK">Kaydet</button></div>' +
+    '<div class="dp-asgari">⚠ Asgari stok (bu miktarın altına düşünce "Azalanlar"da görünür): <input type="number" min="0" step="any" id="dkMin" value="' + esc(dpMinOzel(s) == null ? "" : dpMinOzel(s)) + '" placeholder="' + (dpMin(s) == null ? "yok" : dpMin(s) + " genel") + '"> ' + esc(s.birim || "") + ' <button class="kucuk" id="dkMinK">Kaydet</button></div>' +
     '<div class="pencere-alt"><button id="dkKapat">Kapat</button><button id="dkDuz">± Düzeltme</button>' + (+s.stok > 0 ? '<button class="ana" id="dkVer">📤 Bu malzemeyi ver</button>' : "") + "</div>");
   $("#dkKapat").onclick = pencereKapat;
   $("#dkDuz").onclick = () => dpHareketPencere("DÜZELTME", s);
@@ -246,13 +247,14 @@ async function dpGiris() {
   const satirlar = [];
   talepler.forEach(t => (t.kalemler || []).forEach(k => { const gl = gelen[t.id + "|" + k.urun_kodu] || 0; satirlar.push({ t, k, gelen: gl, kalan: +k.miktar - gl }); }));
   const bek = satirlar.filter(x => x.kalan > 0);
-  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">📥 Talep ettiğin malzemeler — gelince depoya al</h2><button class="kucuk" id="dgElle">+ Elle giriş</button> <button class="kucuk" id="dgDevir">+ Mevcut stok girişi</button> <button class="kucuk" id="dgToplu">📂 Toplu mevcut stok (CSV)</button> <button class="kucuk" id="dgTopluKontrol">🔎 Yüklenen dosyalar</button><input type="file" id="dgTopluDosya" accept=".csv,.txt" hidden></div>' +
+  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">📥 Talep ettiğin malzemeler — gelince depoya al</h2><button class="ana" id="dgGelen">📥 Gelen malzeme</button> <button class="kucuk" id="dgElle">+ Elle giriş</button> <button class="kucuk" id="dgDevir">+ Mevcut stok girişi</button> <button class="kucuk" id="dgToplu">📂 Toplu mevcut stok (CSV)</button> <button class="kucuk" id="dgTopluKontrol">🔎 Yüklenen dosyalar</button><input type="file" id="dgTopluDosya" accept=".csv,.txt" hidden></div>' +
     '<div class="not" style="margin-bottom:8px">İhale/Talep sayfasında açtığın talepler burada. Malzeme gelince <b>Depoya al</b>; eksik geldiyse gelen miktarı yaz, kalanı beklemede kalır. Hiç gelmeyecekse <b>Gelmeyecek</b> → kalan miktar ihaleye geri döner.</div>' +
     (bek.length ? '<div style="max-height:60vh;overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:80px">Talep</th><th style="width:90px">Tarih</th><th>Malzeme</th><th style="width:90px">İstenen</th><th style="width:80px">Gelen</th><th style="width:80px">Bekleyen</th><th style="width:200px"></th></tr></thead><tbody>' +
       bek.map((x, i) => "<tr><td>No " + x.t.id + "</td><td>" + dpTarih(x.t.tarih || x.t.created_at) + "</td><td>" + esc(x.k.ad) + ' <span class="not">(' + esc(x.k.urun_kodu) + ")" + (x.k.tesis ? " · " + esc(x.k.tesis) : "") + "</span></td><td>" + dpSayi(x.k.miktar) + " " + esc(x.k.birim || "") +
         "</td><td>" + dpSayi(x.gelen) + '</td><td style="font-weight:700;color:#b26a00">' + dpSayi(x.kalan) + '</td><td class="sag"><button class="kucuk ana" data-dga="' + i + '">Depoya al</button> <button class="kucuk tehlike" data-dgy="' + i + '">Gelmeyecek</button></td></tr>').join("") + "</tbody></table></div>"
       : '<div class="not">Bekleyen talep malzemesi yok.</div>') + "</div>";
   $("#dgElle").onclick = () => dpHareketPencere("GİRİŞ");
+  $("#dgGelen").onclick = () => dpGelenPencere();
   $("#dgDevir").onclick = () => dpHareketPencere("DEVİR");
   $("#dgToplu").onclick = () => $("#dgTopluDosya").click();
   $("#dgTopluDosya").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) dpTopluStok(f); };
@@ -434,6 +436,100 @@ async function dpVerPencere(hazir) {
     } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
   };
 }
+/* ---------- GELEN MALZEME: sipariş gelince çoklu depo girişi (2026-12-02, Fatih) ----------
+   Mevcut stoktaki malzeme aranıp seçilirse AYNI ad + yer ile girilir → o kalemin stoğu artar (yeni satır açılmaz).
+   Listede yoksa yeni malzeme olarak (ad, birim, yer yazılarak) girilir. Excel'den "ad | miktar | birim" yapıştırılabilir.
+   hazir: [{ad, miktar, birim}] (ör. birim iç talepten), secenek: {kaynak, bitince(tarih)} */
+function dpMiktarAyir(m) {   // "20 PAKET" → {n:20, birim:"PAKET"}
+  const x = /^\s*(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(String(m || ""));
+  return x ? { n: +x[1].replace(",", "."), birim: trBuyuk(x[2].replace(/[()]/g, "").trim()).split(" ")[0] || "" } : { n: 0, birim: "" };
+}
+async function dpGelenPencere(hazir, secenek) {
+  secenek = secenek || {};
+  let stok = [];
+  try { stok = await dpStokYerli(); } catch (e) { bildir("Stok okunamadı (ortak alana giriş gerekir): " + e.message, true); return; }
+  const satirlar = [];
+  // aynı adlı malzeme birden çok yerdeyse en çok stoklu yer önerilir
+  const eslestir = ad => { const a = dpSade(ad).trim(); return stok.filter(s => dpSade(s.ad).trim() === a).sort((x, y) => (+y.stok) - (+x.stok))[0] || null; };
+  const ekle = (ad, n, birim) => {
+    const s = eslestir(ad);
+    if (s) { const var_ = satirlar.find(r => r.s === s); if (var_) { var_.m += n; return; } satirlar.push({ s, ad: s.ad, birim: s.birim || birim || "", raf: s.dolap_raf || "", m: n }); }
+    else satirlar.push({ s: null, ad: trBuyuk(ad), birim: trBuyuk(birim || "ADET"), raf: "", m: n });
+  };
+  (hazir || []).forEach(h => { const x = h.n != null ? h : Object.assign(dpMiktarAyir(h.miktar), { ad: h.ad }); ekle(h.ad, x.n || 1, h.birim || x.birim); });
+  pencereAc('<h2>📥 Gelen malzeme — depoya giriş</h2><div class="form">' +
+    '<div><label>Geliş tarihi</label><input id="dgT" type="date" value="' + bugun() + '"></div>' +
+    '<div><label>Nereden geldi (firma / sipariş / irsaliye no)</label><input id="dgN" value="' + esc(secenek.kaynak || "") + '" placeholder="ör. Minerva sipariş 12345, AL NALBUR irsaliye 778"></div>' +
+    '<div><label>Teslim alan</label><input id="dgK" value="' + esc(V.ayarlar.depoKisi || "") + '"></div>' +
+    '<div><label>Açıklama</label><input id="dgC"></div></div>' +
+    '<h3 style="margin:14px 0 6px">Gelen malzemeler</h3><div id="dgSepet"></div>' +
+    '<div class="dv-ara"><input id="dgAra" placeholder="🔍 Depodaki malzemeyi ara ve ekle (stoğu artar)…" autocomplete="off"><div id="dgSonuc"></div></div>' +
+    '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="kucuk" id="dgYeniS">+ Depoda olmayan yeni malzeme</button><button class="kucuk" id="dgYapistir">📋 Excel’den liste yapıştır</button></div>' +
+    '<div id="dgYapK" hidden style="margin-top:8px"><textarea id="dgYapT" rows="6" placeholder="Excel’den sütunları kopyalayıp buraya yapıştır: MALZEME ADI | MİKTAR | BİRİM (birim olmasa da olur)"></textarea><button class="kucuk ana" id="dgYapEkle" style="margin-top:6px">Listeye ekle</button></div>' +
+    '<div class="pencere-alt"><button id="dgIptal">Vazgeç</button><button class="ana" id="dgKaydet">Depoya al</button></div>');
+  $("#pencereKutu").classList.add("pk-genis");
+  const ciz = () => {
+    $("#dgSepet").innerHTML = satirlar.length ? '<table class="ptablo" style="width:100%"><thead><tr><th>Malzeme</th><th style="width:230px">Yer (dolap / raf)</th><th style="width:90px">Birim</th><th style="width:100px">Depoda</th><th style="width:110px">Gelen</th><th style="width:36px"></th></tr></thead><tbody>' +
+      satirlar.map((r, i) => "<tr><td>" + (r.s ? esc(r.ad) + ' <span class="dg-var">stokta var</span>' : '<input data-dga="' + i + '" value="' + esc(r.ad) + '" placeholder="Malzeme adı"> <span class="dg-yeni">yeni</span>') +
+        '</td><td><input data-dgr="' + i + '" value="' + esc(r.raf) + '" list="dlDgRaf" placeholder="ör. OFİS DEPO / DOLAP 3"></td><td><input data-dgb="' + i + '" value="' + esc(r.birim) + '"></td><td>' + (r.s ? dpSayi(r.s.stok) : "—") +
+        '</td><td><input type="number" min="0" step="any" data-dgm="' + i + '" value="' + r.m + '"></td><td><button class="kucuk tehlike" data-dgx="' + i + '">✕</button></td></tr>').join("") + "</tbody></table>" +
+      '<datalist id="dlDgRaf">' + [...new Set(stok.map(s => s.dolap_raf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr")).map(r => '<option value="' + esc(r) + '">').join("") + "</datalist>"
+      : '<div class="not" style="padding:8px 0">Henüz malzeme eklenmedi. Aşağıdan ara, yeni ekle ya da Excel’den yapıştır.</div>';
+    $$("[data-dga]").forEach(x => x.oninput = () => { satirlar[+x.dataset.dga].ad = x.value; });
+    $$("[data-dgr]").forEach(x => x.oninput = () => { satirlar[+x.dataset.dgr].raf = x.value; });
+    $$("[data-dgb]").forEach(x => x.oninput = () => { satirlar[+x.dataset.dgb].birim = x.value; });
+    $$("[data-dgm]").forEach(x => x.oninput = () => { satirlar[+x.dataset.dgm].m = +x.value || 0; });
+    $$("[data-dgx]").forEach(b => b.onclick = () => { satirlar.splice(+b.dataset.dgx, 1); ciz(); });
+  };
+  $("#dgAra").oninput = () => {
+    const a = dpSade($("#dgAra").value.trim());
+    if (a.length < 2) { $("#dgSonuc").innerHTML = ""; return; }
+    const l = stok.filter(s => dpSade(s.ad + " " + (s.dolap_raf || "") + " " + (s.urun_kodu || "")).includes(a)).slice(0, 40);
+    $("#dgSonuc").innerHTML = l.length ? l.map(s => '<div class="dv-sonuc" data-dgs="' + esc(dpAnahtar(s)) + '"><span>' + esc(s.ad) + '</span><span class="not">' + esc(s.dolap_raf || "") + "</span><b>" + dpSayi(s.stok) + " " + esc(s.birim || "") + "</b></div>").join("")
+      : '<div class="not" style="padding:6px 10px">Depoda yok. "+ Depoda olmayan yeni malzeme" ile ekle.</div>';
+    $$("[data-dgs]").forEach(d => d.onclick = () => {
+      const s = stok.find(x => dpAnahtar(x) === d.dataset.dgs); if (!s) return;
+      const var_ = satirlar.find(r => r.s === s); if (var_) var_.m += 1; else satirlar.push({ s, ad: s.ad, birim: s.birim || "", raf: s.dolap_raf || "", m: 1 });
+      $("#dgAra").value = ""; $("#dgSonuc").innerHTML = ""; ciz(); $("#dgAra").focus();
+    });
+  };
+  $("#dgYeniS").onclick = () => { const a = $("#dgAra").value.trim(); satirlar.push({ s: null, ad: trBuyuk(a), birim: "ADET", raf: "", m: 1 }); $("#dgAra").value = ""; $("#dgSonuc").innerHTML = ""; ciz(); };
+  $("#dgYapistir").onclick = () => { $("#dgYapK").hidden = !$("#dgYapK").hidden; if (!$("#dgYapK").hidden) $("#dgYapT").focus(); };
+  $("#dgYapEkle").onclick = () => {
+    let n = 0;
+    $("#dgYapT").value.split(/\r?\n/).forEach(sat => {
+      const p = sat.split(/\t|;/).map(x => x.trim()).filter(x => x !== "");
+      if (!p.length) return;
+      const iSay = p.findIndex((x, i) => i > 0 && /^\d+(?:[.,]\d+)?(\s|$)/.test(x));   // ilk sayı sütunu miktar
+      if (iSay < 0) return;
+      const ad = p.slice(0, iSay).join(" "), x = dpMiktarAyir(p[iSay]), birim = x.birim || p[iSay + 1] || "";
+      if (!ad || !(x.n > 0) || /^(sıra|s\.?no|no)$/i.test(ad)) return;
+      ekle(/^\d+$/.test(p[0]) && iSay > 1 ? p.slice(1, iSay).join(" ") : ad, x.n, birim); n++;
+    });
+    if (!n) return bildir("Satır okunamadı. Her satırda malzeme adı ve miktar olmalı.", true);
+    $("#dgYapT").value = ""; $("#dgYapK").hidden = true; ciz(); bildir(n + " satır eklendi; depoda olanlar eşleştirildi, olmayanlar 'yeni' işaretli.");
+  };
+  ciz();
+  $("#dgIptal").onclick = pencereKapat;
+  $("#dgKaydet").onclick = async () => {
+    const tarih = $("#dgT").value || bugun(), nereden = $("#dgN").value.trim(), kisi = $("#dgK").value.trim(), ack = $("#dgC").value.trim();
+    const l = satirlar.filter(r => r.m > 0 && String(r.ad).trim());
+    if (!l.length) return bildir("En az bir malzeme ve miktar gir.", true);
+    const yerYok = l.filter(r => !r.s && !String(r.raf).trim());
+    if (yerYok.length && !confirm(yerYok.length + " yeni malzemenin yeri (dolap/raf) yazılmadı. Yine de kaydedilsin mi?")) return;
+    const z = new Date(), no = "G-" + tarih.replace(/-/g, "") + "-" + iki(z.getHours()) + iki(z.getMinutes()) + iki(z.getSeconds());
+    const etiket = ["GELEN " + no, nereden, ack].filter(Boolean).join(" · ");
+    const kayit = l.map(r => ({ tur: "GİRİŞ", ad: r.s ? r.s.ad : trBuyuk(String(r.ad).trim()), urun_kodu: r.s && r.s.urun_kodu ? r.s.urun_kodu : null, birim: trBuyuk(String(r.birim || "").trim()) || null,
+      miktar: r.m, tarih, dolap_raf: trBuyuk(String(r.raf || "").trim()) || null, kisi: kisi || null, aciklama: etiket }));
+    try {
+      for (let i = 0; i < kayit.length; i += 400) await dpSorgu(sbClient().from("depo_hareket").insert(kayit.slice(i, i + 400)).select("id"));
+      if (kisi && V.ayarlar.depoKisi !== kisi) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: kisi }); try { await kaydet("ayarlar"); } catch (e) {} }
+      pencereKapat(); bildir(kayit.length + " kalem depoya alındı (" + l.filter(r => r.s).length + " mevcut stoğa eklendi, " + l.filter(r => !r.s).length + " yeni).");
+      if (secenek.bitince) await secenek.bitince(tarih);
+      if ($("#dpGovde")) depoCiz();
+    } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
+  };
+}
 // Atölye'nin "MALZEME TESLİM TUTANAĞI.xlsx" düzeni
 function dpTutanakYazdir(f) {
   const td = "border:1px solid #000;padding:6px 8px;font-size:10.5pt";
@@ -454,7 +550,16 @@ function dpTutanakYazdir(f) {
 /* ---------- AZALANLAR: asgari stok (2026-12-02, Fatih) ----------
    Asgari miktar malzeme başına (tüm depoların toplamı) depo_min koleksiyonunda {"kod|ad": sayı}. */
 function dpUrunAnahtar(s) { return (s.urun_kodu || "") + "|" + s.ad; }
-function dpMin(s) { const m = (V.depo_min || {})[dpUrunAnahtar(s)]; return m == null ? null : +m; }
+// Varsayılan asgari (Fatih 2026-12-02: "5 ve altına düşenler"): stoğu en az bir kez bu sayıdan FAZLA olmuş her malzemeye uygulanır;
+// hiç fazla olmamış tekil malzemeler (1-2 adetlik yedek parça vb.) listeyi doldurmasın. Malzemeye özel asgari girilirse o geçerli.
+function dpVarsayilanAsgari() { const v = V.ayarlar && V.ayarlar.depoAsgari; return v == null || v === "" ? 5 : +v; }
+function dpMin(s) {
+  const m = (V.depo_min || {})[dpUrunAnahtar(s)];
+  if (m != null) return +m;
+  const d = dpVarsayilanAsgari();
+  return d > 0 && s.tepe != null && +s.tepe > d ? d : null;
+}
+function dpMinOzel(s) { const m = (V.depo_min || {})[dpUrunAnahtar(s)]; return m == null ? null : +m; }
 async function dpMinKaydet(s, deger) {
   if (!V.depo_min || Array.isArray(V.depo_min)) V.depo_min = {};
   const k = dpUrunAnahtar(s), v = String(deger).trim();
@@ -463,7 +568,7 @@ async function dpMinKaydet(s, deger) {
 }
 function dpToplamlar(stok) {   // yer yer stoktan malzeme başına toplam
   const m = new Map();
-  stok.forEach(s => { const k = dpUrunAnahtar(s); const u = m.get(k) || { urun_kodu: s.urun_kodu, ad: s.ad, birim: s.birim, stok: 0, yerler: [] }; u.stok += +s.stok || 0; if (+s.stok > 0 && s.dolap_raf) u.yerler.push(s.dolap_raf); m.set(k, u); });
+  stok.forEach(s => { const k = dpUrunAnahtar(s); const u = m.get(k) || { urun_kodu: s.urun_kodu, ad: s.ad, birim: s.birim, stok: 0, yerler: [], tepe: s.tepe }; u.stok += +s.stok || 0; if (+s.stok > 0 && s.dolap_raf) u.yerler.push(s.dolap_raf); m.set(k, u); });
   return [...m.values()];
 }
 function dpAzalanlar(stok) { return dpToplamlar(stok).filter(u => { const m = dpMin(u); return m != null && u.stok <= m; }); }
@@ -480,12 +585,14 @@ async function dpAzalan() {
       (az.length ? '<table class="ptablo" style="width:100%"><thead><tr><th style="width:34px"><input type="checkbox" id="azHepsi" checked></th><th>Malzeme</th><th style="width:110px">Depoda</th><th style="width:110px">Asgari</th><th style="width:110px">Eksik</th><th>Bulunduğu yer</th></tr></thead><tbody>' +
         az.map((u, i) => '<tr><td><input type="checkbox" data-azs="' + i + '" checked></td><td>' + esc(u.ad) + '</td><td style="font-weight:700;color:' + (u.stok <= 0 ? "#c62828" : "#b26a00") + '">' + dpSayi(u.stok) + " " + esc(u.birim || "") +
           "</td><td>" + dpSayi(dpMin(u)) + '</td><td class="eksi">' + dpSayi(Math.max(0, dpMin(u) - u.stok)) + '</td><td class="not">' + esc(u.yerler.join(", ") || "—") + "</td></tr>").join("") + "</tbody></table>"
-        : '<div class="not">' + (tanimli ? "Asgari stoğun altına düşen malzeme yok. 👍" : "Henüz hiçbir malzemeye asgari stok girilmedi. Aşağıdan ekle.") + "</div>") +
-      '</div><div class="kutu"><h2 style="margin-top:0">⚙ Asgari stok belirle <span class="not">(' + tanimli + " malzemede tanımlı)</span></h2>" +
-      '<div class="not" style="margin-bottom:8px">Malzemeyi ara, asgari miktarı yaz. Stok bu sayıya ya da altına inince yukarıdaki listeye düşer. Silmek için kutuyu boşalt.</div>' +
+        : '<div class="not">' + (tanimli ? "Asgari stoğun altına düşen malzeme yok. 👍" : "Henüz takip edilen malzeme yok.") + "</div>") +
+      '</div><div class="kutu"><h2 style="margin-top:0">⚙ Asgari stok <span class="not">(' + tanimli + " malzeme takipte)</span></h2>" +
+      '<div class="dp-asgari" style="margin:0 0 10px"><b>Genel asgari:</b> <input type="number" min="0" step="any" id="azGenel" value="' + dpVarsayilanAsgari() + '"> — depoda <b>bu sayıdan fazla bulunmuş</b> her malzeme bu sayıya ya da altına inince listeye düşer. Hiç bu kadar olmamış tekil malzemeler (1–2 adetlik) sayılmaz. 0 yazarsan genel kural kapanır.</div>' +
+      '<div class="not" style="margin-bottom:8px">Bir malzemeye farklı sayı istersen ara ve yaz (genel kuralın yerine geçer). Kutu boşsa genel kural geçerli.</div>' +
       '<input id="azAra" placeholder="🔍 Malzeme ara (ör. ampul)…" value="' + esc(ara) + '" style="max-width:360px">' +
       (bul.length ? '<table class="ptablo" style="width:100%;margin-top:8px"><thead><tr><th>Malzeme</th><th style="width:120px">Depoda</th><th style="width:160px">Asgari stok</th></tr></thead><tbody>' +
-        bul.map((u, i) => "<tr><td>" + esc(u.ad) + "</td><td>" + dpSayi(u.stok) + " " + esc(u.birim || "") + '</td><td><input type="number" min="0" step="any" data-azm="' + i + '" value="' + esc(dpMin(u) == null ? "" : dpMin(u)) + '" placeholder="yok" style="width:110px"></td></tr>').join("") + "</tbody></table>" : "") + "</div>";
+        bul.map((u, i) => "<tr><td>" + esc(u.ad) + "</td><td>" + dpSayi(u.stok) + " " + esc(u.birim || "") + '</td><td><input type="number" min="0" step="any" data-azm="' + i + '" value="' + esc(dpMinOzel(u) == null ? "" : dpMinOzel(u)) + '" placeholder="' + (dpMin(u) == null ? "yok" : dpMin(u) + " (genel)") + '" style="width:110px"></td></tr>').join("") + "</tbody></table>" : "") + "</div>";
+    $("#azGenel").onchange = async e => { V.ayarlar = Object.assign({}, V.ayarlar, { depoAsgari: e.target.value === "" ? 0 : +e.target.value }); if (await kaydet("ayarlar")) { bildir("Genel asgari kaydedildi."); ciz(); } };
     const ai = $("#azAra"); ai.oninput = () => { ara = ai.value; const p = ai.selectionStart; ciz(); const y = $("#azAra"); y.focus(); y.setSelectionRange(p, p); };
     $$("[data-azm]").forEach(inp => inp.onchange = async () => { if (await dpMinKaydet(bul[+inp.dataset.azm], inp.value)) { bildir("Asgari stok kaydedildi."); ciz(); } });
     const h = $("#azHepsi"); if (h) h.onchange = () => $$("[data-azs]").forEach(c => c.checked = h.checked);
