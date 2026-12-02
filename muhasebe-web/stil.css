@@ -167,7 +167,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .hr-depolar button span{background:#eef3f8;border-radius:999px;padding:1px 8px;margin-left:4px;font-size:12px;color:#5a6b7d}
 .hr-depolar button.secili{background:#0a3a66;color:#fff;border-color:#0a3a66}
 .hr-depolar button.secili span{background:rgba(255,255,255,.2);color:#fff}
-.hr-gozler{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:190px;overflow:auto;padding:2px;margin-bottom:10px}
+.hr-gozler{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:260px;overflow:auto;padding:2px;margin-bottom:10px}
 .hr-goz{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid #d5dde6;background:#f7fafd;border-radius:8px;padding:6px 9px;cursor:pointer;text-align:left}
 .hr-goz b{color:#0a3a66;font-size:13px}
 .hr-goz span{font-size:11px;color:#5a6b7d}
@@ -175,7 +175,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .hr-goz.secili{background:#0a6fbf;border-color:#0a6fbf}
 .hr-goz.secili b,.hr-goz.secili span{color:#fff}
 .hr-baslik{font-weight:800;color:#0a3a66;font-size:16px;margin:4px 0 6px}
-.hr-liste{max-height:52vh;overflow:auto;border:1px solid #e3e8ee;border-radius:8px}
+.hr-liste{max-height:calc(100vh - 300px);min-height:320px;overflow:auto;border:1px solid #e3e8ee;border-radius:8px}
 .hr-tablo{width:100%;margin:0}
 .hr-tablo thead th{position:sticky;top:0;background:#eef3f8;z-index:1}
 /* Emanet (2026-12-02) */
@@ -258,3 +258,9 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .kz-form h3:first-child { margin-top: 0; }
 .kz-neden { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px; }
 .kz-neden label { color: var(--yazi) !important; font-size: 13px !important; }
+
+/* depo çıktı + depo ekle (2026-12-02) */
+.hr-baslik{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hr-baslik .hr-cikti{margin-left:auto;display:flex;gap:6px}
+.hr-depolar button.hr-ekle{border-style:dashed;color:var(--soluk);font-weight:600}
+.dp-az-liste{max-height:calc(100vh - 380px);overflow:auto;margin-top:8px}
