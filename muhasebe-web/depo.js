@@ -79,8 +79,37 @@ function dpRafBol(r) {
   const m = r.match(/^(.+?)\s*[-/.]\s*(.+)$/);
   return m ? [m[1], m[2]] : [r, ""];
 }
-function dpHarita(l) {
+// 2026-12-01h (Fatih: 2646 kalemde "karma karışık"): üstte depo seçimi → dolap/göz kutuları → seçilen gözün kalem tablosu.
+// Arama yazılınca bulunanlar tek tabloda (depo + göz sütunuyla) gösterilir.
+let dpHDepo = null, dpHGoz = null;
+function dpHarita(l, aramaVar) {
   if (!l.length) return '<div class="not">Gösterilecek malzeme yok.</div>';
+  const sira = (a, b) => (a === "") - (b === "") || a.localeCompare(b, "tr", { numeric: true });
+  const satir = (s, yerli) => '<tr class="tikla" data-dpk="' + esc(dpAnahtar(s)) + '"><td>' + esc(s.ad) + "</td>" + (yerli ? '<td class="not">' + esc(s.dolap_raf || "Rafı yazılmamış") + "</td>" : "") +
+    '<td style="font-weight:700;white-space:nowrap;color:' + (+s.stok <= 0 ? "#c0392b" : "#1e7b34") + '">' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</td></tr>";
+  const tablo = (liste, yerli) => '<table class="ptablo hr-tablo"><thead><tr><th>Malzeme</th>' + (yerli ? '<th style="width:230px">Depo / göz</th>' : "") + '<th style="width:130px">Stok</th></tr></thead><tbody>' +
+    liste.slice().sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true })).map(s => satir(s, yerli)).join("") + "</tbody></table>";
+  if (aramaVar) return '<div class="not" style="margin-bottom:6px">Arama sonucu — hangi depoda, hangi gözde olduğu yazıyor.</div><div class="hr-liste">' + tablo(l, true) + "</div>";
+  const gr = {};
+  l.forEach(s => { const [ana, alt] = dpRafBol(s.dolap_raf); ((gr[ana] = gr[ana] || {})[alt] = gr[ana][alt] || []).push(s); });
+  const depolar = Object.keys(gr).sort(sira);
+  if (!depolar.includes(dpHDepo)) { dpHDepo = depolar[0]; dpHGoz = null; }
+  const altlar = gr[dpHDepo], gozler = Object.keys(altlar).sort(sira);
+  if (!gozler.includes(dpHGoz)) dpHGoz = gozler[0];
+  const sayi = o => [].concat(...Object.values(o)).length;
+  let h = '<div class="hr-depolar">' + depolar.map(d => '<button data-hdepo="' + esc(d) + '"' + (d === dpHDepo ? ' class="secili"' : "") + ">🗄 " + esc(d || "Rafı yazılmamış") + " <span>" + sayi(gr[d]) + "</span></button>").join("") + "</div>";
+  if (gozler.length > 1) {
+    h += '<div class="not" style="margin:2px 0 6px">' + gozler.length + " göz / dolap — birine tıkla, içindekiler altta açılır.</div>" +
+      '<div class="hr-gozler">' + gozler.map(g => {
+        const k = altlar[g], bitti = k.filter(s => +s.stok <= 0).length;
+        return '<button class="hr-goz' + (g === dpHGoz ? " secili" : "") + '" data-hgoz="' + esc(g) + '"><b>' + esc(g || "Gözü yok") + "</b><span>" + k.length + " çeşit" + (bitti ? " · " + bitti + " bitti" : "") + "</span></button>";
+      }).join("") + "</div>";
+  }
+  h += '<div class="hr-baslik">🗄 ' + esc(dpHDepo || "Rafı yazılmamış") + (dpHGoz && dpHGoz !== "GENEL" ? " › " + esc(dpHGoz) : "") + ' <span class="not">' + altlar[dpHGoz].length + " çeşit</span></div>" +
+    '<div class="hr-liste">' + tablo(altlar[dpHGoz], false) + "</div>";
+  return h;
+}
+function dpHaritaEski(l) {
   const sira = (a, b) => (a === "") - (b === "") || a.localeCompare(b, "tr", { numeric: true });
   const gr = {};
   l.forEach(s => { const [ana, alt] = dpRafBol(s.dolap_raf); ((gr[ana] = gr[ana] || {})[alt] = gr[ana][alt] || []).push(s); });
@@ -105,7 +134,9 @@ async function dpStok() {
     $$("[data-dpg]").forEach(b => b.classList.toggle("secili", b.dataset.dpg === dpGorunum));
     $("#dpHaritaK").style.display = dpGorunum === "harita" ? "" : "none";
     $("#dpListeK").style.display = dpGorunum === "harita" ? "none" : "";
-    $("#dpHaritaK").innerHTML = dpGorunum === "harita" ? dpHarita(l) : "";
+    $("#dpHaritaK").innerHTML = dpGorunum === "harita" ? dpHarita(l, !!a) : "";
+    $$("#dpHaritaK [data-hdepo]").forEach(b => b.onclick = () => { dpHDepo = b.dataset.hdepo; dpHGoz = null; ciz(); });
+    $$("#dpHaritaK [data-hgoz]").forEach(b => b.onclick = () => { dpHGoz = b.dataset.hgoz; ciz(); });
     $$("#dpHaritaK [data-dpk]").forEach(r => r.onclick = () => dpKalemGecmis(stok.find(s => dpAnahtar(s) === r.dataset.dpk)));
     $("#dpStokT").innerHTML = l.map(s => '<tr class="tikla" data-dpk="' + esc(dpAnahtar(s)) + '"><td class="not">' + esc(s.urun_kodu) + "</td><td>" + esc(s.ad) + '</td><td style="font-weight:700;color:' + (+s.stok <= 0 ? "#c0392b" : "#1e7b34") + '">' + dpSayi(s.stok) + " " + esc(s.birim || "") +
       '</td><td class="not">' + esc(s.dolap_raf || "-") + '</td><td class="not">' + dpTarih(s.son) + "</td></tr>").join("") || '<tr><td colspan="5" class="not">Depoda kayıt yok. "Malzeme girişi" sekmesinden başla.</td></tr>';
