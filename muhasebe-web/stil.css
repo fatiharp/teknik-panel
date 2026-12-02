@@ -247,9 +247,8 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .dv-sonuc { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--cizgi); align-items: center; }
 .dv-sonuc:hover { background: var(--mavi-acik); }
 .dp-asgari { margin-top: 10px; padding: 8px 10px; background: #fff8ea; border-radius: 8px; font-size: 13px; }
-.dp-asgari input { width: 90px; display: inline-block; }.dg-var { font-size: 11px; color: var(--yesil); background: #e8f5e9; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
-.dg-yeni { font-size: 11px; color: var(--turuncu); background: #fff3e0; padding: 1px 6px; border-radius: 6px; }
-#dgSepet input { padding: 5px 7px; }
-#dgSonuc { max-height: 260px; overflow: auto; border: 1px solid var(--cizgi); border-radius: 8px; margin-top: 6px; }
-#dgSonuc:empty { display: none; }
-.it-geldi { color: var(--yesil); font-weight: 700; font-size: 12.5px; }
+.dp-asgari input { width: 90px; display: inline-block; }
+.dp-guncelle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--mavi-acik); border-radius: 8px; }
+.dp-guncelle label { font-weight: 700; color: var(--mavi-koyu); }
+.dp-guncelle input { width: 110px; font-size: 16px; font-weight: 700; }
+.dp-guncelle .not { flex-basis: 100%; }
