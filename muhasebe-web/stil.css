@@ -198,3 +198,29 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .em-cip-tamam b { color: var(--yesil); }
 .em-cip-eksik { border-color: #f1b0b0; background: #fdeeee; }
 .em-cip-eksik b { color: var(--kirmizi); }.em-cip span { white-space: nowrap; }
+
+/* Cihazlar (2026-12-02) */
+.cz-filtre { margin-bottom: 12px; }
+.cz-durumlar { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.cz-durumlar button b { margin-left: 4px; }
+.cz-durumlar button.secili { outline: 2px solid var(--mavi); }
+.cz-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.cz-kart { background: #fff; border: 1px solid var(--cizgi); border-radius: 10px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: box-shadow .12s; }
+.cz-kart:hover { box-shadow: 0 4px 14px rgba(16,40,70,.12); }
+.cz-foto { height: 150px; background: #eef2f6 center/cover no-repeat; }
+.cz-fotoyok { display: flex; align-items: center; justify-content: center; font-size: 34px; color: #b8c3cf; background: #f3f5f8; }
+.cz-govde { padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.cz-ust { display: flex; gap: 6px; align-items: center; }
+.cz-no { font-size: 11.5px; font-weight: 700; color: var(--mavi-koyu); background: var(--mavi-acik); padding: 1px 7px; border-radius: 6px; }
+.cz-rozet { margin-left: auto; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 8px; }
+.cz-ad { font-size: 13.5px; color: var(--yazi); }
+.cz-ack { font-size: 12px; color: #6b4a00; background: #fff8ea; border-radius: 6px; padding: 3px 7px; }
+.cz-yer { margin-top: auto; padding-top: 4px; font-size: 12px; color: var(--soluk); }
+.cz-yesil { background: #e8f5e9; color: var(--yesil); border-color: #a5d6a7; }
+.cz-turuncu { background: #fff3e0; color: var(--turuncu); border-color: #f3c98b; }
+.cz-mavi { background: var(--mavi-acik); color: var(--mavi); }
+.cz-gri { background: #eceff1; color: #546e7a; border-color: #cfd8dc; }
+.cz-pencere { display: grid; grid-template-columns: 300px 1fr; gap: 18px; }
+.cz-pfoto { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cz-buyuk { width: 300px; height: 300px; object-fit: contain; background: #f3f5f8; border-radius: 10px; border: 1px solid var(--cizgi); }
+@media (max-width: 900px) { .cz-pencere { grid-template-columns: 1fr; } }

@@ -2,7 +2,7 @@
    Veriler sunucu.ps1 üzerinden Belgeler\TeknikPanel\veri\*.json dosyalarında tutulur. */
 "use strict";
 
-const V = { personel: [], izinler: [], bakiye: [], tatiller: [], giris: [], tesisler: [], mesai: [], zimmet: [], emanet: [], emanet_urun: [], ayarlar: {} };
+const V = { personel: [], izinler: [], bakiye: [], tatiller: [], giris: [], tesisler: [], mesai: [], zimmet: [], emanet: [], emanet_urun: [], cihaz: [], cihaz_foto: {}, ayarlar: {} };
 const GIRIS_LINK = "https://personel.ibb.istanbul/";
 async function panoyaKopyala(metin, dugme) {
   if (!metin) { bildir("Kopyalanacak bir şey yok.", true); return; }
@@ -51,7 +51,9 @@ function sef(k) {
 function sefBaslikYaz() {
   const s = document.querySelector("#yan .logo small"); if (s) s.textContent = sef("sefAdi"); document.title = "Teknik Panel – " + sef("sefAdi");
   const m = document.getElementById("menuSaha"); if (m) m.hidden = !(V.ayarlar && V.ayarlar.sahaRaporu);
-  const e = document.getElementById("menuEmanet"); if (e) e.hidden = !(trKucuk(sef("sefAdi")).includes("atölye") || (V.emanet && V.emanet.length));
+  const atl = trKucuk(sef("sefAdi")).includes("atölye");
+  const e = document.getElementById("menuEmanet"); if (e) e.hidden = !(atl || (V.emanet && V.emanet.length));
+  const cz = document.getElementById("menuCihaz"); if (cz) cz.hidden = !(atl || (V.cihaz && V.cihaz.length));
 }
 function tarihNesne(s) { if (!s) return null; const p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
 function tarihMetin(d) { return d.getFullYear() + "-" + iki(d.getMonth() + 1) + "-" + iki(d.getDate()); }
