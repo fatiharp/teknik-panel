@@ -1,6 +1,6 @@
 /* TEKNİK PANEL — EMANET TAKİBİ (2026-12-02, Fatih: Atölye'nin "Masa Sandalye Çadır" Excel'i)
    Masa, sandalye, çadır gibi malzemeler birimlere ödünç gönderilir, sonra geri gelir.
-   Veri: emanetUrun [{id, ad, toplam}] ve emanet [{id, tarih, birim, irtibat, aciklama, kalemler:[{urunId, ad, giden, gelen, eksik}], gelenTarih, kapali}]
+   Veri: emanet_urun [{id, ad, toplam}] ve emanet [{id, tarih, birim, irtibat, aciklama, kalemler:[{urunId, ad, giden, gelen, eksik}], gelenTarih, kapali}]
    Kalem açık = giden - gelen - eksik > 0. Mevcut = toplam - dışarıda - kayıp (eksik). Ortak veri açıksa 4 bilgisayar aynı kaydı görür. */
 "use strict";
 
@@ -10,7 +10,7 @@ function emKalan(k) { return Math.max(0, (+k.giden || 0) - (+k.gelen || 0) - (+k
 function emAcik(r) { return !r.kapali && (r.kalemler || []).some(k => emKalan(k) > 0); }
 function emUrunDurum() {
   const m = {};
-  for (const u of V.emanetUrun) m[u.id] = { u, disarida: 0, kayip: 0 };
+  for (const u of V.emanet_urun) m[u.id] = { u, disarida: 0, kayip: 0 };
   for (const r of V.emanet) for (const k of r.kalemler || []) {
     const d = m[k.urunId]; if (!d) continue;
     if (!r.kapali) d.disarida += emKalan(k);
@@ -39,7 +39,7 @@ SAYFALAR.emanet = function () {
     (d.kayip ? '<span class="eksi">Kayıp ' + sayi(d.kayip) + "</span>" : "") + "</div>").join("");
   ic.innerHTML = '<div class="ust"><h1>🎪 Emanet (masa · sandalye · çadır)</h1>' +
     '<button id="emMalz">📦 Malzemeler</button><button class="ana" id="emYeni">+ Malzeme gönder</button></div>' +
-    (V.emanet.length || V.emanetUrun.length ? "" :
+    (V.emanet.length || V.emanet_urun.length ? "" :
       '<div class="kutu">Henüz kayıt yok. Eski Excel kayıtları hazırlandıysa yükle: <button id="emYukle">📂 Eski kayıtları yükle</button><input type="file" id="emDosya" accept=".json" hidden></div>') +
     (kart ? '<div class="not" style="margin-bottom:6px">Şu an dışarıda olan malzemeler (tüm liste ve depodaki adetler: <b>📦 Malzemeler</b>)</div><div class="em-kartlar">' + kart + "</div>"
       : '<div class="not">Dışarıda malzeme yok. Tüm liste: <b>📦 Malzemeler</b></div>') +
@@ -73,7 +73,7 @@ function emPencere(r) {
   const yeni = !r, durum = emUrunDurum();
   const k0 = yeni ? [{ urunId: "", giden: "" }] : r.kalemler.map(k => Object.assign({}, k));
   const birimler = [...new Set(V.emanet.map(x => x.birim).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr"));
-  const secenek = id => '<option value="">— seç —</option>' + V.emanetUrun.map(u => {
+  const secenek = id => '<option value="">— seç —</option>' + V.emanet_urun.map(u => {
     const d = durum[u.id]; return '<option value="' + u.id + '"' + (+id === u.id ? " selected" : "") + ">" + esc(u.ad) + (d && d.mevcut != null ? " (depoda " + d.mevcut + ")" : "") + "</option>";
   }).join("");
   const satir = k => '<div class="em-satir"><select class="emU">' + secenek(k.urunId) + '</select><input class="emA" type="number" min="0" placeholder="Adet" value="' + esc(k.giden) + '"><button class="emX" title="Satırı sil">✕</button></div>';
@@ -97,7 +97,7 @@ function emPencere(r) {
       const id = +s.querySelector(".emU").value, adet = +s.querySelector(".emA").value;
       if (!id && !adet) continue;
       if (!id || !(adet > 0)) return bildir("Her satırda malzeme ve adet olmalı.", true);
-      const u = V.emanetUrun.find(x => x.id === id), eski = yeni ? null : r.kalemler.find(k => k.urunId === id);
+      const u = V.emanet_urun.find(x => x.id === id), eski = yeni ? null : r.kalemler.find(k => k.urunId === id);
       kalemler.push({ urunId: id, ad: u.ad, giden: adet, gelen: eski ? Math.min(+eski.gelen || 0, adet) : 0, eksik: eski ? +eski.eksik || 0 : 0 });
     }
     if (!kalemler.length) return bildir("En az bir malzeme ekle.", true);
@@ -145,20 +145,20 @@ function emMalzemePencere() {
     return '<tr data-emu="' + (u.id || "") + '"><td><input class="emMA" value="' + esc(u.ad || "") + '"></td><td><input class="emMT" type="number" min="0" value="' + esc(u.toplam == null ? "" : u.toplam) + '" style="width:100px"></td>' +
       "<td>" + (d ? sayi(d.disarida) : "") + "</td><td" + (d && d.mevcut < 0 ? ' class="eksi"' : "") + ">" + (d && d.mevcut != null ? sayi(d.mevcut) : "—") + "</td></tr>"; };
   pencereAc('<h2>📦 Malzemeler</h2><div class="not">Toplam adet = elimizdeki toplam. Boş bırakılırsa "depoda" hesaplanmaz. Adı silinen satır listeden çıkar (geçmiş kayıtlar kalır).</div>' +
-    '<table class="tablo"><thead><tr><th>Malzeme</th><th>Toplam adet</th><th>Dışarıda</th><th>Depoda</th></tr></thead><tbody id="emMG">' + V.emanetUrun.map(satir).join("") + "</tbody></table>" +
+    '<table class="tablo"><thead><tr><th>Malzeme</th><th>Toplam adet</th><th>Dışarıda</th><th>Depoda</th></tr></thead><tbody id="emMG">' + V.emanet_urun.map(satir).join("") + "</tbody></table>" +
     '<button id="emME">+ Malzeme</button><div class="pencere-alt"><button id="emIptal">Vazgeç</button><button class="ana" id="emMK">Kaydet</button></div>');
   $("#emME").onclick = () => $("#emMG").insertAdjacentHTML("beforeend", satir({}));
   $("#emIptal").onclick = pencereKapat;
   $("#emMK").onclick = async () => {
     const yeni = [];
-    let sonId = yeniId(V.emanetUrun);
+    let sonId = yeniId(V.emanet_urun);
     for (const tr of $$("#emMG tr")) {
       const ad = trBuyuk(tr.querySelector(".emMA").value.trim()), t = tr.querySelector(".emMT").value;
       if (!ad) continue;
       yeni.push({ id: tr.dataset.emu ? +tr.dataset.emu : sonId++, ad, toplam: t === "" ? null : +t });
     }
-    V.emanetUrun = yeni;
-    if (await kaydet("emanetUrun")) { pencereKapat(); bildir("Malzemeler kaydedildi."); SAYFALAR.emanet(); }
+    V.emanet_urun = yeni;
+    if (await kaydet("emanet_urun")) { pencereKapat(); bildir("Malzemeler kaydedildi."); SAYFALAR.emanet(); }
   };
 }
 
@@ -168,9 +168,10 @@ async function emEskiYukle(dosya) {
   try {
     const j = JSON.parse(await dosya.text());
     if (!Array.isArray(j.urunler) || !Array.isArray(j.kayitlar)) throw new Error("Dosya biçimi tanınmadı.");
-    if (V.emanet.length || V.emanetUrun.length) throw new Error("Zaten kayıt var, eski kayıtlar yüklenmedi.");
+    if (V.emanet.length || V.emanet_urun.length) throw new Error("Zaten kayıt var, eski kayıtlar yüklenmedi.");
     if (!confirm(j.urunler.length + " malzeme ve " + j.kayitlar.length + " gönderim kaydı yüklensin mi?")) return;
-    V.emanetUrun = j.urunler; V.emanet = j.kayitlar;
-    if (await kaydet("emanetUrun") && await kaydet("emanet")) { bildir("Eski kayıtlar yüklendi."); SAYFALAR.emanet(); }
+    V.emanet_urun = j.urunler; V.emanet = j.kayitlar;
+    if (await kaydet("emanet_urun") && await kaydet("emanet")) { bildir("Eski kayıtlar yüklendi."); SAYFALAR.emanet(); }
+    else { V.emanet_urun = []; V.emanet = []; }   // kaydedilemediyse ekrandaki bellek de boş kalsın, tekrar denenebilsin
   } catch (e) { bildir("Yüklenemedi: " + e.message, true); }
 }
