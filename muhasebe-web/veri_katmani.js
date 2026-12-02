@@ -65,6 +65,7 @@ const DK = {
     for (const r of data || []) { sonuc[r.koleksiyon] = r.veri; surum[r.koleksiyon] = "b" + r.surum; }
     // Bu bilgisayarı ortak veriye bağlayan işaret klasörde kalır
     sonuc.ayarlar = Object.assign({}, sonuc.ayarlar && !Array.isArray(sonuc.ayarlar) ? sonuc.ayarlar : {}, { bulutVeri: true });
+    delete sonuc.ayarlar.anaBilgisayar;
     if (!sonuc.ayarlar.sefAdi && yerelAyar.sefAdi) sonuc.ayarlar.sefAdi = yerelAyar.sefAdi;
     sonuc._surum = surum;
     return sonuc;
@@ -72,12 +73,20 @@ const DK = {
   async bulutYaz(ad, metin, surum) {
     const s = String(surum || "");
     const p = /^b\d+$/.test(s) ? +s.slice(1) : 0;
-    const { data, error } = await DK.sb().rpc("panel_veri_yaz", { p_koleksiyon: ad, p_veri: JSON.parse(metin), p_surum: p });
+    let veri = JSON.parse(metin);
+    if (ad === "ayarlar" && veri && !Array.isArray(veri)) { veri = Object.assign({}, veri); delete veri.anaBilgisayar; }   // "ana bilgisayar" işareti sadece o bilgisayarda kalır
+    const { data, error } = await DK.sb().rpc("panel_veri_yaz", { p_koleksiyon: ad, p_veri: veri, p_surum: p });
     if (error) {
       if (/SURUM_CAKISMA/.test(error.message)) throw new Error("Kayıtlar bu arada başka bilgisayardan değişmiş. Değişikliğin karışmasın diye kaydetmedim; sayfayı yenile (Ctrl+Shift+R) ve tekrar dene.");
       throw new Error("Ortak alana kaydedilemedi: " + error.message);
     }
-    try { if (DK.handle) await DK.jsonYazYerel(ad, metin, null); } catch (e) {}   // klasöre yedek
+    // klasöre yedek (her bilgisayarda, eskisi gibi). Ayarlarda bu bilgisayarın kendi işaretleri korunur.
+    try {
+      if (DK.handle) {
+        if (ad === "ayarlar") { const y = (await DK.jsonOku("ayarlar")).veri || {}; veri = Object.assign({}, veri, { bulutVeri: true }, y.anaBilgisayar ? { anaBilgisayar: true } : {}); }
+        await DK.jsonYazYerel(ad, JSON.stringify(veri, null, 1), null);
+      }
+    } catch (e) {}
     return { surum: "b" + data };
   },
   // Bu bilgisayarı ortak veriye bağla: ortak alanda olmayan koleksiyonları klasörden yükler, olanlara dokunmaz.
@@ -98,6 +107,13 @@ const DK = {
     await DK.jsonYazYerel("ayarlar", JSON.stringify(ay, null, 1), null);
     return yuklenen;
   },
+  async anaAyarla(acik) {   // bu bilgisayar ana bilgisayar mı (sadece klasördeki ayarlar.json)
+    const ay = (await DK.jsonOku("ayarlar")).veri || {};
+    if (acik) ay.anaBilgisayar = true; else delete ay.anaBilgisayar;
+    await DK.jsonYazYerel("ayarlar", JSON.stringify(ay, null, 1), null);
+    DK.ana = !!acik;
+  },
+  async klasorHazir(rel) { if (!DK.bdAcik() || DK.ana) await DK.dizin(rel, true); },   // ortak veride sadece ana bilgisayar klasör açar
   async buluttanCik() {
     const ay = (await DK.jsonOku("ayarlar")).veri || {}; delete ay.bulutVeri;
     await DK.jsonYazYerel("ayarlar", JSON.stringify(ay, null, 1), null);
@@ -119,11 +135,63 @@ const DK = {
     return { surum: String(f.lastModified) };
   },
 
+  /* ---- ORTAK DOSYALAR (2026-12-02, Fatih: "sadece 1 bilgisayarda klasörlesin, klasörlenenler Supabase'e de kaydetsin, 4 bilgisayarda görülsün").
+     Ortak veri açıkken her yüklenen/üretilen dosya Supabase Storage "dosyalar" alanına da gider: anahtar = <kullanıcı>/<base64url(klasör)>/…/<base64url(dosya)>
+     (Türkçe harfler anahtarda geçersiz olduğundan her parça kodlanır). DK.ana = bu bilgisayar ana bilgisayar (klasördeki ayarlar.json anaBilgisayar):
+     sadece ana bilgisayar dosyaları klasörüne yazar ve açılışta diğerlerinin yüklediklerini klasörüne indirir. Diğerleri dosyaları buluttan okur. ---- */
+  ana: false, bdKull: null,
+  // 2026-12-02 (aynı gün): Fatih vazgeçti ("Supabase'de alan kalmaz") → dosyalar Supabase'e GİTMEZ, eskisi gibi sadece klasöre.
+  // Aşağıdaki bd* kodu kapalı duruyor; açmak için burayı DK.bulut && !DK.demo yap (storage bucket 'dosyalar' Supabase'de boş duruyor).
+  bdAcik() { return false; },
+  b64(s) { const b = new TextEncoder().encode(s); let t = ""; b.forEach(x => t += String.fromCharCode(x)); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  b64c(s) { const t = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return new TextDecoder().decode(Uint8Array.from(t, c => c.charCodeAt(0))); },
+  async bdOn() { if (!DK.bdKull) { const r = await DK.sb().rpc("benim_kullanici"); if (r.error || !r.data) throw new Error("Ortak dosya alanına bağlanılamadı."); DK.bdKull = r.data; } return DK.bdKull; },
+  async bdAnahtar(rel) { return [await DK.bdOn()].concat(DK.parcala(rel).map(DK.b64)).join("/"); },
+  bdDepo() { return DK.sb().storage.from("dosyalar"); },
+  async bdYukle(rel, blob) {
+    const { error } = await DK.bdDepo().upload(await DK.bdAnahtar(rel), blob, { upsert: true, contentType: blob.type || "application/octet-stream" });
+    if (error) throw new Error("Ortak alana yüklenemedi: " + error.message);
+  },
+  async bdIndir(rel) { const { data, error } = await DK.bdDepo().download(await DK.bdAnahtar(rel)); return error ? null : data; },
+  async bdSil(rel) { try { await DK.bdDepo().remove([await DK.bdAnahtar(rel)]); } catch (e) {} },
+  // bir klasörün içi: [{ad, dizin:true|false, tarih}]
+  async bdListe(rel) {
+    const on = DK.parcala(rel).length ? await DK.bdAnahtar(rel) : await DK.bdOn(), out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await DK.bdDepo().list(on, { limit: 1000, offset: i });
+      if (error || !data) break;
+      data.forEach(x => { let ad; try { ad = DK.b64c(x.name); } catch (e) { return; } if (ad === ".klasor") return; out.push({ ad, dizin: !x.id, tarih: x.updated_at ? String(x.updated_at).slice(0, 10) : "" }); });
+      if (data.length < 1000) break;
+    }
+    return out;
+  },
+  async bdKlasorOlustur(rel) { try { await DK.bdYukle(rel + "\\.klasor", new Blob(["."])); } catch (e) {} },
+  async bdKlasorSil(rel) {
+    const on = await DK.bdAnahtar(rel), sil = [];
+    const tara = async on2 => { const { data } = await DK.bdDepo().list(on2, { limit: 1000 }); for (const x of data || []) { if (x.id) sil.push(on2 + "/" + x.name); else await tara(on2 + "/" + x.name); } };
+    await tara(on);
+    for (let i = 0; i < sil.length; i += 100) await DK.bdDepo().remove(sil.slice(i, i + 100));
+  },
+  // silinen dosyalar listesi: ana bilgisayar eşitlemede klasöründen de siler, geri yüklemez
+  async bdMezar(rel) {
+    for (let deneme = 0; deneme < 3; deneme++) {
+      const { data } = await DK.sb().from("panel_veri").select("veri,surum").eq("koleksiyon", "dosya_silinen").maybeSingle();
+      const l = (data && Array.isArray(data.veri) ? data.veri : []).filter(x => !DK.ayniYol(x.yol, rel)).concat([{ yol: DK.kokRel(rel), t: new Date().toISOString().slice(0, 10) }]).slice(-3000);
+      const r = await DK.sb().rpc("panel_veri_yaz", { p_koleksiyon: "dosya_silinen", p_veri: l, p_surum: data ? data.surum : 0 });
+      if (!r.error) return;
+    }
+  },
+  // dosyanın içeriği: önce klasör, yoksa ortak alan
+  async dosyaBlob(yol) {
+    try { const { tutamac } = await DK.dosyaTutamac(DK.kokRel(yol), false); return await tutamac.getFile(); } catch (e) {}
+    if (DK.bdAcik()) { const b = await DK.bdIndir(DK.kokRel(yol)); if (b) return new File([b], DK.parcala(yol).pop(), { type: b.type }); }
+    throw new Error("Dosya bulunamadı.");
+  },
+
   /* ---- dosya aç (yeni sekmede) ---- */
   async ac(yol) {
     try {
-      const { tutamac } = await DK.dosyaTutamac(yol, false);
-      const f = await tutamac.getFile();
+      const f = await DK.dosyaBlob(yol);
       const url = URL.createObjectURL(f);
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -136,8 +204,8 @@ const DK = {
   /* ---- bir kişinin belgelerini listele ---- */
   async kisiBelgeler(ad, sirket) {
     const kokRel = "4-PERSONEL\\" + sirket + "\\" + ad;
-    let kokH;
-    try { kokH = await DK.dizin(kokRel); } catch (e) { return { klasor: null, belgeler: [] }; }
+    let kokH = null;
+    try { kokH = await DK.dizin(kokRel); } catch (e) { if (!DK.bdAcik()) return { klasor: null, belgeler: [] }; }
     const belgeler = [];
     async function tara(dirH, rel, grup, alt) {
       for await (const [isim, girdi] of dirH.entries()) {
@@ -150,18 +218,44 @@ const DK = {
         }
       }
     }
-    await tara(kokH, kokRel, "", "");
-    return { klasor: kokRel, belgeler };
+    if (kokH) await tara(kokH, kokRel, "", "");
+    if (DK.bdAcik()) {   // ortak alandakiler (başka bilgisayardan yüklenenler)
+      const bdTara = async (rel, grup, alt) => {
+        for (const x of await DK.bdListe(rel)) {
+          if (x.dizin) await bdTara(rel + "\\" + x.ad, grup || x.ad, alt ? alt + "\\" + x.ad : x.ad);
+          else if (!belgeler.some(b => DK.ayniYol(b.yol, rel + "\\" + x.ad))) belgeler.push({ ad: x.ad, yol: rel + "\\" + x.ad, grup: grup || "", alt: alt || "", tarih: x.tarih });
+        }
+      };
+      try { await bdTara(kokRel, "", ""); } catch (e) {}
+    }
+    return { klasor: kokH || belgeler.length ? kokRel : null, belgeler };
   },
 
   /* ---- bir klasördeki dosyaları listele (tesis envanterleri gibi) ---- */
   async klasorListe(rel) {
-    let h; try { h = await DK.dizin(DK.kokRel(rel)); } catch (e) { return []; }
     const out = [];
-    for await (const [isim, girdi] of h.entries()) {
+    let h = null; try { h = await DK.dizin(DK.kokRel(rel)); } catch (e) {}
+    if (h) for await (const [isim, girdi] of h.entries()) {
       if (girdi.kind === "file") { let tarih = ""; try { const f = await girdi.getFile(); tarih = new Date(f.lastModified).toISOString().slice(0, 10); } catch (e) {} out.push({ ad: isim, yol: DK.kokRel(rel) + "\\" + isim, tarih }); }
     }
+    if (DK.bdAcik()) { try { for (const x of await DK.bdListe(rel)) if (!x.dizin && !out.some(o => o.ad.toLocaleUpperCase("tr-TR") === x.ad.toLocaleUpperCase("tr-TR"))) out.push({ ad: x.ad, yol: DK.kokRel(rel) + "\\" + x.ad, tarih: x.tarih }); } catch (e) {} }
     return out;
+  },
+  // bir klasörün alt klasörleri (yerel + ortak)
+  async altKlasorler(rel, olustur) {
+    const s = new Set();
+    try { const h = await DK.dizin(rel, olustur && (!DK.bdAcik() || DK.ana)); for await (const [ad, g] of h.entries()) if (g.kind === "directory") s.add(ad); } catch (e) {}
+    if (DK.bdAcik()) { try { (await DK.bdListe(rel)).filter(x => x.dizin).forEach(x => s.add(x.ad)); } catch (e) {} }
+    return Array.from(s);
+  },
+  async klasorOlustur(rel) {
+    if (!DK.bdAcik() || DK.ana) await DK.dizin(rel, true);
+    if (DK.bdAcik()) await DK.bdKlasorOlustur(rel);
+  },
+  async klasorSil(rel) {   // klasörü içindekilerle kalıcı sil (yerel + ortak)
+    const p = DK.parcala(rel), ad = p.pop();
+    try { const ust = await DK.dizin(p.join("\\"), false); await ust.removeEntry(ad, { recursive: true }); } catch (e) { if (e && e.name !== "NotFoundError" && e.name !== "TypeError") throw e; }
+    if (DK.bdAcik()) { await DK.bdKlasorSil(rel); DK.bdMezar(rel).catch(() => {}); }
   },
 
   /* ---- dosya yaz (belge yükleme) — eski fetch(...) yerine ---- */
@@ -179,6 +273,7 @@ const DK = {
   },
   async dosyaYazResp(hedef, blob, ustuneYaz) {
     try {
+      if (DK.bdAcik()) return await DK.dosyaYazBulut(hedef, blob, ustuneYaz);
       let dizin, ad, yol;
       if (ustuneYaz) { const t = await DK.dosyaTutamac(hedef, true); dizin = t.dizin; ad = t.ad; yol = DK.kokRel(hedef); }
       else { const b = await DK.bosAd(hedef); dizin = b.dizin; ad = b.ad; yol = b.yol; }
@@ -189,14 +284,67 @@ const DK = {
       return { ok: false, json: async () => ({ hata: e.message }) };
     }
   },
+  // ortak veri açıkken: ad çakışması hem klasörde hem ortak alanda aranır; ortak alana yüklenir, ana bilgisayarsa klasöre de yazılır
+  async dosyaYazBulut(hedef, blob, ustuneYaz) {
+    const parts = DK.parcala(hedef), ad0 = parts.pop(), klasor = parts.join("\\");
+    let ad = ad0;
+    if (!ustuneYaz) {
+      const var_ = new Set((await DK.klasorListe(klasor)).map(x => x.ad.toLocaleUpperCase("tr-TR")));
+      const m = /^(.*?)(\.[^.]*)?$/.exec(ad0), kok = m[1], uz = m[2] || "";
+      for (let i = 2; var_.has(ad.toLocaleUpperCase("tr-TR")) && i < 500; i++) ad = kok + " (" + i + ")" + uz;
+    }
+    const yol = parts.concat([ad]).join("\\");
+    await DK.bdYukle(yol, blob);
+    if (DK.ana) {
+      const t = await DK.dosyaTutamac(yol, true);
+      const w = await (await t.dizin.getFileHandle(t.ad, { create: true })).createWritable(); await w.write(blob); await w.close();
+    }
+    return { ok: true, json: async () => ({ dosya: yol }) };
+  },
 
   /* ---- dosyayı kalıcı sil (Fatih böyle istedi; tarayıcı Windows Çöp Kutusu'na atamaz, geri alınamaz).
      Sadece seçilen TEKNİK PANEL klasörünün içindeki DOSYALARI siler, klasör silmez. Dosya zaten yoksa false. */
   async dosyaSil(yol) {
-    let t;
-    try { t = await DK.dosyaTutamac(DK.kokRel(yol), false); } catch (e) { return false; }
-    await t.dizin.removeEntry(t.ad);
-    return true;
+    let yerel = false;
+    try { const t = await DK.dosyaTutamac(DK.kokRel(yol), false); await t.dizin.removeEntry(t.ad); yerel = true; } catch (e) { if (!DK.bdAcik()) return false; }
+    if (DK.bdAcik()) { await DK.bdSil(DK.kokRel(yol)); DK.bdMezar(yol).catch(() => {}); return true; }
+    return yerel;
+  },
+
+  /* ---- ANA BİLGİSAYAR EŞİTLEME: kayıt yedeği + ortak alan ↔ klasör ----
+     1) tüm ortak kayıtlar 2-KAYITLAR'a json  2) başka bilgisayarda silinenler klasörden de silinir
+     3) ortak alanda olup klasörde olmayanlar indirilir  4) klasörde olup ortak alanda olmayanlar yüklenir (1-PROGRAM, 2-KAYITLAR hariç) */
+  async anaEsitle(veri, durum) {
+    if (!DK.bdAcik() || !DK.ana || !DK.handle) return null;
+    const say = { yedek: 0, indirilen: 0, yuklenen: 0, silinen: 0, hata: 0 };
+    const yaz = m => { try { durum && durum(m); } catch (e) {} };
+    for (const ad of Object.keys(DK.KOKLER)) {
+      if (ad === "ayarlar" || veri[ad] == null) continue;
+      try { await DK.jsonYazYerel(ad, JSON.stringify(veri[ad], null, 1), null); say.yedek++; } catch (e) { say.hata++; }
+    }
+    const { data: mz } = await DK.sb().from("panel_veri").select("veri").eq("koleksiyon", "dosya_silinen").maybeSingle();
+    const mezar = new Set(((mz && mz.veri) || []).map(x => DK.kokRel(x.yol).toLocaleUpperCase("tr-TR")));
+    const mezarda = y => { const u = DK.kokRel(y).toLocaleUpperCase("tr-TR"); for (const m of mezar) if (u === m || u.startsWith(m + "\\")) return true; return false; };
+    // yerel ağaç
+    const yerel = new Map();
+    const yTara = async (h, rel) => { for await (const [ad, g] of h.entries()) { const y = rel ? rel + "\\" + ad : ad; if (!rel && /^(1-PROGRAM|2-KAYITLAR)$/i.test(ad)) continue; if (g.kind === "directory") await yTara(g, y); else yerel.set(y.toLocaleUpperCase("tr-TR"), { y, g }); } };
+    await yTara(DK.handle, "");
+    // ortak ağaç
+    const bulut = new Map();
+    const bTara = async rel => { for (const x of await DK.bdListe(rel)) { const y = rel ? rel + "\\" + x.ad : x.ad; if (x.dizin) await bTara(y); else bulut.set(y.toLocaleUpperCase("tr-TR"), y); } };
+    await bTara("");
+    for (const [k, v] of yerel) if (mezarda(v.y) && !bulut.has(k)) { try { const t = await DK.dosyaTutamac(v.y, false); await t.dizin.removeEntry(t.ad); say.silinen++; } catch (e) { say.hata++; } yerel.delete(k); }
+    let n = 0;
+    for (const [k, y] of bulut) if (!yerel.has(k)) {
+      yaz("Ortak dosyalar indiriliyor… " + (++n));
+      try { const b = await DK.bdIndir(y); if (b) { const t = await DK.dosyaTutamac(y, true); const w = await (await t.dizin.getFileHandle(t.ad, { create: true })).createWritable(); await w.write(b); await w.close(); say.indirilen++; } } catch (e) { say.hata++; }
+    }
+    n = 0;
+    for (const [k, v] of yerel) if (!bulut.has(k) && !mezarda(v.y)) {
+      yaz("Klasördeki dosyalar ortak alana yükleniyor… " + (++n));
+      try { await DK.bdYukle(v.y, await v.g.getFile()); say.yuklenen++; } catch (e) { say.hata++; }
+    }
+    return say;
   },
   ayniYol(a, b) { return DK.kokRel(a).toLocaleUpperCase("tr-TR") === DK.kokRel(b).toLocaleUpperCase("tr-TR"); },
 

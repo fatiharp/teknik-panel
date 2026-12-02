@@ -7,9 +7,7 @@ const EVRAK_KOK = "13-FİRMA EVRAKLARI";
 let evFirma = "", evAra = "";
 
 async function evFirmalar() {
-  let h; try { h = await DK.dizin(EVRAK_KOK, true); } catch (e) { return []; }
-  const l = [];
-  for await (const [ad, g] of h.entries()) if (g.kind === "directory") l.push(ad);
+  const l = await DK.altKlasorler(EVRAK_KOK, true);   // klasör + ortak alan (2026-12-02)
   return l.sort((a, b) => a.localeCompare(b, "tr"));
 }
 async function evDosyalar(firma) {
@@ -59,7 +57,7 @@ async function evListeCiz() {
   $("#evFirmaSil").onclick = async () => {
     if (evListe.length) { bildir("Firmada dosya var; önce dosyaları sil.", true); return; }
     if (!confirm(evFirma + " klasörü kaldırılsın mı? (boş klasör)")) return;
-    try { const h = await DK.dizin(EVRAK_KOK); await h.removeEntry(evFirma); evFirma = ""; bildir("Firma kaldırıldı."); SAYFALAR.evrak(); } catch (e) { bildir("Kaldırılamadı: " + e.message, true); }
+    try { await DK.klasorSil(EVRAK_KOK + "\\" + evFirma); evFirma = ""; bildir("Firma kaldırıldı."); SAYFALAR.evrak(); } catch (e) { bildir("Kaldırılamadı: " + e.message, true); }
   };
   const yukle = async dosyalar => {
     const t = ($("#evTarih").value || bugun()).replace(/-/g, ".");
@@ -86,7 +84,7 @@ function evYeniFirma() {
     e.preventDefault();
     const ad = dosyaAdi(e.target.ad.value).toLocaleUpperCase("tr-TR").replace(/^\.+|\.+$/g, "");
     if (!ad) return;
-    try { await DK.dizin(EVRAK_KOK + "\\" + ad, true); evFirma = ad; pencereKapat(); bildir("Firma eklendi: " + ad); SAYFALAR.evrak(); }
+    try { await DK.klasorOlustur(EVRAK_KOK + "\\" + ad); evFirma = ad; pencereKapat(); bildir("Firma eklendi: " + ad); SAYFALAR.evrak(); }
     catch (x) { bildir("Eklenemedi: " + x.message, true); }
   };
 }

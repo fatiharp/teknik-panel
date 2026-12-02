@@ -875,7 +875,7 @@ SAYFALAR.ayarlar = function () {
     '<div class="kutu"><h2>Verilerin</h2><div class="not">Bütün çalışman tek klasörde: <b>' + esc(BILGI.veriKlasoru) + '</b><br>1-PROGRAM · 2-KAYITLAR (programın kayıtları; her gün otomatik yedek, son 60 gün) · 3-ŞABLONLAR · 4-PERSONEL (her kişinin İZİN, RAPOR, TUTANAK, ÖZLÜK, BORDRO klasörü) · 5-İZİN TAKİP · 6-PUANTAJ VE BORDRO</div>' +
     '<div style="margin-top:10px"><button id="vAc">Klasörü aç</button></div></div>' +
     '<div class="kutu"><h2>☁ Ortak veri (birden çok bilgisayar)</h2><div class="not">' + (DK.bulut
-      ? "✅ Bu bilgisayar <b>ortak veriye bağlı</b> (" + esc(seflikAdi()) + "). Personel, izin, mesai, zimmet, tesis, saha raporu ve ayarlar internetteki ortak alanda; aynı şeflik girişiyle bağlanan tüm bilgisayarlar güncel kayıtları görür. Her kayıt bu klasöre de yedeklenir. Belgeler (form, PDF, fotoğraf) yine bu bilgisayarın klasöründe kalır."
+      ? "✅ Bu bilgisayar <b>ortak veriye bağlı</b> (" + esc(seflikAdi()) + "). Personel, izin, mesai, zimmet, emanet, cihaz, iç talep, iş kazası, tesis ve ayarlar kayıtları internetteki ortak alanda; aynı şeflik girişiyle bağlanan tüm bilgisayarlar güncel kayıtları görür. Her kayıt bu klasöre de yedeklenir. Yüklenen dosyalar (belge, form, PDF, fotoğraf) sadece bu bilgisayarın klasörüne kaydedilir."
       : "Bu bilgisayar kayıtları sadece kendi klasöründe tutuyor. <b>Ortak veriye bağla</b> dersen kayıtlar şeflik girişinle internetteki ortak alana taşınır; aynı şeflik kullanıcısıyla bağlanan diğer bilgisayarlar da aynı kayıtları görür ve girer. Ortak alanda zaten kayıt varsa onlar kullanılır (bu bilgisayardakiler üstüne yazılmaz).") +
     '</div><div style="margin-top:10px">' + (DK.bulut ? '<button id="bCik" class="tehlike">Bu bilgisayarı ortak veriden ayır</button>' : '<button id="bGec" class="ana">☁ Ortak veriye bağla</button>') + "</div></div>" +
     '<div class="kutu"><h2>🔒 Program kilidi</h2><div class="not" id="kilitDurum"></div>' +
@@ -924,6 +924,13 @@ SAYFALAR.ayarlar = function () {
     };
     ortakSayfa(devam);
   };
+  const anaPc = $("#anaPc");
+  if (anaPc) anaPc.onchange = async () => {
+    if (anaPc.checked && !confirm("Bu bilgisayar ANA bilgisayar olsun mu?\n\nTüm kayıtların ve ortak dosyaların kopyası bu klasörde tutulur. Sadece bir bilgisayarda işaretle.")) { anaPc.checked = false; return; }
+    try { await DK.anaAyarla(anaPc.checked); bildir(anaPc.checked ? "Ana bilgisayar yapıldı; eşitleme başlıyor." : "Ana bilgisayar işareti kaldırıldı."); git(); if (anaPc.checked) anaEsitleBaslat(true); }
+    catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
+  };
+  const anaE = $("#anaEsitle"); if (anaE) anaE.onclick = () => anaEsitleBaslat(true);
   const bCik = $("#bCik");
   if (bCik) bCik.onclick = async () => {
     if (!confirm("Bu bilgisayar ortak veriden ayrılsın mı?\n\nBundan sonra bu klasördeki yedek kayıtlarla çalışır; diğer bilgisayarlardaki değişiklikleri görmez. Ortak alandaki kayıtlar silinmez.")) return;
@@ -1506,7 +1513,7 @@ async function sbCikis() {
   const sb = sbClient();
   try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
   try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
-  SB_SEF = null; SB_KULLANICI = ""; bildir("Ortak alandan çıkış yapıldı."); git();
+  SB_SEF = null; SB_KULLANICI = ""; DK.bdKull = null; bildir("Ortak alandan çıkış yapıldı."); git();
 }
 function ortakSayfa(ciz) {
   $("#icerik").innerHTML = '<div class="kutu">Ortak alana bağlanıyor…</div>';
@@ -1643,7 +1650,7 @@ async function talepSablonBlob(t) {
 async function talepExcel(t, indirme) {
   const blob = await talepSablonBlob(t);
   const dad = talepDosyaAdi(t);
-  try { if (!DK.demo && DK.handle) { await DK.dizin(talepKlasoru(t), true); await DK.dosyaYazResp(talepKlasoru(t) + "\\" + dad, blob, true); } } catch (e) { console.error(e); }
+  try { if (!DK.demo && DK.handle) { await DK.klasorHazir(talepKlasoru(t)); await DK.dosyaYazResp(talepKlasoru(t) + "\\" + dad, blob, true); } } catch (e) { console.error(e); }
   if (indirme === false) return;
   const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = dad; a.style.display = "none"; document.body.appendChild(a); a.click();
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
@@ -1722,7 +1729,7 @@ window.baslat = async function () {
       if (yerel.bulutVeri) {
         V.ayarlar = yerel;
         if (!(await sbGiris())) { sbGirisEkrani(() => window.baslat()); return; }
-        DK.bulut = true;
+        DK.bulut = true; DK.ana = !!yerel.anaBilgisayar; DK.bdKull = null;
       }
     }
     const [veri, bilgi] = await Promise.all([api("/api/veri"), api("/api/bilgi")]);
@@ -1740,6 +1747,21 @@ window.baslat = async function () {
     const t = $("#bTekrar"); if (t) t.onclick = () => window.baslat();
   }
 };
+// Ana bilgisayar eşitlemesi (2026-12-02): açılışta arka planda; sonuç sol altta ve bildirimde
+let anaEsitleniyor = false;
+async function anaEsitleBaslat(elle) {
+  if (anaEsitleniyor) { if (elle) bildir("Eşitleme zaten sürüyor."); return; }
+  anaEsitleniyor = true;
+  const d = $("#durum"), eski = d ? d.innerHTML : "";
+  try {
+    const s = await DK.anaEsitle(V, m => { if (d) d.textContent = m; });
+    // depo hareketleri ayrı tabloda: ana bilgisayarın klasörüne de yedek (2-KAYITLAR\depo_hareket.json)
+    try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h), null); } } catch (e) {}
+    if (s && (elle || s.indirilen || s.yuklenen || s.silinen || s.hata))
+      bildir("Klasör eşitlendi: " + s.indirilen + " indirildi, " + s.yuklenen + " yüklendi" + (s.silinen ? ", " + s.silinen + " silindi" : "") + (s.hata ? " · " + s.hata + " dosyada hata" : "") + ". Kayıt yedeği alındı.", !!s.hata);
+  } catch (e) { bildir("Klasör eşitlenemedi: " + e.message, true); }
+  finally { anaEsitleniyor = false; if (d) d.innerHTML = eski; }
+}
 /* ---------------- Program giriş kilidi (basit, yerel) ---------------- */
 async function sifreHashle(sifre, saltHex) {
   const b = new TextEncoder().encode((saltHex || "") + ":" + sifre);

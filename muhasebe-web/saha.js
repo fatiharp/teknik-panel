@@ -86,7 +86,7 @@ function pazartesi(t) { const d = tarihNesne(t); d.setDate(d.getDate() - ((d.get
 const sahaFotoUrl = new Map();
 async function sahaFotoAl(yol) {
   if (sahaFotoUrl.has(yol)) return sahaFotoUrl.get(yol);
-  try { const t = await DK.dosyaTutamac(yol, false); const u = URL.createObjectURL(await t.tutamac.getFile()); sahaFotoUrl.set(yol, u); return u; }
+  try { const u = URL.createObjectURL(await DK.dosyaBlob(yol)); sahaFotoUrl.set(yol, u); return u; }
   catch (e) { sahaFotoUrl.set(yol, ""); return ""; }
 }
 function sahaFotolariDoldur(kap) {
@@ -276,9 +276,7 @@ function sahaRaporKlasorleri(r) {
   return Array.from(s);
 }
 async function sahaKlasorSil(k) {
-  const p = DK.parcala(k), ad = p.pop();
-  let ust; try { ust = await DK.dizin(p.join("\\"), false); } catch (e) { return; }   // üst klasör yoksa silinecek bir şey yok
-  try { await ust.removeEntry(ad, { recursive: true }); } catch (e) { if (e && e.name !== "NotFoundError") throw e; }
+  await DK.klasorSil(k);   // klasör + ortak alan (2026-12-02)
   // Fotoğraf önbelleğinden de düş
   for (const y of Array.from(sahaFotoUrl.keys())) if (y.indexOf(k + "\\") === 0) { try { URL.revokeObjectURL(sahaFotoUrl.get(y)); } catch (e) {} sahaFotoUrl.delete(y); }
 }
@@ -358,7 +356,7 @@ function kartlariCiz(r) {
       if (!dosyalar.length) return;
       const hedef = sahaRaporKlasoru(r) + "\\FOTOĞRAFLAR\\";
       try {
-        await DK.dizin(hedef, true);
+        await DK.klasorHazir(hedef);
         let ilk = -1;
         for (const f of dosyalar) {
           const c = await DK.dosyaYazResp(hedef + dosyaAdi("EK - " + (i.kod || ("iş " + i.id)) + " - " + f.name), f);
@@ -432,7 +430,7 @@ function whatsappPencere(r) {
       const donemde = resimler.filter(x => { const m = /WhatsApp Image (\d{4}-\d{2}-\d{2})/i.exec(x.ad); return m && m[1] >= r.bas && m[1] <= r.bit; });
       r.klasor = sahaRaporKlasoru(r);
       const hedef = r.klasor + "\\FOTOĞRAFLAR";
-      await DK.dizin(hedef, true);
+      await DK.klasorHazir(hedef);
       const fotolar = [];
       for (let n = 0; n < donemde.length; n++) {
         durum("Fotoğraflar klasöre yazılıyor… " + (n + 1) + " / " + donemde.length);
@@ -516,7 +514,7 @@ async function raporYazdir(r) {
     const pdf = await sahaPdfUret(sayfalar, css, (n, top) => { try { w.document.body.innerHTML = '<p style="font:16px Arial;padding:20px">PDF oluşturuluyor… sayfa ' + n + ' / ' + top + '</p>'; } catch (e) {} });
     const klasor = r.klasor || sahaRaporKlasoru(r);
     const yol = klasor + "\\HAFTALIK SAHA RAPORU No " + (+r.no || 0) + " - " + goster(r.bas) + " - " + goster(r.bit) + ".pdf";
-    await DK.dizin(klasor, true);
+    await DK.klasorHazir(klasor);
     const c = await DK.dosyaYazResp(yol, pdf, true); const j = await c.json();
     if (!c.ok || j.hata) throw new Error(j.hata || "PDF kaydedilemedi");
     if (r.pdf && r.pdf !== j.dosya) { try { await DK.dosyaSil(r.pdf); } catch (e) {} }
@@ -543,7 +541,7 @@ async function sahaResimKucult(blob, enBuyuk, kalite) {
   return cv.toDataURL(kalite ? "image/jpeg" : "image/png", kalite || undefined);
 }
 async function sahaGomuluFoto(yol) {
-  try { const t = await DK.dosyaTutamac(yol, false); return await sahaResimKucult(await t.tutamac.getFile(), 1100, 0.82); }
+  try { return await sahaResimKucult(await DK.dosyaBlob(yol), 1100, 0.82); }
   catch (e) { return ""; }
 }
 async function sahaGomuluLogo(ad) {
