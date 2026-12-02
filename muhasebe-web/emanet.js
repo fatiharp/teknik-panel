@@ -47,15 +47,22 @@ SAYFALAR.emanet = function () {
     '<button data-ems="disarida"' + (emSekme === "disarida" ? ' class="secili"' : "") + ">🟠 Dışarıda olanlar (" + acik.length + ")</button>" +
     '<button data-ems="tum"' + (emSekme === "tum" ? ' class="secili"' : "") + ">📜 Tüm kayıtlar (" + V.emanet.length + ")</button></div>" +
     '<input id="emAra" placeholder="Birim, kişi, malzeme ara…" value="' + esc(emAra) + '" style="max-width:260px"></div>' +
-    (liste.length ? '<div class="kutu" style="padding:0"><table class="tablo"><thead><tr><th>Gönderim</th><th>Birim</th><th>İrtibat</th><th>Malzeme</th><th>Durum</th><th></th></tr></thead><tbody>' +
+    (liste.length ? '<div class="kutu" style="padding:0"><table class="tablo em-tablo"><thead><tr><th style="width:110px">Gönderim</th><th style="width:24%">Birim / irtibat</th><th>Malzemeler <span class="not">(gelen / giden)</span></th><th style="width:130px">Durum</th><th style="width:170px"></th></tr></thead><tbody>' +
       liste.map(r => {
-        const ac = emAcik(r), eks = (r.kalemler || []).reduce((t, k) => t + (+k.eksik || 0), 0);
-        return "<tr><td>" + (r.tarih ? goster(r.tarih) : "—") + "</td><td>" + esc(r.birim) + (r.aciklama ? '<div class="not">' + esc(r.aciklama) + "</div>" : "") +
-          "</td><td>" + esc(r.irtibat) + "</td><td>" + emKalemMetin(r, false) + "</td><td>" +
-          (ac ? '<span class="em-rozet em-turuncu">Dışarıda: ' + emKalemMetin(r, true) + "</span>"
-              : '<span class="em-rozet em-yesil">Geldi' + (r.gelenTarih ? " " + goster(r.gelenTarih) : "") + "</span>" + (eks ? ' <span class="eksi">eksik ' + eks + "</span>" : "")) +
-          '</td><td style="white-space:nowrap">' + (ac ? '<button class="ana" data-emg="' + r.id + '">↩ Geri geldi</button> ' : "") +
-          '<button data-emd="' + r.id + '" title="Düzelt">✎</button> <button data-emsil="' + r.id + '" title="Sil">🗑</button></td></tr>';
+        const ac = emAcik(r), gun = r.tarih ? Math.round((tarihNesne(bugun()) - tarihNesne(r.tarih)) / 864e5) : null;
+        const ack = r.aciklama && !/^Excel S\.NO/.test(r.aciklama) ? r.aciklama : "";
+        const cip = (r.kalemler || []).map(k => {
+          const kal = emKalan(k), eks = +k.eksik || 0;
+          return '<span class="em-cip ' + (kal ? "em-cip-acik" : eks ? "em-cip-eksik" : "em-cip-tamam") + '"><span>' + esc(k.ad) + "</span><b>" +
+            ((+k.gelen || 0) + " / " + k.giden) + (eks ? " · " + eks + " kayıp" : "") + "</b></span>";
+        }).join("");
+        return "<tr><td><b>" + (r.tarih ? goster(r.tarih) : "—") + "</b></td>" +
+          '<td><div class="em-birim">' + esc(r.birim || "—") + "</div>" + (r.irtibat ? '<div class="not">📞 ' + esc(r.irtibat) + "</div>" : "") + (ack ? '<div class="not">' + esc(ack) + "</div>" : "") + "</td>" +
+          '<td><div class="em-cipler">' + cip + "</div></td><td>" +
+          (ac ? '<span class="em-rozet em-turuncu">🟠 Dışarıda</span>' + (gun != null ? '<div class="not">' + gun + " gündür</div>" : "")
+              : '<span class="em-rozet em-yesil">✔ Geldi</span>' + (r.gelenTarih ? '<div class="not">' + goster(r.gelenTarih) + "</div>" : "")) +
+          '</td><td class="sag" style="white-space:nowrap">' + (ac ? '<button class="ana kucuk" data-emg="' + r.id + '">↩ Geri geldi</button> ' : "") +
+          '<button class="kucuk" data-emd="' + r.id + '" title="Düzelt">✎</button> <button class="kucuk" data-emsil="' + r.id + '" title="Sil">🗑</button></td></tr>';
       }).join("") + "</tbody></table></div>"
       : '<div class="kutu bos">' + (emSekme === "disarida" ? "Dışarıda malzeme yok." : "Kayıt yok.") + "</div>");
   $("#emYeni").onclick = () => emPencere(null);

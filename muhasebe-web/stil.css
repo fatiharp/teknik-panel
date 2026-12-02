@@ -188,4 +188,13 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .em-rozet { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12.5px; }
 .em-turuncu { background: #fff3e0; color: var(--turuncu); }
 .em-yesil { background: #e8f5e9; color: var(--yesil); font-weight: 600; }
-.em-satir { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 6px; }
+.em-satir { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 6px; }.em-tablo td { vertical-align: middle; }
+.em-birim { font-weight: 600; color: var(--mavi-koyu); }
+.em-cipler { display: flex; flex-wrap: wrap; gap: 6px; }
+.em-cip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 8px; font-size: 12.5px; border: 1px solid var(--cizgi); background: #f7f9fb; }
+.em-cip b { padding: 1px 7px; border-radius: 6px; background: #fff; font-size: 12px; white-space: nowrap; }
+.em-cip-acik { border-color: #f3c98b; background: #fff6e8; }
+.em-cip-acik b { color: var(--turuncu); }
+.em-cip-tamam b { color: var(--yesil); }
+.em-cip-eksik { border-color: #f1b0b0; background: #fdeeee; }
+.em-cip-eksik b { color: var(--kirmizi); }.em-cip span { white-space: nowrap; }
