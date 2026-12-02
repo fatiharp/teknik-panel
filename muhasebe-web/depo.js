@@ -12,7 +12,33 @@ const DP_TURLER_ELLE = ["GİRİŞ", "DEVİR", "SARF ÇIKIŞ", "DÜZELTME"];
 function dpSayi(n) { const x = +n || 0; return Number.isInteger(x) ? String(x) : x.toLocaleString("tr-TR", { maximumFractionDigits: 3 }); }
 function dpTurAd(t) { return t === "DEVİR" ? "MEVCUT STOK" : t; }   // veritabanında DEVİR, ekranda MEVCUT STOK (Fatih istedi)
 function dpTarih(s) { return s ? goster(String(s).slice(0, 10)) : ""; }
-function dpAnahtar(k) { return (k.urun_kodu || "") + "|" + k.ad; }
+function dpAnahtar(k) { return (k.urun_kodu || "") + "|" + k.ad + "|" + (k.dolap_raf || ""); }
+function dpEtiket(s) { return s.dolap_raf ? s.ad + "  @ " + s.dolap_raf : s.ad; }   // aynı malzeme farklı yerde olabilir
+/* Stok YER YER (2026-12-02, Fatih: aynı adlı malzeme iki depoda tek satır olup son girilen yerde görünüyordu).
+   depo_stok_v ürün başına tek satır verir; burada hareketlerden kod+ad+raf başına hesaplanır.
+   Rafı yazılmamış çıkışlar (eski sarf, imalat, transfer) o malzemenin en çok stoklu yerinden düşülür. */
+async function dpStokYerli() {
+  const h = await dpHepsi("depo_hareket", "id,urun_kodu,ad,birim,miktar,dolap_raf,tarih", "id", true);
+  const m = new Map();
+  for (const x of h) {
+    const k = (x.urun_kodu || "") + "|" + x.ad;
+    let u = m.get(k); if (!u) m.set(k, u = { urun_kodu: x.urun_kodu, ad: x.ad, birim: x.birim, raf: {}, bekleyen: 0 });
+    if (x.birim) u.birim = x.birim;
+    const r = (x.dolap_raf || "").trim(), mk = +x.miktar || 0;
+    if (!r && mk < 0) { u.bekleyen += -mk; continue; }
+    const b = u.raf[r] = u.raf[r] || { stok: 0, son: "" };
+    b.stok += mk; if (String(x.tarih || "") > b.son) b.son = String(x.tarih || "");
+  }
+  const l = [];
+  for (const u of m.values()) {
+    const rl = Object.entries(u.raf).sort((a, b) => b[1].stok - a[1].stok);
+    for (const [, b] of rl) { if (u.bekleyen <= 0) break; const d = Math.min(Math.max(b.stok, 0), u.bekleyen); b.stok -= d; u.bekleyen -= d; }
+    if (u.bekleyen > 0 && rl.length) rl[0][1].stok -= u.bekleyen;
+    else if (u.bekleyen > 0) rl.push(["", { stok: -u.bekleyen, son: "" }]);
+    for (const [r, b] of rl) l.push({ urun_kodu: u.urun_kodu, ad: u.ad, birim: u.birim, stok: Math.round(b.stok * 1000) / 1000, dolap_raf: r || null, son: b.son });
+  }
+  return l.sort((a, b) => a.ad.localeCompare(b.ad, "tr") || String(a.dolap_raf || "").localeCompare(String(b.dolap_raf || ""), "tr"));
+}
 async function dpSorgu(p) { const { data, error } = await p; if (error) throw new Error(error.message); return data || []; }
 async function dpHepsi(tablo, kolon, sirala, artan) {
   const sb = sbClient(), l = []; let bas = 0;
@@ -123,7 +149,7 @@ function dpHaritaEski(l) {
   }).join("") + "</div>";
 }
 async function dpStok() {
-  const stok = await dpHepsi("depo_stok_v", "*", "ad", true);
+  const stok = await dpStokYerli();
   $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><input class="ara" id="dpAra" placeholder="Ara: malzeme, kod, raf…" value="' + esc(dpAra) + '"><label class="not"><input type="checkbox" id="dpSifir"> Stoğu biteni de göster</label><span class="not" id="dpSay"></span>' +
     '<span class="sekmeler" style="margin:0"><button data-dpg="harita">🗺 Raf haritası</button><button data-dpg="liste">☰ Liste</button></span><button id="dpExcel" class="kucuk">📊 Excel</button></div>' +
     '<div id="dpHaritaK"></div><div id="dpListeK" style="max-height:60vh;overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Kod</th><th>Malzeme</th><th style="width:110px">Stok</th><th style="width:110px">Dolap / raf</th><th style="width:100px">Son hareket</th></tr></thead><tbody id="dpStokT"></tbody></table></div></div>';
@@ -168,14 +194,14 @@ async function dpKalemGecmis(s) {
 /* ---------- elle hareket penceresi (giriş / devir / sarf / düzeltme) ---------- */
 async function dpHareketPencere(tur, hazir) {
   let stok = [], ihale = [];
-  try { stok = await dpHepsi("depo_stok_v", "*", "ad", true); } catch (e) {}
+  try { stok = await dpStokYerli(); } catch (e) {}
   try { if (!ihaleStok.length) await ihaleStokYukle(); ihale = ihaleStok; } catch (e) {}
   const cikis = tur === "SARF ÇIKIŞ", duz = tur === "DÜZELTME";
   const secenek = cikis ? stok.filter(s => +s.stok > 0) : stok.concat(ihale.filter(i => !stok.some(s => s.urun_kodu === i.urun_kodu)).map(i => ({ urun_kodu: i.urun_kodu, ad: i.ad, birim: i.birim, stok: 0 })));
   const baslik = { "GİRİŞ": "📥 Elle depo girişi", "DEVİR": "📦 Mevcut stok girişi (sayım / devir)", "SARF ÇIKIŞ": "📤 Sarf / kullanım çıkışı", "DÜZELTME": "± Stok düzeltme" }[tur];
   pencereAc("<h2>" + baslik + '</h2><form id="dhf" class="form">' +
-    '<div class="tam"><label>Malzeme ' + (cikis ? "(depoda olanlar)" : "(listeden seç ya da yeni yaz)") + '</label><input name="ad" list="dlDh" value="' + esc(hazir ? hazir.ad : "") + '" autocomplete="off"></div>' +
-    '<datalist id="dlDh">' + secenek.map(s => '<option value="' + esc(s.ad) + '">' + esc((s.urun_kodu ? s.urun_kodu + " · " : "") + "stok " + dpSayi(s.stok)) + "</option>").join("") + "</datalist>" +
+    '<div class="tam"><label>Malzeme ' + (cikis ? "(depoda olanlar)" : "(listeden seç ya da yeni yaz)") + '</label><input name="ad" list="dlDh" value="' + esc(hazir ? dpEtiket(hazir) : "") + '" autocomplete="off"></div>' +
+    '<datalist id="dlDh">' + secenek.map(s => '<option value="' + esc(dpEtiket(s)) + '">' + esc((s.urun_kodu ? s.urun_kodu + " · " : "") + "stok " + dpSayi(s.stok)) + "</option>").join("") + "</datalist>" +
     '<div><label>' + (duz ? "Miktar (+ ekler, − düşer)" : "Miktar") + '</label><input name="miktar" type="number" step="any" value="' + (duz ? "" : "1") + '"></div><div><label>Birim</label><input name="birim" value="' + esc(hazir ? hazir.birim || "" : "") + '" placeholder="ADET"></div>' +
     '<div><label>Tarih</label><input name="tarih" type="date" value="' + bugun() + '"></div>' +
     (cikis ? '<div><label>Verildiği yer (tesis)</label><input name="tesis" list="dlOrtakTesis" placeholder="ör. FLORYA">' + ortakTesisDatalist() + "</div>" : '<div><label>Dolap / raf</label><input name="raf" value="' + esc(hazir ? hazir.dolap_raf || "" : "") + '"></div>') +
@@ -183,18 +209,18 @@ async function dpHareketPencere(tur, hazir) {
     '<div class="tam"><label>İşlemi yapan</label><input name="kisi" value="' + esc(V.ayarlar.depoKisi || "") + '"></div><div class="tam not" id="dhBilgi"></div></form>' +
     '<div class="pencere-alt"><button id="dhIptal">Vazgeç</button><button class="ana" id="dhKaydet">Kaydet</button></div>');
   const f = $("#dhf");
-  const bul = () => secenek.find(s => s.ad === f.ad.value.trim());
-  const bilgi = () => { const s = bul(); $("#dhBilgi").textContent = s ? "Depoda: " + dpSayi(s.stok) + " " + (s.birim || "") + (s.urun_kodu ? " · ihale kodu " + s.urun_kodu : "") : (f.ad.value.trim() ? "Yeni malzeme (ihale dışı) olarak kaydedilir." : ""); if (s && !f.birim.value) f.birim.value = s.birim || ""; };
+  const bul = () => { const v = f.ad.value.trim(); return secenek.find(s => dpEtiket(s) === v) || (cikis ? null : secenek.find(s => s.ad === v)); };
+  const bilgi = () => { const s = bul(); $("#dhBilgi").textContent = s ? "Depoda: " + dpSayi(s.stok) + " " + (s.birim || "") + (s.dolap_raf ? " · yer " + s.dolap_raf : "") + (s.urun_kodu ? " · ihale kodu " + s.urun_kodu : "") : (f.ad.value.trim() ? (cikis ? "Listeden seç (malzeme ve yeri birlikte)." : "Yeni malzeme (ihale dışı) olarak kaydedilir.") : ""); if (s && !f.birim.value) f.birim.value = s.birim || ""; if (s && f.raf && !f.raf.value && s.dolap_raf) f.raf.value = s.dolap_raf; };
   f.ad.oninput = bilgi; bilgi();
   $("#dhIptal").onclick = pencereKapat;
   $("#dhKaydet").onclick = async () => {
-    const s = bul(), ad = f.ad.value.trim(); let m = +f.miktar.value;
+    const s = bul(), ad = s ? s.ad : f.ad.value.trim().replace(/\s+@ .*$/, ""); let m = +f.miktar.value;
     if (!ad || !m) { bildir("Malzeme ve miktarı yaz.", true); return; }
     if (!duz && m < 0) { bildir("Miktar pozitif olmalı.", true); return; }
     if (cikis) { if (!s) { bildir("Çıkış sadece depoda olan malzemeden yapılır.", true); return; } if (m > +s.stok) { bildir("Depoda " + dpSayi(s.stok) + " var, daha fazlası çıkamaz.", true); return; } m = -m; }
     if (duz && s && +s.stok + m < 0) { bildir("Düzeltme stoğu eksiye düşürür.", true); return; }
     const k = { tur, ad: s ? s.ad : ad, urun_kodu: s && s.urun_kodu ? s.urun_kodu : null, birim: f.birim.value.trim() || (s && s.birim) || null, miktar: m, tarih: f.tarih.value || bugun(),
-      tesis: cikis ? f.tesis.value.trim() || null : null, dolap_raf: !cikis && f.raf ? f.raf.value.trim() || null : null, aciklama: f.aciklama.value.trim() || null, kisi: f.kisi.value.trim() || null };
+      tesis: cikis ? f.tesis.value.trim() || null : null, dolap_raf: cikis ? s.dolap_raf || null : f.raf ? f.raf.value.trim() || null : null, aciklama: f.aciklama.value.trim() || null, kisi: f.kisi.value.trim() || null };
     try {
       await dpSorgu(sbClient().from("depo_hareket").insert(k).select("id"));
       if (k.kisi && V.ayarlar.depoKisi !== k.kisi) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: k.kisi }); try { await kaydet("ayarlar"); } catch (e) {} }
