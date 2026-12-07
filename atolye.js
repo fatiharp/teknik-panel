@@ -400,11 +400,14 @@ async function calistir(){
   /* 2) firma eşleştirme (kalem bazında tedarikçi) */
   /* Ayarlarda firma yoksa (2026-12-01, Atölye): firmaya ayırmadan tüm talepler tek Excel */
   var hepsiTek=!FIRMALAR.length;if(hepsiTek)FIRMALAR=[{ad:"TÜM TALEPLER",dosya:"TUM_TALEPLER"}];
-  for(var f=0;f<(hepsiTek?0:FIRMALAR.length);f++){var F=FIRMALAR[f];
+  var firmaSay={};
+  for(var f=0;f<(hepsiTek?0:FIRMALAR.length);f++){var F=FIRMALAR[f];firmaSay[F.ad]=[0,0];
    for(var iy in iyler){yaz("Firma kalemleri okunuyor… <b>"+F.ad+"</b>");
-    (await liste({PLIST_TIP:"L",PSRCTIP:"F",PSRCKEY:F.id,PBUSLOCA:iy})).forEach(function(r){var t=talep[r.id];if(t)t.sayac[F.ad]=(t.sayac[F.ad]||0)+1})}}
+    (await liste({PLIST_TIP:"L",PSRCTIP:"F",PSRCKEY:F.id,PBUSLOCA:iy})).forEach(function(r){firmaSay[F.ad][0]++;var t=talep[r.id];if(t){firmaSay[F.ad][1]++;t.sayac[F.ad]=(t.sayac[F.ad]||0)+1}})}}
   var atanmamis=[];
   ids.forEach(function(id){var t=talep[id],en=null,m=0;Object.keys(t.sayac).forEach(function(k){if(t.sayac[k]>m){m=t.sayac[k];en=k}});t.firma=hepsiTek?"TÜM TALEPLER":en;if(!t.firma)atanmamis.push(t)});
+  /* Firması bulunamayanlar atılmaz, ayrı Excel'e (2026-12-01, Atölye) */
+  if(atanmamis.length){FIRMALAR=FIRMALAR.concat([{ad:"FİRMASI BELİRSİZ",dosya:"FIRMASI_BELIRSIZ"}]);atanmamis.forEach(function(t){t.firma="FİRMASI BELİRSİZ"})}
   /* 3) kalemler */
   var al=ids.filter(function(id){return talep[id].firma}),say=0;
   await havuz(al,4,async function(id){var t=talep[id];
@@ -420,7 +423,7 @@ async function calistir(){
    var kal=tl.reduce(function(s,t){return s+t.kalemler.length},0);
    html+='<a href="'+url+'" download="'+ad+'" style="display:block;margin-top:8px;padding:10px 12px;border-radius:6px;background:#1F3864;color:#fff;text-decoration:none;font-weight:bold">⬇ '+F.ad+'<div style="font-weight:normal;font-size:12.5px;opacity:.9">'+tl.length+' talep · '+kal+' kalem</div></a>'});
   if(tumu.length>1)html+='<button id="__stHepsi" style="display:block;width:100%;margin-top:10px;padding:10px;border:0;border-radius:6px;background:#2E7D32;color:#fff;font:bold 15px Calibri,Arial,sans-serif;cursor:pointer">⬇ Hepsini indir</button>';
-  if(atanmamis.length)html+='<div style="color:#B26A00;font-size:12.5px;margin-top:10px">Tedarikçisi henüz atanmamış talepler (dosyalara girmedi): '+atanmamis.sort(function(a,b){return a.id-b.id}).map(function(t){return t.id+" ("+t.tarih.replace(/\//g,".")+")"}).join(", ")+'</div>';
+  if(atanmamis.length)html+='<div style="color:#B26A00;font-size:12.5px;margin-top:10px"><b>'+atanmamis.length+'</b> talebin firması ayarlardaki firmalarla eşleşmedi, "FİRMASI BELİRSİZ" dosyasına kondu.'+(Object.keys(firmaSay).length?'<br>Firma kontrolü (Minerva satırı / bu taleplerle eşleşen): '+Object.keys(firmaSay).map(function(k){return esc(k)+" "+firmaSay[k][0]+"/"+firmaSay[k][1]}).join(", "):"")+'</div>';
   yaz("Tamamlandı. <b>"+al.length+"</b> talep okundu."+html);
   var hb=document.getElementById("__stHepsi");hb&&(hb.onclick=function(){tumu.forEach(function(x,i){setTimeout(function(){var a=document.createElement("a");a.href=x.url;a.download=x.ad;document.body.appendChild(a);a.click();a.remove()},i*600)})});
  }catch(e){yaz('<span style="color:#C00000">Hata: '+esc(e.message)+'</span><br>Minerva\'ya yeniden girip tekrar deneyin.')}
@@ -522,6 +525,394 @@ D.getElementById('tk_go').onclick=async function(){
 })();
 
   };
+
+  /* ===================== ATÖLYE İŞLERİ (WhatsApp → liste, arşiv, PDF rapor) =====================
+     Sadece atolye.js'e girer (derle.ps1, ATOLYEWA yer tutucusu). Atölye işleri Minerva'da talep olarak açılmıyor
+     (Fatih, 2026-12-07); bu yüzden kapatma yok: "Atölyeler Şefliği" WhatsApp dışa aktarımından BEKLEYEN listesi
+     çıkarılır, düzeltilip arşive kaydedilir, arşivden tarih aralığına göre atölye/usta bazlı PDF rapor alınır.
+     Usta eşleşmesi ayar kodundaki "atolyeUstalar" (telefonun son 10 hanesi → {ad, atolye}); GitHub'a gitmez. */
+  var AW_ARSIV = "__atolyeIsArsiv";
+  var AW_ATOLYELER = ["ELEKTRİK/MEKANİK", "MARANGOZHANE", "DÖŞEMEHANE", "BOYAHANE", "KAYNAKHANE"];
+
+  function awTr(s) { return String(s || "").toLocaleUpperCase("tr-TR"); }
+  function awPad(n) { return (n < 10 ? "0" : "") + n; }
+  function awGun(d) { return awPad(d.getDate()) + "." + awPad(d.getMonth() + 1) + "." + d.getFullYear(); }
+  function awGunNo(s) { var m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s || ""); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 864e5 : null; }
+  function awNoGun(n) { var d = new Date(n * 864e5); return awPad(d.getUTCDate()) + "." + awPad(d.getUTCMonth() + 1) + "." + d.getUTCFullYear(); }
+  function awJson(k, bos) { try { return JSON.parse(localStorage.getItem(k) || "null") || bos; } catch (e) { return bos; } }
+
+  /* ---------- zip (tarayıcının kendi açıcısı: DecompressionStream) ---------- */
+  async function awZipMetin(buf) {
+    var v = new DataView(buf), u8 = new Uint8Array(buf), son = -1;
+    for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (v.getUint32(i, true) === 0x06054b50) { son = i; break; }
+    if (son < 0) throw new Error("Zip dosyası okunamadı");
+    var adet = v.getUint16(son + 10, true), p = v.getUint32(son + 16, true), secilen = null;
+    for (var k = 0; k < adet; k++) {
+      if (v.getUint32(p, true) !== 0x02014b50) break;
+      var yontem = v.getUint16(p + 10, true), boy = v.getUint32(p + 20, true), adBoy = v.getUint16(p + 28, true),
+        ekBoy = v.getUint16(p + 30, true), notBoy = v.getUint16(p + 32, true), yer = v.getUint32(p + 42, true);
+      var ad = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + adBoy));
+      if (/\.txt$/i.test(ad) && (!secilen || /chat/i.test(ad))) secilen = { ad: ad, yontem: yontem, boy: boy, yer: yer };
+      p += 46 + adBoy + ekBoy + notBoy;
+    }
+    if (!secilen) throw new Error("Zip içinde sohbet (.txt) dosyası yok");
+    var bas = secilen.yer + 30 + v.getUint16(secilen.yer + 26, true) + v.getUint16(secilen.yer + 28, true);
+    var veri = u8.subarray(bas, bas + secilen.boy);
+    if (secilen.yontem === 0) return new TextDecoder().decode(veri);
+    if (secilen.yontem !== 8) throw new Error("Zip sıkıştırma türü desteklenmiyor");
+    var akis = new Blob([veri]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(akis).text();
+  }
+
+  /* ---------- sohbet satırları → mesajlar ---------- */
+  function awMesajlar(metin) {
+    var ms = [], son = null;
+    String(metin).replace(/\r/g, "").split("\n").forEach(function (sat) {
+      var s = sat.replace(/[‎‏‪-‮﻿]/g, "").replace(/[  ]/g, " "), m, t = null, kim, yazi;
+      if ((m = /^\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?\]\s*(.*)$/i.exec(s))) {
+        var y = +m[3]; if (y < 100) y += 2000; var h = +m[4];
+        if (m[6]) { h = h % 12; if (/P/i.test(m[6])) h += 12; }
+        t = new Date(y, +m[1] - 1, +m[2], h, +m[5]); s = m[7];
+      } else if ((m = /^\[(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\]\s*(.*)$/.exec(s))) {
+        t = new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]); s = m[6];
+      } else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s+(\d{1,2}):(\d{2})\s+-\s+(.*)$/.exec(s))) {
+        t = new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]); s = m[6];
+      }
+      if (t) {
+        var k = /^([^:]{1,60}?):\s?([\s\S]*)$/.exec(s);
+        if (!k) { son = null; return; } // sistem mesajı (kişi eklendi vb.)
+        kim = k[1].trim(); yazi = k[2];
+        son = { t: t, kim: kim, satirlar: [yazi] };
+        ms.push(son);
+      } else if (son) son.satirlar.push(s);
+    });
+    return ms;
+  }
+
+  /* ---------- kelimeler ---------- */
+  var AW_BITTI = /(yap[ıi]ld[ıi]|edildi|ettirildi|de[ğg]i[şs]tirildi|de[ğg]i[şs]ti|giderildi|boyand[ıi]|kaynat[ıi]ld[ıi]|kaynatıldi|g[öo]nderildi|s[öo]k[üu]ld[üu]|s[öo]k[üu]m[üu] yap|sabitlendi|geni[şs]letildi|k[üu][çc][üu]lt[üu]ld[üu]|tak[ıi]ld[ıi]|monte edildi|bitti|tamamland[ıi]|kesildi|b[üu]k[üu]ld[üu]|onar[ıi]ld[ıi]|temizlendi|[çc]ekildi|yenilendi|d[üu]zeltildi|ayarland[ıi]|cilaland[ıi]|d[öo][şs]endi|dikildi|kolilendi|tamir edildi|teslim edildi|yerle[şs]tirildi|bak[ıi]m[ıi] yap|imal edildi|boyand)/i;
+  var AW_BITMEDI = /(yap[ıi]l[ıi]yor|ba[şs]land[ıi]|ba[şs]lan[ıi]ld[ıi]|i[şs]leme al[ıi]n|devam ed|yap[ıi]lacak|edilecek|beklen|bekliyor|gerekiyor|gerekli|laz[ıi]m|yar[ıi]n|sonra yap)/i;
+  var AW_DEVAM = /^(tamir|bak[ıi]m|test|de[ğg]i[şs]en|ve |ayr[ıi]ca|par[çc]a)/i; // önceki işin devamı olan satır
+  var AW_BOS = /^(<[^>]*>|bu mesaj silindi|this message was deleted|null|‎?görüntü dahil edilmedi)$/i;
+
+  function awSatirTemiz(s) {
+    return String(s || "").replace(/\[[İI]letildi\]/gi, "").replace(/<[^>]{1,40}>/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  /* ---------- tesis ---------- */
+  var AW_TESIS = [
+    ["G[ÜU]NE[ŞS]\\s*(?:OTEL|MOTEL)", "GÜNEŞ OTEL"], ["ZEYT[İI]NBURNU\\s*OTEL", "ZEYTİNBURNU OTEL"],
+    ["B[ÜU]Y[ÜU]K\\s*[ÇC]AMLICA", "BÜYÜK ÇAMLICA"], ["K[ÜU][ÇC][ÜU]K\\s*[ÇC]AMLICA", "KÜÇÜK ÇAMLICA"], ["[ÇC]AMLICA", "ÇAMLICA"],
+    ["DRA?GOS|DROGOS", "DRAGOS"], ["BEYKOZ", "BEYKOZ SAHİL"], ["[SŞ][AE]FA\\s*TEPE", "SEFA TEPESİ"], ["G[ÖO]ZDA[ĞG]I", "GÖZDAĞI"],
+    ["SULTANBEYL[İI]", "SULTANBEYLİ GÖLET"], ["FET[İI]H?\\s*PA[ŞS]A", "FETHİPAŞA"], ["[İI]PA(?![A-ZÇĞİÖŞÜ])", "İPA"],
+    ["KASIMPA[ŞS]A", "KASIMPAŞA"], ["ALTIN\\s*BOYNUZ", "ALTINBOYNUZ"], ["HAL[İI][ÇC]", "HALİÇ"], ["[İI]ST[İI]NY[AE]", "İSTİNYE"],
+    ["CİHANG[İI]R|CIHANGIR", "CİHANGİR"], ["G[ÜU]NG[ÖO]REN", "GÜNGÖREN"], ["BEYAZ\\s*K[ÖO][ŞS]K", "BEYAZKÖŞK"],
+    ["PEMBE\\s*K[ÖO][ŞS]K", "PEMBEKÖŞK"], ["YAKUPLU", "YAKUPLU"], ["S[ÜU]LEYMAN[İI]YE", "SÜLEYMANİYE"], ["FLORYA", "FLORYA"],
+    ["KARTAL", "KARTAL DEPO"], ["TUZLA", "TUZLA DEPO"], ["LEVAZIM", "LEVAZIM DEPO"], ["YOL\\s*BAKIM", "YOL BAKIM"]
+  ];
+  var AW_KENT = [ // "kent" geçerse kent lokantası, geçmezse sosyal tesis
+    ["K[ÜU][ÇC][ÜU]K\\s*[ÇC]EKMECE", "KÜÇÜKÇEKMECE KENT", "KÜÇÜKÇEKMECE KENT"], ["ARNAVUTK[ÖO]Y", "ARNAVUTKÖY KENT", "ARNAVUTKÖY"],
+    ["AVCILAR", "AVCILAR KENT", "AVCILAR"], ["GAZ[İI](?![A-ZÇĞİÖŞÜ])", "GAZİ", "GAZİ"], ["[ÇC]IRPICI|ZEYT[İI]NBURNU", "ÇIRPICI KENT", "ÇIRPICI KENT"],
+    ["ESENYURT", "ESENYURT KENT", "ESENYURT KENT"], ["ESENLER", "ESENLER KENT", "ESENLER KENT"], ["BA[ĞG]CILAR", "BAĞCILAR KENT", "BAĞCILAR KENT"],
+    ["SULTAN\\s*GAZ[İI]", "SULTANGAZİ KENT", "SULTANGAZİ KENT"], ["SULTAN\\s*AHMET", "SULTANAHMET KENT", "SULTANAHMET KENT"],
+    ["[ÇC]APA", "ÇAPA KENT", "ÇAPA KENT"], ["[ÇC]ATALCA", "ÇATALCA KENT", "ÇATALCA KENT"], ["EY[ÜU]P", "EYÜP KENT", "EYÜP KENT"],
+    ["[ŞS][İI]R[İI]NEVLER", "ŞİRİNEVLER KENT", "ŞİRİNEVLER KENT"]
+  ];
+  var AW_LOJ = /(L[OÖ]J[İI]ST[İI]K|M[ÜU]D[ÜU]R|MUTFAK|KANT[İI]N|YEMEKHANE|GARAJ|[ÇC]AMA[ŞS]IRHANE|KOR[İI]DOR|WC|SARK[ÜU]TER[İI]|SARKUTER|TERAS|SOYUNMA|SOYULMA|SOYMA)/;
+
+  function awSinir(p) { return new RegExp("(^|[^A-ZÇĞİÖŞÜ0-9])(" + p + ")"); }
+  /* {ad, tahmin, bas, son}: bas/son = metinde tesis adının geçtiği yer (başta geçiyorsa metinden atılır) */
+  function awTesis(metin) {
+    var T = awTr(metin), kent = /KENT\s*LOKANTA|KENT(?![A-ZÇĞİÖŞÜ])/.test(T), m, i;
+    var adaylar = [];
+    AW_KENT.forEach(function (k) { if ((m = awSinir(k[0]).exec(T))) adaylar.push({ ad: kent ? k[1] : k[2], i: m.index + m[1].length, l: m[2].length }); });
+    AW_TESIS.forEach(function (k) { if ((m = awSinir(k[0]).exec(T))) adaylar.push({ ad: k[1], i: m.index + m[1].length, l: m[2].length }); });
+    if (adaylar.length) {
+      adaylar.sort(function (a, b) { return a.i - b.i || b.l - a.l; });
+      var tekil = []; // iç içe eşleşmeler (ZEYTİNBURNU OTEL / ZEYTİNBURNU, BÜYÜK ÇAMLICA / ÇAMLICA) tek sayılır
+      adaylar.forEach(function (a) { if (!tekil.some(function (b) { return a.i < b.i + b.l && b.i < a.i + a.l; })) tekil.push(a); });
+      if (tekil.length > 1) tekil = tekil.filter(function (a) { return a.ad !== "FLORYA"; }); // "Florya Güneş otel" → GÜNEŞ OTEL
+      var farkli = {}; tekil.forEach(function (a) { farkli[a.ad] = 1; });
+      return { ad: tekil[0].ad, i: tekil[0].i, l: tekil[0].l, coklu: Object.keys(farkli).length > 1 ? Object.keys(farkli) : null };
+    }
+    if (/KENT\s*LOKANTA/.test(T)) return { ad: "KENT LOKANTALARI", genel: true };
+    if (/SOSYAL\s*TES[İI]S/.test(T)) return { ad: "SOSYAL TESİSLER", genel: true };
+    if (AW_LOJ.test(T)) return { ad: "LOJİSTİK", genel: true };
+    if (/DEPO/.test(T)) return { ad: "DEPO", genel: true };
+    return { ad: "LOJİSTİK", genel: true, tahmin: true };
+  }
+
+  /* ---------- sonuç metni ---------- */
+  var AW_DUZELT = [
+    [/makinas[ıi]n[ıi][nm]/gi, "makinesinin"], [/makinas[ıi]/gi, "makinesi"], [/makina(?![a-zçğıöşü])/gi, "makine"],
+    [/rez[iı]dans/gi, "rezistans"], [/res[iı]stans/gi, "rezistans"], [/degi[şs]/gi, "değiş"], [/mentese/gi, "menteşe"],
+    [/sokulup/gi, "sökülüp"], [/apat[ıi]/gi, "aparatı"], [/ruduş|rutuş/gi, "rötuş"], [/soyulma dolab|soyma dolab/gi, "soyunma dolab"],
+    [/bervaz/gi, "pervaz"], [/yapildi/gi, "yapıldı"], [/alindi/gi, "alındı"], [/(\d)adet/gi, "$1 adet"], [/ısı termi[ğg]i/gi, "termiği"],
+    [/(\d) Li /g, "$1'li "], [/Switch/g, "switch"]
+  ];
+  function awSonuc(metin, tes) {
+    var s = metin;
+    if (tes && !tes.genel && tes.i != null && tes.i < 4) {
+      // "Dragos sosyal tesisinden gelen ...", "Altınboynuz sosyal tesis 7 adet ...", "Gözdağı'ndan gelen ..."
+      var kalan = s.slice(0, tes.i) === "" || /^\s*$/.test(s.slice(0, tes.i)) ? s.slice(tes.i + tes.l) : null;
+      if (kalan != null) {
+        kalan = kalan.replace(/^\S*/, "")
+          .replace(/^\s*(?:sosyal\s*tesis\S*|sosyaltesi\S*|sosyete\S*|kent\s*lokanta\S*|kent(?=\s)|otel\S*|motel\S*|sahil\S*|g[öo]let\S*|depo\S*|ek hizmet binas\S*)(?:\s*(?:sosyal\s*tesis\S*|kent\s*lokanta\S*))?/i, "")
+          .replace(/^\s*(?:['’]?\S{0,5}?(?:d[ae]n|t[ae]n))?\s*gelen\s+/i, " ");
+        if (kalan.trim().length >= 8) s = kalan;
+      }
+    }
+    AW_DUZELT.forEach(function (d) { s = s.replace(d[0], d[1]); });
+    s = s.replace(/\s+([,.])/g, "$1").replace(/\s+/g, " ").trim().replace(/[.,;:\s]+$/, "");
+    if (!s) return s;
+    return s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1) + ".";
+  }
+  function awAnahtar(s) { return awTr(s).replace(/[^A-ZÇĞİÖŞÜ0-9]/g, ""); }
+  function awKelimeler(s) { var o = {}; awTr(s).split(/[^A-ZÇĞİÖŞÜ0-9]+/).forEach(function (w) { if (w.length > 2) o[w.slice(0, 4)] = 1; }); return o; }
+  function awBenzer(a, b) {
+    var A = awKelimeler(a), B = awKelimeler(b), ka = Object.keys(A), kb = Object.keys(B), ort = 0;
+    ka.forEach(function (w) { if (B[w]) ort++; });
+    return ort / Math.max(1, Math.min(ka.length, kb.length));
+  }
+
+  /* ---------- usta ---------- */
+  function awUstalar() { return (window.__TP_AYAR && window.__TP_AYAR.atolyeUstalar) || {}; }
+  function awKimAnahtar(kim) { var d = String(kim).replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : awTr(kim).trim(); }
+  function awUsta(kim) { var u = awUstalar()[awKimAnahtar(kim)]; return u && u.ad ? u : null; }
+
+  /* Satırları tek işe çevir. "Altınboynuz 2 adet / Arnavutköy 1 adet / Haliç 1 adet mama sandalyesinin tamiri yapıldı"
+     gibi tesis tesis adet yazılmış mesajı her tesis için ayrı işe böler. */
+  function awBol(satirlar) {
+    var son = satirlar[satirlar.length - 1], m = /^(.*?\d+\s*adet)\s+(.{6,})$/i.exec(son);
+    if (satirlar.length > 1 && m && satirlar.slice(0, -1).every(function (s) { return /\d+\s*adet\s*$/i.test(s) && !awTesis(s).genel; }) && !awTesis(m[1]).genel)
+      return satirlar.slice(0, -1).concat([m[1]]).map(function (s) { return s + " " + m[2]; });
+    var birlesik = satirlar[0];
+    for (var i = 1; i < satirlar.length; i++) {
+      var s = satirlar[i];
+      birlesik = AW_DEVAM.test(s) ? birlesik.replace(/[.\s]+$/, "") + ", " + s.charAt(0).toLocaleLowerCase("tr-TR") + s.slice(1) : birlesik + " " + s;
+    }
+    return [birlesik];
+  }
+
+  /* ---------- çıkarma ---------- */
+  function awCikar(metin, basNo, sonNo) {
+    var sonuc = { gunler: {}, bitmedi: [], atlanan: [], kontrol: [], tekrar: [], bilinmeyen: {}, sayi: 0 };
+    awMesajlar(metin).forEach(function (msg) {
+      var t = new Date(msg.t.getTime()); if (t.getHours() < 6) t.setDate(t.getDate() - 1); // 06:00 kuralı
+      var gun = Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5);
+      if (gun < basNo || gun > sonNo) return;
+      var satirlar = msg.satirlar.map(awSatirTemiz).filter(function (s) { return s && !AW_BOS.test(s); });
+      if (!satirlar.length) return;
+      var usta = awUsta(msg.kim), isler = [], biriken = [];
+      satirlar.forEach(function (s) {
+        if (!biriken.length && isler.length && AW_DEVAM.test(s)) { isler[isler.length - 1].push(s); return; }
+        biriken.push(s);
+        if (AW_BITTI.test(s) || AW_BITMEDI.test(s)) { isler.push(biriken); biriken = []; }
+      });
+      if (biriken.length) { if (isler.length) isler[isler.length - 1] = isler[isler.length - 1].concat(biriken); else isler.push(biriken); }
+      isler = [].concat.apply([], isler.map(awBol));
+      isler.forEach(function (is) {
+        var kayit = { gun: gun, kim: msg.kim, usta: usta, ham: is };
+        if (AW_BITMEDI.test(is)) { sonuc.bitmedi.push(kayit); return; }
+        if (!AW_BITTI.test(is)) { sonuc.atlanan.push(kayit); return; }
+        if (!usta) sonuc.bilinmeyen[awKimAnahtar(msg.kim)] = msg.kim;
+        var tes = awTesis(is);
+        kayit.tesis = tes.ad; kayit.sonuc = awSonuc(is, tes); kayit.yapan = usta ? usta.ad : msg.kim; kayit.atolye = usta ? usta.atolye : "";
+        kayit.anahtar = awAnahtar(kayit.sonuc);
+        var liste = sonuc.gunler[gun] = sonuc.gunler[gun] || [];
+        for (var i = 0; i < liste.length; i++) {
+          if (liste[i].anahtar === kayit.anahtar && liste[i].tesis === kayit.tesis) { sonuc.tekrar.push({ gun: gun, metin: kayit.sonuc, tur: "aynı mesaj tekrar gelmiş, tek yazıldı" }); return; }
+        }
+        liste.some(function (e) {
+          var ayniYer = e.tesis.indexOf(kayit.tesis) >= 0 || kayit.tesis.indexOf(e.tesis) >= 0; // ÇAMLICA / BÜYÜK ÇAMLICA
+          var sayiA = (e.sonuc.match(/\d+/g) || []).join(","), sayiB = (kayit.sonuc.match(/\d+/g) || []).join(",");
+          if (e.yapan === kayit.yapan && ayniYer && sayiA === sayiB && awBenzer(e.sonuc, kayit.sonuc) >= 0.75)
+            return sonuc.tekrar.push({ gun: gun, metin: kayit.tesis + ": " + kayit.sonuc, tur: "tekrar olabilir (" + e.sonuc + ")" });
+        });
+        if (tes.tahmin) sonuc.kontrol.push({ gun: gun, metin: kayit.sonuc, not: "tesis yazılmamış, LOJİSTİK yazdım" });
+        if (tes.coklu) sonuc.kontrol.push({ gun: gun, metin: kayit.sonuc, not: "birden çok tesis geçiyor (" + tes.coklu.join(", ") + "), satırı bölmen gerekebilir" });
+        liste.push(kayit); sonuc.sayi++;
+      });
+    });
+    return sonuc;
+  }
+  function awListeMetni(s) {
+    var satir = [];
+    Object.keys(s.gunler).map(Number).sort(function (a, b) { return a - b; }).forEach(function (g) {
+      var d = awNoGun(g); satir.push(d);
+      s.gunler[g].forEach(function (e) { satir.push("BEKLEYEN " + d + " " + e.tesis + " | " + e.sonuc + " (" + e.yapan + ")"); });
+    });
+    return satir.join("\n");
+  }
+  /* Elle düzeltilmiş listeyi geri oku (arşive kaydetmek için) */
+  function awListeOku(metin) {
+    var ters = {}, us = awUstalar(); Object.keys(us).forEach(function (k) { if (us[k] && us[k].ad) ters[awTr(us[k].ad)] = us[k].atolye || ""; });
+    var out = [];
+    String(metin).split(/\r?\n/).forEach(function (s) {
+      var m = /^\s*BEKLEYEN\s+(\d{1,2}\.\d{1,2}\.\d{4})\s+([^|]+?)\s*\|\s*(.+?)\s*(?:\(([^()]+)\))?\s*$/i.exec(s);
+      if (!m) return;
+      var yapan = (m[4] || "").trim();
+      out.push({ gun: awGunNo(m[1]), tesis: awTr(m[2]).trim(), is: m[3].trim(), yapan: yapan, atolye: ters[awTr(yapan)] || "" });
+    });
+    return out;
+  }
+  function awArsiv() { return awJson(AW_ARSIV, []); }
+  function awArsivKaydet(yeni) {
+    var a = awArsiv(), var_ = {}, ek = 0, ayni = 0;
+    a.forEach(function (e) { var_[e.gun + "|" + e.tesis + "|" + awAnahtar(e.is)] = 1; });
+    yeni.forEach(function (e) {
+      var k = e.gun + "|" + e.tesis + "|" + awAnahtar(e.is);
+      if (var_[k]) { ayni++; return; }
+      var_[k] = 1; a.push(e); ek++;
+    });
+    var sinir = Math.floor(Date.now() / 864e5) - 800; // ~2 yıl
+    a = a.filter(function (e) { return e.gun >= sinir; }).sort(function (x, y) { return x.gun - y.gun; });
+    localStorage.setItem(AW_ARSIV, JSON.stringify(a));
+    return { ek: ek, ayni: ayni, toplam: a.length };
+  }
+
+  /* ---------- PDF rapor (gizli çerçeve + yazdır, Minerva betiğindeki gibi) ---------- */
+  function awRaporHtml(bas, son) {
+    var isler = awArsiv().filter(function (e) { return e.gun >= bas && e.gun <= son; });
+    var us = awUstalar(), ters = {}; Object.keys(us).forEach(function (k) { if (us[k] && us[k].ad) ters[awTr(us[k].ad)] = us[k].atolye || ""; });
+    isler.forEach(function (e) { e.at = e.atolye || ters[awTr(e.yapan)] || "DİĞER"; });
+    var grup = {}; isler.forEach(function (e) { (grup[e.at] = grup[e.at] || []).push(e); });
+    var sira = Object.keys(grup).sort(function (a, b) {
+      var x = AW_ATOLYELER.indexOf(a), y = AW_ATOLYELER.indexOf(b); if (x < 0) x = 99; if (y < 0) y = 99;
+      return x - y || grup[b].length - grup[a].length || a.localeCompare(b, "tr");
+    });
+    var tesisSay = {}; isler.forEach(function (e) { tesisSay[e.tesis] = (tesisSay[e.tesis] || 0) + 1; });
+    var k = kacir, donem = awNoGun(bas) + (son !== bas ? " – " + awNoGun(son) : "");
+    var h = '<!doctype html><html><head><meta charset="utf-8"><title>ATOLYE_ISLERI_' + awNoGun(bas).replace(/\./g, "_") + (son !== bas ? "-" + awNoGun(son).replace(/\./g, "_") : "") + '</title><style>' +
+      '@page{size:A4 portrait;margin:12mm}body{font:10.5pt Calibri,Arial,sans-serif;color:#111;margin:0}' +
+      'h1{font-size:15pt;color:#1F3864;margin:0 0 2px}h2{font-size:12pt;color:#fff;background:#1F4E78;padding:4px 8px;margin:14px 0 0;break-after:avoid}' +
+      '.alt{color:#555;margin-bottom:8px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:3px 5px;vertical-align:top}' +
+      'th{background:#D9E2F3;text-align:left}tr{break-inside:avoid}.say{text-align:center;width:42px}.tar{width:62px;white-space:nowrap}.tes{width:120px}.us{width:95px}' +
+      '.ozet{display:flex;gap:10px}.ozet>div{flex:1}.top td{font-weight:bold;background:#F2F2F2}</style></head><body>' +
+      '<h1>ATÖLYELER ŞEFLİĞİ – YAPILAN İŞLER RAPORU</h1><div class="alt">Dönem: <b>' + donem + '</b> · Toplam <b>' + isler.length + '</b> iş</div>';
+    if (!isler.length) return h + "<p>Bu tarih aralığında arşivde iş yok.</p></body></html>";
+    h += '<div class="ozet"><div><table><tr><th>Atölye</th><th>Usta</th><th class="say">İş</th></tr>';
+    sira.forEach(function (a) {
+      var u = {}; grup[a].forEach(function (e) { u[e.yapan] = (u[e.yapan] || 0) + 1; });
+      var ad = Object.keys(u).sort(function (x, y) { return u[y] - u[x]; });
+      ad.forEach(function (x, i) { h += "<tr>" + (i ? "" : '<td rowspan="' + ad.length + '"><b>' + k(a) + "</b> (" + grup[a].length + ")</td>") + "<td>" + k(x) + '</td><td class="say">' + u[x] + "</td></tr>"; });
+    });
+    h += '<tr class="top"><td colspan="2">TOPLAM</td><td class="say">' + isler.length + '</td></tr></table></div><div><table><tr><th>Tesis</th><th class="say">İş</th></tr>';
+    Object.keys(tesisSay).sort(function (a, b) { return tesisSay[b] - tesisSay[a] || a.localeCompare(b, "tr"); }).forEach(function (t) { h += "<tr><td>" + k(t) + '</td><td class="say">' + tesisSay[t] + "</td></tr>"; });
+    h += "</table></div></div>";
+    sira.forEach(function (a) {
+      h += "<h2>" + k(a) + " – " + grup[a].length + ' iş</h2><table><tr><th class="tar">Tarih</th><th class="tes">Tesis</th><th>Yapılan iş</th><th class="us">Usta</th></tr>';
+      grup[a].sort(function (x, y) { return x.gun - y.gun; }).forEach(function (e) {
+        h += '<tr><td class="tar">' + awNoGun(e.gun) + '</td><td class="tes">' + k(e.tesis) + "</td><td>" + k(e.is) + '</td><td class="us">' + k(e.yapan) + "</td></tr>";
+      });
+      h += "</table>";
+    });
+    return h + "</body></html>";
+  }
+  function awYazdir(html) {
+    var f = document.createElement("iframe");
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(f);
+    var d = f.contentWindow.document; d.open(); d.write(html); d.close();
+    setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(function () { f.remove(); }, 60000); }, 300);
+  }
+
+  /* ---------- ekran ---------- */
+  function awKutu() {
+    var e = document.getElementById("__awPanel"); if (e) e.remove();
+    e = document.createElement("div"); e.id = "__awPanel";
+    e.style.cssText = "position:fixed;top:16px;right:16px;z-index:2147483647;background:#fff;border:2px solid #00695C;border-radius:8px;padding:14px 18px;font:14px Calibri,Arial,sans-serif;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.25);width:min(760px, calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;line-height:1.45";
+    document.body.appendChild(e); return e;
+  }
+  var AW_GIRIS = "padding:6px;font:14px Calibri,Arial,sans-serif;border:1px solid #999;border-radius:5px";
+  function awDugme(id, renk, yazi) { return '<button id="' + id + '" style="margin:8px 6px 0 0;padding:9px 14px;border:0;border-radius:6px;background:' + renk + ';color:#fff;font:bold 14px Calibri,Arial,sans-serif;cursor:pointer">' + yazi + "</button>"; }
+  function awTarihKutu(id, n) { var d = new Date(n * 864e5); return '<input type="date" id="' + id + '" style="' + AW_GIRIS + '" value="' + d.getUTCFullYear() + "-" + awPad(d.getUTCMonth() + 1) + "-" + awPad(d.getUTCDate()) + '">'; }
+  function awTarihOku(id) { var v = document.getElementById(id).value, m = /(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; }
+  function awBugun() { var d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+
+  function awAna(mesaj) {
+    var e = awKutu(), a = awArsiv(), sonArsiv = a.length ? a[a.length - 1].gun : null, bugun = awBugun();
+    var ilk = sonArsiv != null ? Math.min(sonArsiv + 1, bugun) : bugun - 7;
+    e.innerHTML = '<div style="font-weight:bold;color:#00695C;font-size:16px">💬 ATÖLYE İŞLERİ</div>' + (mesaj ? '<div style="margin:6px 0;padding:6px 8px;background:#E8F5E9;border-radius:5px">' + mesaj + "</div>" : "") +
+      '<div style="font-weight:bold;margin-top:8px">1) WhatsApp\'tan liste çıkar</div>' +
+      '<div style="font-size:12.5px;color:#555">"Atölyeler Şefliği" grubu → Sohbeti dışa aktar → Medya olmadan. Gelen zip (ya da .txt) dosyasını seç.</div>' +
+      '<input type="file" id="__awDosya" accept=".zip,.txt" style="margin-top:6px"><div style="margin-top:6px">' + awTarihKutu("__awBas", ilk) + " – " + awTarihKutu("__awSon", bugun) + "</div>" +
+      awDugme("__awCikar", "#00695C", "Listeyi çıkar") +
+      '<div style="font-weight:bold;margin-top:16px">2) Rapor (PDF)</div>' +
+      '<div style="font-size:12.5px;color:#555">Arşivdeki işlerden atölye ve usta bazında adetli rapor. Arşivde <b>' + a.length + "</b> iş" + (a.length ? " (" + awNoGun(a[0].gun) + " – " + awNoGun(sonArsiv) + ")" : "") + '.</div><div style="margin-top:6px">' +
+      awTarihKutu("__awRBas", Math.max(a.length ? a[0].gun : bugun, bugun - 6)) + " – " + awTarihKutu("__awRSon", bugun) + "</div>" +
+      awDugme("__awRapor", "#1F4E78", "📄 PDF rapor") + awDugme("__awBuAy", "#6B7280", "Bu ay") + awDugme("__awGecenAy", "#6B7280", "Geçen ay") +
+      '<div style="text-align:right;margin-top:10px"><a href="#" id="__awKapat" style="color:#1F4E78">Kapat</a></div>';
+    document.getElementById("__awKapat").onclick = function () { e.remove(); return false; };
+    function ay(fark) {
+      var d = new Date(); d = new Date(d.getFullYear(), d.getMonth() + fark, 1);
+      var b = Date.UTC(d.getFullYear(), d.getMonth(), 1) / 864e5, s = Date.UTC(d.getFullYear(), d.getMonth() + 1, 0) / 864e5;
+      document.getElementById("__awRBas").outerHTML = awTarihKutu("__awRBas", b); document.getElementById("__awRSon").outerHTML = awTarihKutu("__awRSon", s);
+    }
+    document.getElementById("__awBuAy").onclick = function () { ay(0); };
+    document.getElementById("__awGecenAy").onclick = function () { ay(-1); };
+    document.getElementById("__awRapor").onclick = function () {
+      var b = awTarihOku("__awRBas"), s = awTarihOku("__awRSon"); if (b == null || s == null || s < b) { alert("Tarih aralığını kontrol et."); return; }
+      awYazdir(awRaporHtml(b, s));
+    };
+    document.getElementById("__awCikar").onclick = async function () {
+      var f = document.getElementById("__awDosya").files[0], b = awTarihOku("__awBas"), s = awTarihOku("__awSon");
+      if (!f) { alert("Önce zip dosyasını seç."); return; }
+      if (b == null || s == null || s < b) { alert("Tarih aralığını kontrol et."); return; }
+      try {
+        var buf = await f.arrayBuffer(), metin = /\.zip$/i.test(f.name) ? await awZipMetin(buf) : new TextDecoder().decode(buf);
+        awSonucEkrani(awCikar(metin, b, s), b, s);
+      } catch (x) { alert("Dosya okunamadı: " + x.message); }
+    };
+  }
+
+  function awSonucEkrani(r, b, s) {
+    var e = awKutu(), k = kacir, bil = Object.keys(r.bilinmeyen);
+    function blok(baslik, renk, liste, f) {
+      if (!liste.length) return "";
+      return '<div style="margin-top:10px;font-weight:bold;color:' + renk + '">' + baslik + " (" + liste.length + ')</div><ul style="margin:4px 0;padding-left:20px;font-size:13px">' +
+        liste.map(function (x) { return "<li>" + f(x) + "</li>"; }).join("") + "</ul>";
+    }
+    var kim = function (x) { return k(x.usta ? x.usta.ad : x.kim); };
+    e.innerHTML = '<div style="font-weight:bold;color:#00695C;font-size:16px">💬 ATÖLYE İŞLERİ – ' + awNoGun(b) + (s !== b ? " – " + awNoGun(s) : "") + "</div>" +
+      '<div style="margin:4px 0">Bulunan iş: <b>' + r.sayi + '</b>. Listeyi burada düzeltebilirsin; arşive düzelttiğin hâli kaydedilir.</div>' +
+      (bil.length ? '<div style="margin:8px 0;padding:8px;border:1px solid #C00000;border-radius:6px;background:#FFF4F4"><b style="color:#C00000">Tanınmayan gönderen (' + bil.length + ")</b> – ustayı ve atölyesini yaz, Kaydet'e bas, sonra listeyi yeniden çıkar:" +
+        bil.map(function (n, i) {
+          return '<div style="margin-top:6px">' + k(r.bilinmeyen[n]) + ' → <input id="__awUA' + i + '" placeholder="Usta (ör. B.BAYIR)" style="' + AW_GIRIS + ';width:150px"> <input id="__awUT' + i + '" list="__awAtList" placeholder="Atölye" style="' + AW_GIRIS + ';width:170px"></div>';
+        }).join("") + '<datalist id="__awAtList">' + AW_ATOLYELER.map(function (a) { return '<option value="' + a + '">'; }).join("") + "</datalist>" + awDugme("__awUKaydet", "#C00000", "Ustaları kaydet") + "</div>" : "") +
+      '<textarea id="__awListe" style="width:100%;box-sizing:border-box;height:300px;font:12px Consolas,monospace;padding:8px;border:1px solid #999;border-radius:5px;white-space:pre;overflow-wrap:normal">' + k(awListeMetni(r)) + "</textarea>" +
+      awDugme("__awKopya", "#1F4E78", "📋 Kopyala") + awDugme("__awArsivle", "#2E7D32", "💾 Arşive kaydet") + awDugme("__awGeri", "#6B7280", "Geri") +
+      blok("Kontrol et", "#B26A00", r.kontrol, function (x) { return awNoGun(x.gun) + " – " + k(x.metin) + " <i>(" + k(x.not) + ")</i>"; }) +
+      blok("Tekrarlar", "#B26A00", r.tekrar, function (x) { return awNoGun(x.gun) + " – " + k(x.metin) + " <i>(" + k(x.tur) + ")</i>"; }) +
+      blok("Listeye almadığım işler (bitmemiş)", "#555", r.bitmedi, function (x) { return awNoGun(x.gun) + " – " + kim(x) + ": " + k(x.ham); }) +
+      blok("İş olmayan mesajlar", "#888", r.atlanan, function (x) { return awNoGun(x.gun) + " – " + kim(x) + ": " + k(x.ham); });
+    document.getElementById("__awGeri").onclick = function () { awAna(); };
+    document.getElementById("__awKopya").onclick = function () {
+      var t = document.getElementById("__awListe"); t.select();
+      try { navigator.clipboard.writeText(t.value); } catch (x) { document.execCommand("copy"); }
+      this.textContent = "Kopyalandı ✓";
+    };
+    document.getElementById("__awArsivle").onclick = function () {
+      var l = awListeOku(document.getElementById("__awListe").value);
+      if (!l.length) { alert("Listede BEKLEYEN satırı yok."); return; }
+      var x = awArsivKaydet(l);
+      awAna("Arşive <b>" + x.ek + "</b> iş eklendi" + (x.ayni ? ", <b>" + x.ayni + "</b> iş zaten arşivdeydi" : "") + ". Arşivde toplam " + x.toplam + " iş.");
+    };
+    var uk = document.getElementById("__awUKaydet");
+    if (uk) uk.onclick = function () {
+      var ayar = window.__TP_AYAR || {}, us = ayar.atolyeUstalar = ayar.atolyeUstalar || {}, n = 0;
+      bil.forEach(function (key, i) {
+        var ad = awTr(document.getElementById("__awUA" + i).value).trim(), at = awTr(document.getElementById("__awUT" + i).value).trim();
+        if (ad) { us[key] = { ad: ad, atolye: at }; n++; }
+      });
+      if (!n) { alert("En az bir usta adı yaz."); return; }
+      window.__TP_AYAR = ayar; localStorage.setItem(AYAR_ANAHTAR, JSON.stringify(ayar));
+      alert(n + " usta kaydedildi. Listeyi yeniden çıkar."); awAna();
+    };
+  }
+
+  window.__tpAtolyeWA = function () { awAna(); };
+  window.__tpAtolyeWA_test = { cikar: awCikar, liste: awListeMetni, oku: awListeOku, zip: awZipMetin, rapor: awRaporHtml, arsivKaydet: awArsivKaydet };
 
   /* MİNERVA (mevcut/minerva_yer_imi.js, birebir) */
   function minervaCalistir() {
@@ -707,6 +1098,7 @@ var D=b();try{localStorage.removeItem("__atolyeMinervaBekleyenIsler")}catch(e){}
     var yer = kapat ? kapat.parentNode : null;
     var b = dugme("__tpSatBtn", "#B26A00", "🧾 Satınalma Excel", "Firma bazlı aylık satınalma talebi Excel'leri", function () { window.__tpSatinalma(); }, m);
     var tk = dugme("__tpTkBtn", "#072A5C", "📦 Toplu Kalem Ekle", "Açık satınalma talebine Excel'den kalemleri toplu gir", function () { window.__tpTopluKalem(); }, m);
+    var wa = dugme("__tpWaBtn", "#00695C", "💬 Atölye İşleri", "WhatsApp'tan iş listesi, arşiv ve PDF rapor", function () { window.__tpAtolyeWA(); }, m);
     var ay = document.createElement("a");
     ay.href = "#";
     ay.id = "__tpAyarLink";
@@ -717,8 +1109,8 @@ var D=b();try{localStorage.removeItem("__atolyeMinervaBekleyenIsler")}catch(e){}
     d.id = "__tpBulutDurum";
     d.style.cssText = "clear:both;font-size:12px;margin-top:8px;color:" + bulutDurum.renk;
     d.textContent = bulutDurum.metin;
-    if (yer) { m.insertBefore(b, yer); m.insertBefore(tk, yer); yer.insertBefore(ay, yer.firstChild); m.appendChild(d); }
-    else { m.appendChild(b); m.appendChild(tk); m.appendChild(d); }
+    if (yer) { m.insertBefore(wa, yer); m.insertBefore(b, yer); m.insertBefore(tk, yer); yer.insertBefore(ay, yer.firstChild); m.appendChild(d); }
+    else { m.appendChild(wa); m.appendChild(b); m.appendChild(tk); m.appendChild(d); }
   }
 
   /* ===================== BAŞLAT ===================== */
