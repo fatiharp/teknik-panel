@@ -526,12 +526,14 @@ D.getElementById('tk_go').onclick=async function(){
 
   };
 
-  /* ===================== ATÖLYE İŞLERİ (WhatsApp → liste, arşiv, PDF rapor) =====================
-     Sadece atolye.js'e girer (derle.ps1, ATOLYEWA yer tutucusu). Atölye işleri Minerva'da talep olarak açılmıyor
-     (Fatih, 2026-12-07); bu yüzden kapatma yok: "Atölyeler Şefliği" WhatsApp dışa aktarımından BEKLEYEN listesi
-     çıkarılır, düzeltilip arşive kaydedilir, arşivden tarih aralığına göre atölye/usta bazlı PDF rapor alınır.
+  /* ===================== ATÖLYE İŞLERİ (WhatsApp → iş listesi → talep eşleştir/kapat → PDF rapor) =====================
+     Sadece atolye.js'e girer (derle.ps1). Atölyede Sonuçlandır kullanılmaz (Fatih, 2026-12-07); her şey bu sayfada:
+     "Atölyeler Şefliği" WhatsApp dışa aktarımından işler çıkarılır ve kalıcı listeye eklenir (aynı zip tekrar
+     yüklenirse aynı iş ikinci kez eklenmez: ham anahtar gün|tesis|metin). Açık işler Minerva'daki açık atölye
+     talepleriyle eşleştirilir (öneri sarı ön seçili; kullanıcı kontrol edip kapatır). Kapatma Sonuçlandır'ın kendi
+     kapatma işleviyle yapılır (window.__snApi, derle.ps1 'api' ekleri). Rapor bu listeden alınır.
      Usta eşleşmesi ayar kodundaki "atolyeUstalar" (telefonun son 10 hanesi → {ad, atolye}); GitHub'a gitmez. */
-  var AW_ARSIV = "__atolyeIsArsiv";
+  var AW_ISLER = "__atolyeIsler", AW_ESKI_ARSIV = "__atolyeIsArsiv";
   var AW_ATOLYELER = ["ELEKTRİK/MEKANİK", "MARANGOZHANE", "DÖŞEMEHANE", "BOYAHANE", "KAYNAKHANE"];
 
   function awTr(s) { return String(s || "").toLocaleUpperCase("tr-TR"); }
@@ -602,9 +604,9 @@ D.getElementById('tk_go').onclick=async function(){
   /* ---------- tesis ---------- */
   var AW_TESIS = [
     ["G[ÜU]NE[ŞS]\\s*(?:OTEL|MOTEL)", "GÜNEŞ OTEL"], ["ZEYT[İI]NBURNU\\s*OTEL", "ZEYTİNBURNU OTEL"],
-    ["B[ÜU]Y[ÜU]K\\s*[ÇC]AMLICA", "BÜYÜK ÇAMLICA"], ["K[ÜU][ÇC][ÜU]K\\s*[ÇC]AMLICA", "KÜÇÜK ÇAMLICA"], ["[ÇC]AMLICA", "ÇAMLICA"],
-    ["DRA?GOS|DROGOS", "DRAGOS"], ["BEYKOZ", "BEYKOZ SAHİL"], ["[SŞ][AE]FA\\s*TEPE", "SEFA TEPESİ"], ["G[ÖO]ZDA[ĞG]I", "GÖZDAĞI"],
-    ["SULTANBEYL[İI]", "SULTANBEYLİ GÖLET"], ["FET[İI]H?\\s*PA[ŞS]A", "FETHİPAŞA"], ["[İI]PA(?![A-ZÇĞİÖŞÜ])", "İPA"],
+    ["B[ÜU]Y[ÜU]K\\s*[ÇC]AMLICA", "ÇAMLICA"], ["K[ÜU][ÇC][ÜU]K\\s*[ÇC]AMLICA", "KÜÇÜK ÇAMLICA"], ["[ÇC]AMLICA", "ÇAMLICA"],
+    ["DRA?GOS|DROGOS", "DRAGOS"], ["BEYKOZ", "BEYKOZ SAHİL"], ["[SŞ][AE]FA\\s*TEPE", "SAFA TEPESİ"], ["G[ÖO]ZDA[ĞG]I", "GÖZDAĞI"],
+    ["SULTANBEYL[İI]", "SULTANBEYLİ"], ["FET[İI]H?\\s*PA[ŞS]A", "FETHİPAŞA"], ["[İI]PA(?![A-ZÇĞİÖŞÜ])", "İPA"],
     ["KASIMPA[ŞS]A", "KASIMPAŞA"], ["ALTIN\\s*BOYNUZ", "ALTINBOYNUZ"], ["HAL[İI][ÇC]", "HALİÇ"], ["[İI]ST[İI]NY[AE]", "İSTİNYE"],
     ["CİHANG[İI]R|CIHANGIR", "CİHANGİR"], ["G[ÜU]NG[ÖO]REN", "GÜNGÖREN"], ["BEYAZ\\s*K[ÖO][ŞS]K", "BEYAZKÖŞK"],
     ["PEMBE\\s*K[ÖO][ŞS]K", "PEMBEKÖŞK"], ["YAKUPLU", "YAKUPLU"], ["S[ÜU]LEYMAN[İI]YE", "SÜLEYMANİYE"], ["FLORYA", "FLORYA"],
@@ -712,7 +714,7 @@ D.getElementById('tk_go').onclick=async function(){
       if (biriken.length) { if (isler.length) isler[isler.length - 1] = isler[isler.length - 1].concat(biriken); else isler.push(biriken); }
       isler = [].concat.apply([], isler.map(awBol));
       isler.forEach(function (is) {
-        var kayit = { gun: gun, kim: msg.kim, usta: usta, ham: is };
+        var kayit = { gun: gun, kim: msg.kim, kimA: awKimAnahtar(msg.kim), usta: usta, ham: is };
         if (AW_BITMEDI.test(is)) { sonuc.bitmedi.push(kayit); return; }
         if (!AW_BITTI.test(is)) { sonuc.atlanan.push(kayit); return; }
         if (!usta) sonuc.bilinmeyen[awKimAnahtar(msg.kim)] = msg.kim;
@@ -736,44 +738,88 @@ D.getElementById('tk_go').onclick=async function(){
     });
     return sonuc;
   }
-  function awListeMetni(s) {
-    var satir = [];
-    Object.keys(s.gunler).map(Number).sort(function (a, b) { return a - b; }).forEach(function (g) {
-      var d = awNoGun(g); satir.push(d);
-      s.gunler[g].forEach(function (e) { satir.push("BEKLEYEN " + d + " " + e.tesis + " | " + e.sonuc + " (" + e.yapan + ")"); });
-    });
-    return satir.join("\n");
+
+  /* ---------- kalıcı iş listesi ---------- */
+  function awIsler() {
+    var l = awJson(AW_ISLER, null);
+    if (!l) { // eski arşivi bir kez taşı
+      l = awJson(AW_ESKI_ARSIV, []).map(function (e, i) { return { id: "e" + i + "_" + e.gun, gun: e.gun, tesis: e.tesis, is: e.is, yapan: e.yapan, atolye: e.atolye || "", durum: "acik", hk: e.gun + "|" + e.tesis + "|" + awAnahtar(e.is) }; });
+      try { localStorage.setItem(AW_ISLER, JSON.stringify(l)); } catch (x) {}
+    }
+    return l;
   }
-  /* Elle düzeltilmiş listeyi geri oku (arşive kaydetmek için) */
-  function awListeOku(metin) {
-    var ters = {}, us = awUstalar(); Object.keys(us).forEach(function (k) { if (us[k] && us[k].ad) ters[awTr(us[k].ad)] = us[k].atolye || ""; });
-    var out = [];
-    String(metin).split(/\r?\n/).forEach(function (s) {
-      var m = /^\s*BEKLEYEN\s+(\d{1,2}\.\d{1,2}\.\d{4})\s+([^|]+?)\s*\|\s*(.+?)\s*(?:\(([^()]+)\))?\s*$/i.exec(s);
-      if (!m) return;
-      var yapan = (m[4] || "").trim();
-      out.push({ gun: awGunNo(m[1]), tesis: awTr(m[2]).trim(), is: m[3].trim(), yapan: yapan, atolye: ters[awTr(yapan)] || "" });
-    });
-    return out;
-  }
-  function awArsiv() { return awJson(AW_ARSIV, []); }
-  function awArsivKaydet(yeni) {
-    var a = awArsiv(), var_ = {}, ek = 0, ayni = 0;
-    a.forEach(function (e) { var_[e.gun + "|" + e.tesis + "|" + awAnahtar(e.is)] = 1; });
-    yeni.forEach(function (e) {
-      var k = e.gun + "|" + e.tesis + "|" + awAnahtar(e.is);
-      if (var_[k]) { ayni++; return; }
-      var_[k] = 1; a.push(e); ek++;
-    });
+  function awIslerYaz(l) {
     var sinir = Math.floor(Date.now() / 864e5) - 800; // ~2 yıl
-    a = a.filter(function (e) { return e.gun >= sinir; }).sort(function (x, y) { return x.gun - y.gun; });
-    localStorage.setItem(AW_ARSIV, JSON.stringify(a));
-    return { ek: ek, ayni: ayni, toplam: a.length };
+    l = l.filter(function (e) { return e.gun >= sinir; }).sort(function (x, y) { return x.gun - y.gun; });
+    localStorage.setItem(AW_ISLER, JSON.stringify(l));
+    return l;
+  }
+  /* Çıkarılan işleri listeye ekle; aynı iş (ham anahtar) varsa — kapatılmış/silinmiş olsa bile — tekrar eklenmez. */
+  function awIslerEkle(r) {
+    var l = awIsler(), var_ = {}, ek = 0, ayni = 0, no = Date.now();
+    l.forEach(function (e) { var_[e.hk] = 1; });
+    Object.keys(r.gunler).forEach(function (g) {
+      r.gunler[g].forEach(function (k) {
+        var hk = k.gun + "|" + k.tesis + "|" + k.anahtar;
+        if (var_[hk]) { ayni++; return; }
+        var_[hk] = 1; ek++;
+        l.push({ id: "w" + (no++).toString(36), gun: k.gun, tesis: k.tesis, is: k.sonuc, yapan: k.yapan, atolye: k.atolye, kimA: k.kimA, durum: "acik", hk: hk });
+      });
+    });
+    awIslerYaz(l);
+    return { ek: ek, ayni: ayni };
+  }
+  function awIsGuncelle(id, degis) {
+    var l = awIsler(); l.forEach(function (e) { if (e.id === id) Object.keys(degis).forEach(function (k) { e[k] = degis[k]; }); });
+    awIslerYaz(l);
   }
 
+  /* ---------- Minerva bağlantısı (Sonuçlandır'ın işlevleri; derle.ps1 'api' ekleri) ---------- */
+  function awMinerva() {
+    if (window.__awApi) return Promise.resolve(window.__awApi);
+    return new Promise(function (ok, red) {
+      if (typeof window.__mnvSnAc !== "function") { red(new Error("Minerva menüsü bulunamadı. Yer imine tekrar tıkla.")); return; }
+      var sure = setTimeout(function () { window.__snApi = null; var p = document.getElementById("__snPanel"); red(new Error(p ? p.textContent.replace(/Kapat$/, "").replace(/^SONUÇLANDIR/, "").trim() : "Minerva cevap vermedi")); p && p.remove(); }, 15000);
+      window.__snApi = function (api) { clearTimeout(sure); window.__snApi = null; window.__awApi = api; ok(api); };
+      try { window.__mnvSnAc(); } catch (x) { clearTimeout(sure); red(x); }
+    });
+  }
+  async function awTalepler(api, ilerleme) {
+    if (window.__awTalep) return window.__awTalep;
+    var l = await api.liste();
+    for (var i = 0; i < l.length; i++) {
+      ilerleme && ilerleme(i + 1, l.length);
+      var f = await api.form(l[i].id);
+      l[i].talep = f.aciklama || f.talimat || "";
+      l[i].tesis = api.tesis({ musteri: l[i].musteri, aciklama: f.aciklama, talimat: f.talimat, isyeri: f.isyeri });
+      if (/AT[ÖO]LYE/.test(awTr(l[i].tesis))) l[i].tesis = api.tesis({ musteri: l[i].musteri, aciklama: f.aciklama, talimat: f.talimat, isyeri: "" }); // iş yeri şefliğin kendisiyse müşteriden bul
+      l[i].gunNo = api.tarih(l[i].tarih);
+    }
+    l.sort(function (a, b) { return (b.gunNo || 0) - (a.gunNo || 0) || b.fis - a.fis; });
+    window.__awTalep = l;
+    return l;
+  }
+  /* Öneri: aynı tesis + ortak kelime kökü; talep işten en çok 15 gün sonra açılmış olabilir; eşitlikte tarihi en yakın; bir talep tek işe. */
+  var AW_GENEL = /^(ADET|YAPIL|EDİLD|GEREK|TAMİR|BAKIM|GELEN|SOSYA|TESİS|GİDER|DEĞİŞ|DEGİŞ|OLAN|İÇİN|BULUN|TALEP|EDİYO|EDİLM|ARIZA|ELEKT|KONTR|NOLU|OLARA|BİRİM|GÖNDE)/;
+  function awKok(s) { var o = {}; awTr(s).split(/[^A-ZÇĞİÖŞÜ]+/).forEach(function (w) { if (w.length < 4) return; var k = w.slice(0, 5); AW_GENEL.test(k) || (o[k] = 1); }); return o; }
+  function awOneri(isler, talepler, est) {
+    var ad = [];
+    isler.forEach(function (k, ix) {
+      var kk = awKok(k.is);
+      talepler.forEach(function (c) {
+        var t = est(k.tesis, c.tesis); if (!t) return;
+        if (c.gunNo != null && c.gunNo > k.gun + 15) return;
+        var ck = awKok(c.talep), o = 0; Object.keys(kk).forEach(function (w) { ck[w] && o++; });
+        o && ad.push({ ix: ix, id: c.id, p: 2 * o + t, g: c.gunNo == null ? 999 : Math.abs(c.gunNo - k.gun) });
+      });
+    });
+    ad.sort(function (a, b) { return b.p - a.p || a.g - b.g; });
+    var r = [], kul = {}; ad.forEach(function (a) { r[a.ix] || kul[a.id] || (r[a.ix] = a.id, kul[a.id] = 1); });
+    return r;
+  }
   /* ---------- PDF rapor (gizli çerçeve + yazdır, Minerva betiğindeki gibi) ---------- */
   function awRaporHtml(bas, son) {
-    var isler = awArsiv().filter(function (e) { return e.gun >= bas && e.gun <= son; });
+    var isler = awIsler().filter(function (e) { return e.durum !== "silindi" && e.gun >= bas && e.gun <= son; });
     var us = awUstalar(), ters = {}; Object.keys(us).forEach(function (k) { if (us[k] && us[k].ad) ters[awTr(us[k].ad)] = us[k].atolye || ""; });
     isler.forEach(function (e) { e.at = e.atolye || ters[awTr(e.yapan)] || "DİĞER"; });
     var grup = {}; isler.forEach(function (e) { (grup[e.at] = grup[e.at] || []).push(e); });
@@ -817,37 +863,62 @@ D.getElementById('tk_go').onclick=async function(){
     setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(function () { f.remove(); }, 60000); }, 300);
   }
 
+
   /* ---------- ekran ---------- */
-  function awKutu() {
-    var e = document.getElementById("__awPanel"); if (e) e.remove();
-    e = document.createElement("div"); e.id = "__awPanel";
-    e.style.cssText = "position:fixed;top:16px;right:16px;z-index:2147483647;background:#fff;border:2px solid #00695C;border-radius:8px;padding:14px 18px;font:14px Calibri,Arial,sans-serif;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.25);width:min(760px, calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;line-height:1.45";
-    document.body.appendChild(e); return e;
-  }
   var AW_GIRIS = "padding:6px;font:14px Calibri,Arial,sans-serif;border:1px solid #999;border-radius:5px";
   function awDugme(id, renk, yazi) { return '<button id="' + id + '" style="margin:8px 6px 0 0;padding:9px 14px;border:0;border-radius:6px;background:' + renk + ';color:#fff;font:bold 14px Calibri,Arial,sans-serif;cursor:pointer">' + yazi + "</button>"; }
   function awTarihKutu(id, n) { var d = new Date(n * 864e5); return '<input type="date" id="' + id + '" style="' + AW_GIRIS + '" value="' + d.getUTCFullYear() + "-" + awPad(d.getUTCMonth() + 1) + "-" + awPad(d.getUTCDate()) + '">'; }
   function awTarihOku(id) { var v = document.getElementById(id).value, m = /(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; }
   function awBugun() { var d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+  function awKutu() {
+    var e = document.getElementById("__awPanel");
+    if (!e) {
+      e = document.createElement("div"); e.id = "__awPanel";
+      e.style.cssText = "position:fixed;top:12px;right:12px;z-index:2147483647;background:#fff;border:2px solid #00695C;border-radius:8px;padding:14px 18px;font:14px Calibri,Arial,sans-serif;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.25);width:min(1180px, calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;line-height:1.45";
+      document.body.appendChild(e);
+    }
+    return e;
+  }
+  var AW_ST = "padding:5px 6px;border-bottom:1px solid #E3E6EA;vertical-align:top;font-size:12.5px", AW_SH = "padding:5px 6px;border-bottom:2px solid #00695C;text-align:left;font-size:12px;color:#00695C;position:sticky;top:0;background:#fff";
+  var awDurum = { mesaj: "", ozet: "" };
 
-  function awAna(mesaj) {
-    var e = awKutu(), a = awArsiv(), sonArsiv = a.length ? a[a.length - 1].gun : null, bugun = awBugun();
-    var ilk = sonArsiv != null ? Math.min(sonArsiv + 1, bugun) : bugun - 7;
-    e.innerHTML = '<div style="font-weight:bold;color:#00695C;font-size:16px">💬 ATÖLYE İŞLERİ</div>' + (mesaj ? '<div style="margin:6px 0;padding:6px 8px;background:#E8F5E9;border-radius:5px">' + mesaj + "</div>" : "") +
-      '<div style="font-weight:bold;margin-top:8px">1) WhatsApp\'tan liste çıkar</div>' +
-      '<div style="font-size:12.5px;color:#555">"Atölyeler Şefliği" grubu → Sohbeti dışa aktar → Medya olmadan. Gelen zip (ya da .txt) dosyasını seç.</div>' +
-      '<input type="file" id="__awDosya" accept=".zip,.txt" style="margin-top:6px"><div style="margin-top:6px">' + awTarihKutu("__awBas", ilk) + " – " + awTarihKutu("__awSon", bugun) + "</div>" +
-      awDugme("__awCikar", "#00695C", "Listeyi çıkar") +
-      '<div style="font-weight:bold;margin-top:16px">2) Rapor (PDF)</div>' +
-      '<div style="font-size:12.5px;color:#555">Arşivdeki işlerden atölye ve usta bazında adetli rapor. Arşivde <b>' + a.length + "</b> iş" + (a.length ? " (" + awNoGun(a[0].gun) + " – " + awNoGun(sonArsiv) + ")" : "") + '.</div><div style="margin-top:6px">' +
-      awTarihKutu("__awRBas", Math.max(a.length ? a[0].gun : bugun, bugun - 6)) + " – " + awTarihKutu("__awRSon", bugun) + "</div>" +
-      awDugme("__awRapor", "#1F4E78", "📄 PDF rapor") + awDugme("__awBuAy", "#6B7280", "Bu ay") + awDugme("__awGecenAy", "#6B7280", "Geçen ay") +
-      '<div style="text-align:right;margin-top:10px"><a href="#" id="__awKapat" style="color:#1F4E78">Kapat</a></div>';
+  function awAna() {
+    var e = awKutu(), k = kacir, l = awIsler(), acik = l.filter(function (x) { return x.durum === "acik"; }), bugun = awBugun();
+    var sonGun = l.length ? l[l.length - 1].gun : null, ilk = sonGun != null ? Math.min(sonGun, bugun) : bugun - 7;
+    var talepler = window.__awTalep;
+    var oneri = talepler && window.__awApi ? awOneri(acik, talepler, window.__awApi.est) : [];
+    var opt = function (c, etiket) { var t = c.talep.length > 70 ? c.talep.slice(0, 70) + "…" : c.talep; return '<option value="' + c.id + '">' + c.fis + " · " + k(String(c.tarih).slice(0, 10)) + " · " + (etiket ? "[" + k(c.tesis) + "] · " : "") + k(t) + "</option>"; };
+    var satir = acik.map(function (x, ix) {
+      var sec = '<select data-aw="' + x.id + '" style="width:100%;max-width:360px;font:12.5px Calibri,Arial,sans-serif;padding:3px"><option value="">— talep seç —</option>';
+      if (talepler && window.__awApi) {
+        var ay = talepler.filter(function (c) { return window.__awApi.est(x.tesis, c.tesis); }), dg = talepler.filter(function (c) { return ay.indexOf(c) < 0; });
+        sec += (ay.length ? '<optgroup label="' + k(x.tesis) + ' talepleri">' + ay.map(function (c) { return opt(c); }).join("") + "</optgroup>" : '<option value="" disabled>(bu tesiste açık talep yok)</option>') +
+          (dg.length ? '<optgroup label="Diğer tesisler">' + dg.map(function (c) { return opt(c, 1); }).join("") + "</optgroup>" : "");
+      }
+      sec += '<option value="TALEPSIZ">✖ Talep açılmayacak (listeden çıkar, rapora girer)</option><option value="SIL">🗑 Yanlış kayıt (sil)</option></select>';
+      return '<tr><td style="' + AW_ST + ';white-space:nowrap">' + awNoGun(x.gun) + '</td><td style="' + AW_ST + '"><input data-awt="' + x.id + '" value="' + k(x.tesis) + '" style="width:120px;font:bold 12.5px Calibri,Arial,sans-serif;border:1px solid #ddd;padding:2px"></td>' +
+        '<td style="' + AW_ST + '"><textarea data-awi="' + x.id + '" rows="2" style="width:100%;min-width:260px;font:12.5px Calibri,Arial,sans-serif;border:1px solid #ddd;padding:2px;resize:vertical">' + k(x.is) + '</textarea></td><td style="' + AW_ST + ';white-space:nowrap">' + k(x.yapan) + '</td><td style="' + AW_ST + '">' + sec + "</td></tr>";
+    }).join("");
+    e.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:bold;color:#00695C;font-size:17px">💬 ATÖLYE İŞLERİ</div><a href="#" id="__awKapat" style="color:#1F4E78">Kapat</a></div>' +
+      (awDurum.mesaj ? '<div style="margin:6px 0;padding:6px 8px;background:#E8F5E9;border-radius:5px">' + awDurum.mesaj + "</div>" : "") + awDurum.ozet +
+      '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-top:6px;padding:8px;background:#F4F8F7;border-radius:6px"><div><b>1) WhatsApp\'tan ekle</b><div style="font-size:12px;color:#555">"Atölyeler Şefliği" → Dışa aktar → Medya olmadan. Aynı zip tekrar yüklenebilir, aynı iş iki kez eklenmez.</div>' +
+      '<input type="file" id="__awDosya" accept=".zip,.txt" style="margin-top:4px"> ' + awTarihKutu("__awBas", ilk) + " – " + awTarihKutu("__awSon", bugun) + " " + awDugme("__awCikar", "#00695C", "İşleri ekle") + "</div>" +
+      '<div><b>3) Rapor (PDF)</b><div style="margin-top:4px">' + awTarihKutu("__awRBas", bugun - 6) + " – " + awTarihKutu("__awRSon", bugun) + "</div>" + awDugme("__awRapor", "#1F4E78", "📄 PDF") + awDugme("__awBuAy", "#6B7280", "Bu ay") + awDugme("__awGecenAy", "#6B7280", "Geçen ay") + "</div></div>" +
+      '<div style="margin-top:12px"><b>2) Açık işler: ' + acik.length + "</b> " +
+      (talepler ? '<span style="color:#555;font-size:12.5px">· Minerva\'da açık atölye talebi: <b>' + talepler.length + "</b>. Sarı olanlar öneri: kontrol et, yanlışsa değiştir ya da boşalt.</span> " + awDugme("__awYenile", "#6B7280", "↻ Talepleri yenile")
+        : awDugme("__awGetir", "#B26A00", "🔗 Minerva'dan açık talepleri getir")) + "</div>" +
+      (acik.length ? '<div style="max-height:52vh;overflow:auto;margin-top:6px;border:1px solid #E3E6EA;border-radius:6px"><table style="border-collapse:collapse;width:100%"><tr><th style="' + AW_SH + '">Tarih</th><th style="' + AW_SH + '">Tesis</th><th style="' + AW_SH + '">Yapılan iş</th><th style="' + AW_SH + '">Usta</th><th style="' + AW_SH + '">Talep</th></tr>' + satir + "</table></div>" + awDugme("__awKapatSec", "#2E7D32", "✔ Seçilenleri kapat")
+        : '<div style="color:#555;margin-top:6px">Açık iş yok.</div>') +
+      '<div style="font-size:12px;color:#777;margin-top:8px">Listede toplam ' + l.length + " iş (kapanan " + l.filter(function (x) { return x.durum === "kapali"; }).length + ", talepsiz " + l.filter(function (x) { return x.durum === "talepsiz"; }).length + ").</div>";
+    oneri.forEach(function (id, ix) { if (!id) return; var s = e.querySelector('[data-aw="' + acik[ix].id + '"]'); s && (s.value = id, s.style.background = "#FFF4CC", s.title = "Öneri – kontrol et"); });
     document.getElementById("__awKapat").onclick = function () { e.remove(); return false; };
+    Array.prototype.forEach.call(e.querySelectorAll("[data-awt]"), function (t) { t.onchange = function () { awIsGuncelle(t.getAttribute("data-awt"), { tesis: awTr(t.value).trim() }); }; });
+    Array.prototype.forEach.call(e.querySelectorAll("[data-awi]"), function (t) { t.onchange = function () { awIsGuncelle(t.getAttribute("data-awi"), { is: t.value.trim() }); }; });
+    Array.prototype.forEach.call(e.querySelectorAll("[data-aw]"), function (s) { s.onchange = function () { s.style.background = ""; s.title = ""; }; });
     function ay(fark) {
       var d = new Date(); d = new Date(d.getFullYear(), d.getMonth() + fark, 1);
-      var b = Date.UTC(d.getFullYear(), d.getMonth(), 1) / 864e5, s = Date.UTC(d.getFullYear(), d.getMonth() + 1, 0) / 864e5;
-      document.getElementById("__awRBas").outerHTML = awTarihKutu("__awRBas", b); document.getElementById("__awRSon").outerHTML = awTarihKutu("__awRSon", s);
+      document.getElementById("__awRBas").outerHTML = awTarihKutu("__awRBas", Date.UTC(d.getFullYear(), d.getMonth(), 1) / 864e5);
+      document.getElementById("__awRSon").outerHTML = awTarihKutu("__awRSon", Date.UTC(d.getFullYear(), d.getMonth() + 1, 0) / 864e5);
     }
     document.getElementById("__awBuAy").onclick = function () { ay(0); };
     document.getElementById("__awGecenAy").onclick = function () { ay(-1); };
@@ -861,58 +932,91 @@ D.getElementById('tk_go').onclick=async function(){
       if (b == null || s == null || s < b) { alert("Tarih aralığını kontrol et."); return; }
       try {
         var buf = await f.arrayBuffer(), metin = /\.zip$/i.test(f.name) ? await awZipMetin(buf) : new TextDecoder().decode(buf);
-        awSonucEkrani(awCikar(metin, b, s), b, s);
+        var r = awCikar(metin, b, s), x = awIslerEkle(r);
+        awDurum.mesaj = awNoGun(b) + (s !== b ? " – " + awNoGun(s) : "") + ": <b>" + x.ek + "</b> yeni iş eklendi" + (x.ayni ? ", <b>" + x.ayni + "</b> iş zaten listedeydi" : "") + ".";
+        awDurum.ozet = awOzet(r);
+        awAna();
       } catch (x) { alert("Dosya okunamadı: " + x.message); }
     };
+    var getir = async function () {
+      var b = this; b.disabled = true; window.__awTalep = null;
+      try {
+        var api = await awMinerva();
+        await awTalepler(api, function (i, n) { b.textContent = "Talepler okunuyor… " + i + " / " + n; });
+        awAna();
+      } catch (x) { b.disabled = false; b.textContent = "🔗 Minerva'dan açık talepleri getir"; alert("Talepler alınamadı: " + x.message); }
+    };
+    var g1 = document.getElementById("__awGetir"); g1 && (g1.onclick = getir);
+    var g2 = document.getElementById("__awYenile"); g2 && (g2.onclick = getir);
+    var ks = document.getElementById("__awKapatSec"); ks && (ks.onclick = function () { awKapat(e, acik); });
+    var uk = document.getElementById("__awUKaydet"); uk && (uk.onclick = awUstaKaydet);
+    var oz = document.getElementById("__awOzetKapat"); oz && (oz.onclick = function () { awDurum.ozet = ""; awAna(); return false; });
   }
 
-  function awSonucEkrani(r, b, s) {
-    var e = awKutu(), k = kacir, bil = Object.keys(r.bilinmeyen);
+  async function awKapat(e, acik) {
+    var sec = [], kul = {}, hata = "";
+    Array.prototype.forEach.call(e.querySelectorAll("[data-aw]"), function (s) {
+      if (!s.value) return;
+      var x = acik.filter(function (z) { return z.id === s.getAttribute("data-aw"); })[0]; if (!x) return;
+      if (s.value === "TALEPSIZ" || s.value === "SIL") { sec.push({ x: x, d: s.value }); return; }
+      if (kul[s.value]) hata = "Aynı talep iki farklı işe seçilmiş, kontrol et."; kul[s.value] = 1;
+      sec.push({ x: x, c: (window.__awTalep || []).filter(function (c) { return c.id === s.value; })[0] });
+    });
+    if (hata) { alert(hata); return; }
+    if (!sec.length) { alert("Hiç seçim yapılmadı."); return; }
+    var kapanacak = sec.filter(function (z) { return z.c; }).length;
+    if (kapanacak && !confirm(kapanacak + " talep Minerva'da sonuçlandırılacak. Devam edilsin mi?")) return;
+    var api = kapanacak ? await awMinerva() : null, sonuc = [];
+    for (var i = 0; i < sec.length; i++) {
+      var z = sec[i];
+      if (!z.c) { awIsGuncelle(z.x.id, { durum: z.d === "SIL" ? "silindi" : "talepsiz" }); sonuc.push({ z: z, d: z.d === "SIL" ? "Silindi" : "Talepsiz kapatıldı", renk: "#555" }); continue; }
+      e.innerHTML = '<div style="font-weight:bold;color:#00695C">Kapatılıyor… ' + (i + 1) + " / " + sec.length + "</div><div>" + z.c.fis + " – " + kacir(z.x.is) + '</div><div style="color:#555;font-size:12.5px;margin-top:6px">Bitene kadar bu sayfayı kapatma.</div>';
+      var rs;
+      try { rs = await api.kapat(z.c.id, z.x.is + " (" + z.x.yapan + ")"); } catch (x) { rs = { durum: "hata", not: x.message }; }
+      if (rs.durum !== "tamam" && rs.durum !== "zaten" && (await api.statu(z.c.id)) === "T") rs = { durum: "tamam" };
+      if (rs.durum === "tamam" || rs.durum === "zaten") {
+        awIsGuncelle(z.x.id, { durum: "kapali", fis: z.c.fis, tid: z.c.id, kapanis: awBugun() });
+        (window.__snKapali = window.__snKapali || {})[z.c.id] = 1;
+        window.__awTalep = (window.__awTalep || []).filter(function (c) { return c.id !== z.c.id; });
+      }
+      sonuc.push({ z: z, d: rs.durum === "tamam" ? "✔ Sonuçlandırıldı" : rs.durum === "zaten" ? "Zaten kapalıydı" : "✖ " + (rs.not || "Hata"), renk: rs.durum === "tamam" ? "#2E7D32" : rs.durum === "zaten" ? "#B26A00" : "#C00000" });
+    }
+    awDurum.mesaj = '<table style="border-collapse:collapse;width:100%">' + sonuc.map(function (s) {
+      return '<tr><td style="' + AW_ST + '">' + kacir(s.z.x.tesis) + " – " + kacir(s.z.x.is) + '</td><td style="' + AW_ST + ';font-weight:bold">' + (s.z.c ? s.z.c.fis : "–") + '</td><td style="' + AW_ST + ";color:" + s.renk + ';font-weight:bold">' + s.d + "</td></tr>";
+    }).join("") + "</table>";
+    awAna();
+  }
+
+  function awOzet(r) {
+    var k = kacir, bil = Object.keys(r.bilinmeyen);
     function blok(baslik, renk, liste, f) {
       if (!liste.length) return "";
-      return '<div style="margin-top:10px;font-weight:bold;color:' + renk + '">' + baslik + " (" + liste.length + ')</div><ul style="margin:4px 0;padding-left:20px;font-size:13px">' +
-        liste.map(function (x) { return "<li>" + f(x) + "</li>"; }).join("") + "</ul>";
+      return '<div style="margin-top:6px;font-weight:bold;color:' + renk + '">' + baslik + " (" + liste.length + ')</div><ul style="margin:2px 0;padding-left:20px;font-size:12.5px">' + liste.map(function (x) { return "<li>" + f(x) + "</li>"; }).join("") + "</ul>";
     }
     var kim = function (x) { return k(x.usta ? x.usta.ad : x.kim); };
-    e.innerHTML = '<div style="font-weight:bold;color:#00695C;font-size:16px">💬 ATÖLYE İŞLERİ – ' + awNoGun(b) + (s !== b ? " – " + awNoGun(s) : "") + "</div>" +
-      '<div style="margin:4px 0">Bulunan iş: <b>' + r.sayi + '</b>. Listeyi burada düzeltebilirsin; arşive düzelttiğin hâli kaydedilir.</div>' +
-      (bil.length ? '<div style="margin:8px 0;padding:8px;border:1px solid #C00000;border-radius:6px;background:#FFF4F4"><b style="color:#C00000">Tanınmayan gönderen (' + bil.length + ")</b> – ustayı ve atölyesini yaz, Kaydet'e bas, sonra listeyi yeniden çıkar:" +
-        bil.map(function (n, i) {
-          return '<div style="margin-top:6px">' + k(r.bilinmeyen[n]) + ' → <input id="__awUA' + i + '" placeholder="Usta (ör. B.BAYIR)" style="' + AW_GIRIS + ';width:150px"> <input id="__awUT' + i + '" list="__awAtList" placeholder="Atölye" style="' + AW_GIRIS + ';width:170px"></div>';
-        }).join("") + '<datalist id="__awAtList">' + AW_ATOLYELER.map(function (a) { return '<option value="' + a + '">'; }).join("") + "</datalist>" + awDugme("__awUKaydet", "#C00000", "Ustaları kaydet") + "</div>" : "") +
-      '<textarea id="__awListe" style="width:100%;box-sizing:border-box;height:300px;font:12px Consolas,monospace;padding:8px;border:1px solid #999;border-radius:5px;white-space:pre;overflow-wrap:normal">' + k(awListeMetni(r)) + "</textarea>" +
-      awDugme("__awKopya", "#1F4E78", "📋 Kopyala") + awDugme("__awArsivle", "#2E7D32", "💾 Arşive kaydet") + awDugme("__awGeri", "#6B7280", "Geri") +
+    var h = (bil.length ? '<div style="margin:6px 0;padding:8px;border:1px solid #C00000;border-radius:6px;background:#FFF4F4"><b style="color:#C00000">Tanınmayan gönderen (' + bil.length + ")</b> – ustayı ve atölyesini yaz, kaydet:" +
+        bil.map(function (n, i) { return '<div style="margin-top:6px" data-awk="' + k(n) + '">' + k(r.bilinmeyen[n]) + ' → <input id="__awUA' + i + '" placeholder="Usta (ör. B.BAYIR)" style="' + AW_GIRIS + ';width:150px"> <input id="__awUT' + i + '" list="__awAtList" placeholder="Atölye" style="' + AW_GIRIS + ';width:170px"></div>'; }).join("") +
+        '<datalist id="__awAtList">' + AW_ATOLYELER.map(function (a) { return '<option value="' + a + '">'; }).join("") + "</datalist>" + awDugme("__awUKaydet", "#C00000", "Ustaları kaydet") + "</div>" : "") +
       blok("Kontrol et", "#B26A00", r.kontrol, function (x) { return awNoGun(x.gun) + " – " + k(x.metin) + " <i>(" + k(x.not) + ")</i>"; }) +
-      blok("Tekrarlar", "#B26A00", r.tekrar, function (x) { return awNoGun(x.gun) + " – " + k(x.metin) + " <i>(" + k(x.tur) + ")</i>"; }) +
-      blok("Listeye almadığım işler (bitmemiş)", "#555", r.bitmedi, function (x) { return awNoGun(x.gun) + " – " + kim(x) + ": " + k(x.ham); }) +
+      blok("Tekrar olabilir", "#B26A00", r.tekrar, function (x) { return awNoGun(x.gun) + " – " + k(x.metin) + " <i>(" + k(x.tur) + ")</i>"; }) +
+      blok("Eklenmeyen işler (bitmemiş)", "#555", r.bitmedi, function (x) { return awNoGun(x.gun) + " – " + kim(x) + ": " + k(x.ham); }) +
       blok("İş olmayan mesajlar", "#888", r.atlanan, function (x) { return awNoGun(x.gun) + " – " + kim(x) + ": " + k(x.ham); });
-    document.getElementById("__awGeri").onclick = function () { awAna(); };
-    document.getElementById("__awKopya").onclick = function () {
-      var t = document.getElementById("__awListe"); t.select();
-      try { navigator.clipboard.writeText(t.value); } catch (x) { document.execCommand("copy"); }
-      this.textContent = "Kopyalandı ✓";
-    };
-    document.getElementById("__awArsivle").onclick = function () {
-      var l = awListeOku(document.getElementById("__awListe").value);
-      if (!l.length) { alert("Listede BEKLEYEN satırı yok."); return; }
-      var x = awArsivKaydet(l);
-      awAna("Arşive <b>" + x.ek + "</b> iş eklendi" + (x.ayni ? ", <b>" + x.ayni + "</b> iş zaten arşivdeydi" : "") + ". Arşivde toplam " + x.toplam + " iş.");
-    };
-    var uk = document.getElementById("__awUKaydet");
-    if (uk) uk.onclick = function () {
-      var ayar = window.__TP_AYAR || {}, us = ayar.atolyeUstalar = ayar.atolyeUstalar || {}, n = 0;
-      bil.forEach(function (key, i) {
-        var ad = awTr(document.getElementById("__awUA" + i).value).trim(), at = awTr(document.getElementById("__awUT" + i).value).trim();
-        if (ad) { us[key] = { ad: ad, atolye: at }; n++; }
-      });
-      if (!n) { alert("En az bir usta adı yaz."); return; }
-      window.__TP_AYAR = ayar; localStorage.setItem(AYAR_ANAHTAR, JSON.stringify(ayar));
-      alert(n + " usta kaydedildi. Listeyi yeniden çıkar."); awAna();
-    };
+    return h ? '<details open style="margin:6px 0;padding:6px 8px;border:1px solid #E3E6EA;border-radius:6px"><summary style="cursor:pointer;font-weight:bold">Son eklemenin notları</summary>' + h + '<div style="text-align:right"><a href="#" id="__awOzetKapat" style="color:#1F4E78;font-size:12px">Notları gizle</a></div></details>' : "";
+  }
+  function awUstaKaydet() {
+    var ayar = window.__TP_AYAR || {}, us = ayar.atolyeUstalar = ayar.atolyeUstalar || {}, yeni = {}, n = 0;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-awk]"), function (d, i) {
+      var key = d.getAttribute("data-awk"), ad = awTr(document.getElementById("__awUA" + i).value).trim(), at = awTr(document.getElementById("__awUT" + i).value).trim();
+      if (ad) { us[key] = { ad: ad, atolye: at }; yeni[key] = us[key]; n++; }
+    });
+    if (!n) { alert("En az bir usta adı yaz."); return; }
+    window.__TP_AYAR = ayar; localStorage.setItem(AYAR_ANAHTAR, JSON.stringify(ayar));
+    var l = awIsler(); l.forEach(function (x) { if (x.kimA && yeni[x.kimA]) { x.yapan = yeni[x.kimA].ad; x.atolye = yeni[x.kimA].atolye; } }); awIslerYaz(l);
+    awDurum.ozet = ""; awDurum.mesaj = n + " usta kaydedildi, listedeki işleri güncellendi."; awAna();
   }
 
-  window.__tpAtolyeWA = function () { awAna(); };
-  window.__tpAtolyeWA_test = { cikar: awCikar, liste: awListeMetni, oku: awListeOku, zip: awZipMetin, rapor: awRaporHtml, arsivKaydet: awArsivKaydet };
+  window.__tpAtolyeWA = function () { awDurum = { mesaj: "", ozet: "" }; awAna(); };
+  window.__tpAtolyeWA_test = { cikar: awCikar, ekle: awIslerEkle, isler: awIsler, zip: awZipMetin, rapor: awRaporHtml, oneri: awOneri };
 
   /* MİNERVA (mevcut/minerva_yer_imi.js, birebir) */
   function minervaCalistir() {
@@ -1038,7 +1142,7 @@ function GA(u,geri){var a=GAO(),ks=Object.keys(a).sort(function(x,y){return GTS(
  Array.prototype.forEach.call(document.querySelectorAll("[data-gi]"),function(x){x.onclick=function(){GI(a[x.getAttribute("data-gi")]);return!1}});
  Array.prototype.forEach.call(document.querySelectorAll("[data-gs]"),function(x){x.onclick=function(){var k=x.getAttribute("data-gs");confirm(k.replace(/_/g,".")+" tarihli günlük liste silinsin mi?")&&(delete a[k],GAY(a),GA(u,geri));return!1}});
  var g=document.getElementById("__snGaGeri");g&&(g.onclick=geri)}
-async function w(){var e,t,u=function(){var e=document.getElementById("__snPanel");return e&&e.remove(),(e=document.createElement("div")).id="__snPanel",e.style.cssText="position:fixed;top:16px;right:16px;z-index:2147483647;background:#fff;border:2px solid #2E7D32;border-radius:8px;padding:14px 18px;font:14px Calibri,Arial,sans-serif;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.25);width:min(820px, calc(100vw - 32px));box-sizing:border-box;line-height:1.45",document.body.appendChild(e),function(t){e.innerHTML='<div style="font-weight:bold;color:#2E7D32;margin-bottom:6px">SONUÇLANDIR</div>'+t+'<div style="text-align:right;margin-top:8px"><a href="#" id="__snKapat" style="color:#2E7D32">Kapat</a></div>',document.getElementById("__snKapat").onclick=function(){return e.remove(),!1}}}(),d=s(window.top)||s(window),p=new URLSearchParams;if(d){var A=d.document.forms.FRM_FILT;e=A.action,Array.prototype.forEach.call(A.elements,function(e){e.name&&p.set(e.name,e.value)})}else{var E=c(window.top)||c(window);if(!E)return void u("Minerva oturumu bulunamadı.<br>Önce Minerva'ya giriş yapın, sonra yer imine tekrar tıklayın.");e=location.origin+"/pls/ple/SVA00_V5_BRW";var y=new Date;y.setFullYear(y.getFullYear()-1);var k={PSID:E,PMODUL:"CRAS",PMODULKEY:"A0420",CALLFROM:"",PSCRMODE:"WIN_NOTRA",POBJ_ARG:"OWN",PSPECIAL:"",PDAY:"",WINUPD_FID:"",WINUPD_FUNC:"",WINUPD_TIP:"",PTECH_TITLE:"",PDATE_PER:"E",PDATE_B:m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear(),PDATE_S:(t=new Date,m(t.getDate())+"/"+m(t.getMonth()+1)+"/"+t.getFullYear())};Object.keys(k).forEach(function(e){p.set(e,k[e])})}var L={PDATE_PER:"E",PDATE_B:function(){var y=new Date;y.setFullYear(y.getFullYear()-1);return m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear()}(),PDATE_S:function(){var y=new Date;return m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear()}(),PTYPE:"A",PSERVICE_TYPE:"*",PM_YAA07:"*",PM_SVT10:"13",PSDB00_TYPE:"*",PSVT03:"*",PSVT01:"*",PM_OWNER:"",PM_SORUMLU:"",PTESLIM_PER:"E",PTESLIM_B:"",PTESLIM_S:"",PSRCTIP:"B",PSRCKEY:"",PORDERBY:"AU"};Object.keys(L).forEach(function(e){p.set(e,L[e])});var N=p.get("PSID")||"",w=e.replace(/SVA00_V5_BRW.*$/i,"")+"SVA00_01_SCR?PSID="+N+"&PMODUL=CRAS&PMODULKEY=A042030&PSCRMODE=MASTER_WIN&V_ID=";try{var P=d&&/zsrc\s*=\s*"([^"]*V_ID=)"/.exec(String(d.codeedit));P&&(w=P[1])}catch(e){}var O={};async function _(e){if(O[e])return O[e];try{var t=await fetch(w+e,{credentials:"same-origin"});O[e]=function(e){for(var t=(new DOMParser).parseFromString(e,"text/html").querySelectorAll("*"),r="",i={aciklama:"",talimat:"",isyeri:""},s=0;s<t.length;s++){var c=t[s],u=c.tagName;if("TEXTAREA"===u)"A"!==r||i.aciklama?"T"!==r||i.talimat||(i.talimat=a(c.value||c.textContent),r=""):(i.aciklama=a(c.value||c.textContent),r="");else if("SELECT"===u||"INPUT"===u){var d=(c.getAttribute("type")||"text").toLowerCase();"Y"!==r||i.isyeri||"SELECT"!==u&&"text"!==d||(i.isyeri=l(c,e),r="")}else{var f=n(0===c.children.length||/^(TD|TH|LEGEND|LABEL)$/.test(u)?c.textContent:o(c)).replace(/\s*:$/,"");"AÇIKLAMA"===f?r="A":"SERVİS TALİMATI"===f?r="T":"İŞ YERİ"===f&&(r="Y")}}var m=function(e){return!e||e.replace(/[\s.\-_,]/g,"").length<3};return i.formAciklama=i.aciklama,m(i.aciklama)&&(i.aciklama=m(i.talimat)?"":i.talimat),i}(r(await t.arrayBuffer(),t.headers.get("content-type")))}catch(t){O[e]={aciklama:"",talimat:"",isyeri:""}}return O[e]}async function ESL(){var ar=[];for(var a=0;a<3;a++){var o=new URLSearchParams(p.toString());o.set("PSTATU",["A","B","C"][a]);o.set("PSATIR","500");for(var s=1;s<20;s++){o.set("PGBEG",String(s));var c=await fetch(e,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:o.toString()}),q=i(r(await c.arrayBuffer(),c.headers.get("content-type")));if(!q.satirlar.length)break;if((ar=ar.concat(q.satirlar)).filter(function(z){return z.statu===q.satirlar[0].statu}).length>=q.toplam)break}}
+async function w(){var e,t,u=function(){var e=document.getElementById("__snPanel");return e&&e.remove(),(e=document.createElement("div")).id="__snPanel",e.style.cssText="position:fixed;top:16px;right:16px;z-index:2147483647;background:#fff;border:2px solid #2E7D32;border-radius:8px;padding:14px 18px;font:14px Calibri,Arial,sans-serif;color:#111;box-shadow:0 4px 18px rgba(0,0,0,.25);width:min(820px, calc(100vw - 32px));box-sizing:border-box;line-height:1.45",document.body.appendChild(e),function(t){e.innerHTML='<div style="font-weight:bold;color:#2E7D32;margin-bottom:6px">SONUÇLANDIR</div>'+t+'<div style="text-align:right;margin-top:8px"><a href="#" id="__snKapat" style="color:#2E7D32">Kapat</a></div>',document.getElementById("__snKapat").onclick=function(){return e.remove(),!1}}}(),d=s(window.top)||s(window),p=new URLSearchParams;if(d){var A=d.document.forms.FRM_FILT;e=A.action,Array.prototype.forEach.call(A.elements,function(e){e.name&&p.set(e.name,e.value)})}else{var E=c(window.top)||c(window);if(!E)return void u("Minerva oturumu bulunamadı.<br>Önce Minerva'ya giriş yapın, sonra yer imine tekrar tıklayın.");e=location.origin+"/pls/ple/SVA00_V5_BRW";var y=new Date;y.setFullYear(y.getFullYear()-1);var k={PSID:E,PMODUL:"CRAS",PMODULKEY:"A0420",CALLFROM:"",PSCRMODE:"WIN_NOTRA",POBJ_ARG:"OWN",PSPECIAL:"",PDAY:"",WINUPD_FID:"",WINUPD_FUNC:"",WINUPD_TIP:"",PTECH_TITLE:"",PDATE_PER:"E",PDATE_B:m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear(),PDATE_S:(t=new Date,m(t.getDate())+"/"+m(t.getMonth()+1)+"/"+t.getFullYear())};Object.keys(k).forEach(function(e){p.set(e,k[e])})}var L={PDATE_PER:"E",PDATE_B:function(){var y=new Date;y.setFullYear(y.getFullYear()-1);return m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear()}(),PDATE_S:function(){var y=new Date;return m(y.getDate())+"/"+m(y.getMonth()+1)+"/"+y.getFullYear()}(),PTYPE:"A",PSERVICE_TYPE:"*",PM_YAA07:"*",PM_SVT10:"13",PSDB00_TYPE:"*",PSVT03:"*",PSVT01:"*",PM_OWNER:"",PM_SORUMLU:"",PTESLIM_PER:"E",PTESLIM_B:"",PTESLIM_S:"",PSRCTIP:"B",PSRCKEY:"",PORDERBY:"AU"};Object.keys(L).forEach(function(e){p.set(e,L[e])});var N=p.get("PSID")||"",w=e.replace(/SVA00_V5_BRW.*$/i,"")+"SVA00_01_SCR?PSID="+N+"&PMODUL=CRAS&PMODULKEY=A042030&PSCRMODE=MASTER_WIN&V_ID=";try{var P=d&&/zsrc\s*=\s*"([^"]*V_ID=)"/.exec(String(d.codeedit));P&&(w=P[1])}catch(e){}var O={};if(window.__snApi){var __p=document.getElementById("__snPanel");__p&&__p.remove();window.__snApi({liste:ESL,form:_,tesis:f,kapat:function(id,s){return h(w,{id:id,sonuc:s})},statu:ESD,tarih:v,est:EST});return}async function _(e){if(O[e])return O[e];try{var t=await fetch(w+e,{credentials:"same-origin"});O[e]=function(e){for(var t=(new DOMParser).parseFromString(e,"text/html").querySelectorAll("*"),r="",i={aciklama:"",talimat:"",isyeri:""},s=0;s<t.length;s++){var c=t[s],u=c.tagName;if("TEXTAREA"===u)"A"!==r||i.aciklama?"T"!==r||i.talimat||(i.talimat=a(c.value||c.textContent),r=""):(i.aciklama=a(c.value||c.textContent),r="");else if("SELECT"===u||"INPUT"===u){var d=(c.getAttribute("type")||"text").toLowerCase();"Y"!==r||i.isyeri||"SELECT"!==u&&"text"!==d||(i.isyeri=l(c,e),r="")}else{var f=n(0===c.children.length||/^(TD|TH|LEGEND|LABEL)$/.test(u)?c.textContent:o(c)).replace(/\s*:$/,"");"AÇIKLAMA"===f?r="A":"SERVİS TALİMATI"===f?r="T":"İŞ YERİ"===f&&(r="Y")}}var m=function(e){return!e||e.replace(/[\s.\-_,]/g,"").length<3};return i.formAciklama=i.aciklama,m(i.aciklama)&&(i.aciklama=m(i.talimat)?"":i.talimat),i}(r(await t.arrayBuffer(),t.headers.get("content-type")))}catch(t){O[e]={aciklama:"",talimat:"",isyeri:""}}return O[e]}async function ESL(){var ar=[];for(var a=0;a<3;a++){var o=new URLSearchParams(p.toString());o.set("PSTATU",["A","B","C"][a]);o.set("PSATIR","500");for(var s=1;s<20;s++){o.set("PGBEG",String(s));var c=await fetch(e,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:o.toString()}),q=i(r(await c.arrayBuffer(),c.headers.get("content-type")));if(!q.satirlar.length)break;if((ar=ar.concat(q.satirlar)).filter(function(z){return z.statu===q.satirlar[0].statu}).length>=q.toplam)break}}
  var tek={};return ar.filter(function(z){return!tek[z.id]&&(tek[z.id]=1)&&!(window.__snKapali&&window.__snKapali[z.id])})}
 function ESG(geri){var b=document.getElementById("__esGeri");b&&(b.onclick=geri)}
 function EST(a,b){if(a===b)return 2;var w1=function(s){return(n(s).match(/^[A-ZÇĞİÖŞÜ]+/)||[""])[0]},x1=w1(a);return x1.length>=4&&x1===w1(b)?1:0}
@@ -1099,6 +1203,7 @@ var D=b();try{localStorage.removeItem("__atolyeMinervaBekleyenIsler")}catch(e){}
     var b = dugme("__tpSatBtn", "#B26A00", "🧾 Satınalma Excel", "Firma bazlı aylık satınalma talebi Excel'leri", function () { window.__tpSatinalma(); }, m);
     var tk = dugme("__tpTkBtn", "#072A5C", "📦 Toplu Kalem Ekle", "Açık satınalma talebine Excel'den kalemleri toplu gir", function () { window.__tpTopluKalem(); }, m);
     var wa = dugme("__tpWaBtn", "#00695C", "💬 Atölye İşleri", "WhatsApp'tan iş listesi, arşiv ve PDF rapor", function () { window.__tpAtolyeWA(); }, m);
+    window.__mnvSnAc = (document.getElementById("__mnvSn") || {}).onclick; ["__mnvSn", "__mnvGa"].forEach(function (i) { var x = document.getElementById(i); x && (x.style.display = "none"); });
     var ay = document.createElement("a");
     ay.href = "#";
     ay.id = "__tpAyarLink";
