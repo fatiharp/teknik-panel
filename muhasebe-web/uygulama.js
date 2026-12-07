@@ -1320,7 +1320,7 @@ SAYFALAR.mesai = function () {
   $("#icerik").innerHTML =
     '<div class="ust"><h1>Mesai Takibi</h1>' +
     '<div style="display:flex;align-items:center;gap:6px"><button id="mOnce" title="Önceki ay">‹</button><b style="min-width:120px;text-align:center">' + AYLAR[a - 1] + " " + y + '</b><button id="mSonra" title="Sonraki ay">›</button></div>' +
-    '<button class="ana" id="mExcel" style="margin-left:auto">📄 Excel\'e aktar</button></div>' +
+    '<button id="mWa" style="margin-left:auto">📱 WhatsApp\'ta paylaş</button><button class="ana" id="mExcel">📄 Excel\'e aktar</button></div>' +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="mGrup">' +
     '<button data-g=""' + (!mesaiGrup ? ' class="secili"' : "") + ">Tümü (" + aktifHepsi.length + ")</button>" +
     GRUPLAR.filter(g => aktifHepsi.some(p => sirketKlasoru(p) === g[0])).map(g => '<button data-g="' + g[0] + '"' + (mesaiGrup === g[0] ? ' class="secili"' : "") + ">" + g[1] + " (" + aktifHepsi.filter(p => sirketKlasoru(p) === g[0]).length + ")</button>").join("") +
@@ -1342,7 +1342,50 @@ SAYFALAR.mesai = function () {
   $$("#icerik .mh").forEach(td => td.onclick = () => mesaiHucrePencere(+td.dataset.p, td.dataset.t));
   $$("#icerik .mg").forEach(th => th.onclick = () => mesaiGunPencere(th.dataset.t));
   $("#mExcel").onclick = mesaiExcel;
+  $("#mWa").onclick = mesaiPaylasPencere;
 };
+/* Hafta sonu mesai listesini WhatsApp'ta paylaş (2026-12-07, Fatih: Atölye'de her atölye sorumlusu gruba elle yazıyordu).
+   Planlı + geldi kayıtlarından tarih tarih, atölye (personel.bina) ya da şirket başlıklı tek tip mesaj; düzenlenebilir, kopyala / wa.me. */
+function mesaiAdYaz(ad) {   // "MURAT ACAR" → "Murat ACAR"
+  const p = String(ad || "").trim().split(/\s+/);
+  return p.map((k, i) => i === p.length - 1 ? trBuyuk(k) : trBuyuk(k.charAt(0)) + trKucuk(k.slice(1))).join(" ");
+}
+function mesaiPaylasPencere() {
+  const bg = tarihNesne(bugun()), g = bg.getDay();
+  const cmt = gunEkle(bugun(), g === 0 ? -1 : 6 - g);   // bu haftanın cumartesisi (pazar günü açılırsa dünkü)
+  const grupAd = p => trBuyuk((p.bina || "").trim()) || ((GRUPLAR.find(x => x[0] === sirketKlasoru(p)) || ["", "DİĞER"])[1]);
+  const gruplar = [...new Set(V.personel.filter(p => p.aktif !== false).map(grupAd))].sort((a, b) => a.localeCompare(b, "tr"));
+  pencereAc('<h2>📱 Mesai listesini WhatsApp\'ta paylaş</h2><div class="not" style="margin-bottom:8px">Mesai tablosunda 📋 Planlı ya da ✔ Geldi işaretli olanlar listelenir. Metni düzenleyebilirsin.</div>' +
+    '<div class="form" style="grid-template-columns:repeat(3,1fr)"><div><label>Başlangıç</label><input type="date" id="mwB" value="' + cmt + '"></div><div><label>Bitiş</label><input type="date" id="mwS" value="' + gunEkle(cmt, 1) + '"></div>' +
+    '<div><label>Atölye / bölüm</label><select id="mwG"><option value="">Hepsi</option>' + gruplar.map(x => "<option>" + esc(x) + "</option>").join("") + "</select></div></div>" +
+    '<textarea id="mwMetin" style="width:100%;height:300px;box-sizing:border-box;margin-top:10px;font:13px Consolas,monospace;border:1px solid #9aa9b8;border-radius:6px;padding:8px"></textarea>' +
+    '<div class="pencere-alt"><button id="mwKapat">Kapat</button><button id="mwKopya">📋 Kopyala</button><button class="ana" id="mwWa">📱 WhatsApp\'ta paylaş</button></div>');
+  const yap = () => {
+    const bas = $("#mwB").value, bit = $("#mwS").value || bas, sec = $("#mwG").value;
+    const l = V.mesai.filter(m => m.tarih >= bas && m.tarih <= bit && (m.durum === "plan" || m.durum === "geldi"))
+      .map(m => ({ m, p: personelBul(m.personelId) })).filter(x => x.p && (!sec || grupAd(x.p) === sec));
+    if (!l.length) { $("#mwMetin").value = "Bu tarihlerde planlı mesai yok. Mesai tablosunda kişilere 📋 Planlı işaretle."; return; }
+    const tarihler = [...new Set(l.map(x => x.m.tarih))].sort();
+    let t = "📋 *HAFTA SONU MESAİ LİSTESİ*" + (sec ? "\n🔧 *" + sec + "*" : "") + "\n";
+    tarihler.forEach(tr => {
+      const d = tarihNesne(tr), gunL = l.filter(x => x.m.tarih === tr);
+      t += "\n📅 *" + goster(tr) + " " + trBuyuk(GUNLER[d.getDay()]) + "*" + (tatilKume.has(tr) ? " (resmi tatil)" : "") + "\n";
+      const gr = [...new Set(gunL.map(x => grupAd(x.p)))].sort((a, b) => a.localeCompare(b, "tr"));
+      gr.forEach(gAd => {
+        const kisiler = gunL.filter(x => grupAd(x.p) === gAd).sort((a, b) => a.p.ad.localeCompare(b.p.ad, "tr"));
+        if (!sec) t += "🔧 " + gAd + " (" + kisiler.length + ")\n";
+        kisiler.forEach((x, i) => { t += (i + 1) + ". " + mesaiAdYaz(x.p.ad) + (+x.m.saat && +x.m.saat !== MESAI_SAAT ? " (" + sayi(x.m.saat) + " saat)" : "") + "\n"; });
+      });
+      t += "Toplam: " + gunL.length + " kişi\n";
+    });
+    $("#mwMetin").value = t.trim();
+  };
+  ["mwB", "mwS", "mwG"].forEach(id => $("#" + id).onchange = yap);
+  yap();
+  $("#mwKapat").onclick = pencereKapat;
+  $("#mwKopya").onclick = () => panoyaKopyala($("#mwMetin").value);
+  $("#mwWa").onclick = () => { const t = $("#mwMetin").value.trim(); if (t) window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); };
+}
 async function mesaiYaz(pid, t, durum, saat, not) {
   const i = V.mesai.findIndex(m => m.personelId === pid && m.tarih === t);
   if (!durum) { if (i >= 0) V.mesai.splice(i, 1); return; }
