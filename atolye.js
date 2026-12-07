@@ -592,7 +592,7 @@ D.getElementById('tk_go').onclick=async function(){
   /* ---------- kelimeler ---------- */
   var AW_BITTI = /(yap[ıi]ld[ıi]|edildi|ettirildi|de[ğg]i[şs]tirildi|de[ğg]i[şs]ti|giderildi|boyand[ıi]|kaynat[ıi]ld[ıi]|kaynatıldi|g[öo]nderildi|s[öo]k[üu]ld[üu]|s[öo]k[üu]m[üu] yap|sabitlendi|geni[şs]letildi|k[üu][çc][üu]lt[üu]ld[üu]|tak[ıi]ld[ıi]|monte edildi|bitti|tamamland[ıi]|kesildi|b[üu]k[üu]ld[üu]|onar[ıi]ld[ıi]|temizlendi|[çc]ekildi|yenilendi|d[üu]zeltildi|ayarland[ıi]|cilaland[ıi]|d[öo][şs]endi|dikildi|kolilendi|tamir edildi|teslim edildi|yerle[şs]tirildi|bak[ıi]m[ıi] yap|imal edildi|boyand)/i;
   var AW_BITMEDI = /(yap[ıi]l[ıi]yor|ba[şs]land[ıi]|ba[şs]lan[ıi]ld[ıi]|i[şs]leme al[ıi]n|devam ed|yap[ıi]lacak|edilecek|beklen|bekliyor|gerekiyor|gerekli|laz[ıi]m|yar[ıi]n|sonra yap)/i;
-  var AW_DEVAM = /^(tamir|bak[ıi]m|test|de[ğg]i[şs]en|ve |ayr[ıi]ca|par[çc]a)/i; // önceki işin devamı olan satır
+  var AW_DEVAM = /^(tamir|bak[ıi]m|test|de[ğg]i[şs]en|ve |ayr[ıi]ca|par[çc]a|kuru|buhar|yenisi|idareten|not )/i; // önceki işin devamı olan satır
   var AW_BOS = /^(<[^>]*>|bu mesaj silindi|this message was deleted|null|‎?görüntü dahil edilmedi)$/i;
 
   function awSatirTemiz(s) {
@@ -683,14 +683,14 @@ D.getElementById('tk_go').onclick=async function(){
   /* Satırları tek işe çevir. "Altınboynuz 2 adet / Arnavutköy 1 adet / Haliç 1 adet mama sandalyesinin tamiri yapıldı"
      gibi tesis tesis adet yazılmış mesajı her tesis için ayrı işe böler. */
   function awBol(satirlar) {
-    var son = satirlar[satirlar.length - 1], m = /^(.*?\d+\s*adet)\s+(.{6,})$/i.exec(son);
-    if (satirlar.length > 1 && m && satirlar.slice(0, -1).every(function (s) { return /\d+\s*adet\s*$/i.test(s) && !awTesis(s).genel; }) && !awTesis(m[1]).genel)
-      return satirlar.slice(0, -1).concat([m[1]]).map(function (s) { return s + " " + m[2]; });
     var birlesik = satirlar[0];
     for (var i = 1; i < satirlar.length; i++) {
       var s = satirlar[i];
       birlesik = AW_DEVAM.test(s) ? birlesik.replace(/[.\s]+$/, "") + ", " + s.charAt(0).toLocaleLowerCase("tr-TR") + s.slice(1) : birlesik + " " + s;
     }
+    var parca = [], kalan = birlesik, m;
+    while ((m = /^\s*([^\d]{3,60}?\s\d+\s*adet)\s+/i.exec(kalan)) && !awTesis(m[1]).genel) { parca.push(m[1]); kalan = kalan.slice(m[0].length); }
+    if (parca.length > 1 && kalan.trim().length >= 6) return parca.map(function (p) { return p + " " + kalan; });
     return [birlesik];
   }
 
