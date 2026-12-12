@@ -34,7 +34,9 @@
     <div class="mgrup">Tesis ve evrak</div>
     <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
     <a href="#cihaz" data-sayfa="cihaz" id="menuCihaz" hidden>🔌 Cihazlar</a>
+    <a href="#tamir" data-sayfa="tamir" id="menuTamir" hidden>🔧 Tamir Takip</a>
     <a href="#ictalep" data-sayfa="ictalep" id="menuIcTalep" hidden>📝 Birim İç Talep</a>
+    <a href="#uniforma" data-sayfa="uniforma" id="menuUniforma" hidden>👔 Üniformalar</a>
     <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
     <a href="#evrak" data-sayfa="evrak">📂 Firma Evrakları</a>
     <div class="mgrup mgrup-ortak">🔐 Ortak alan <span>şifreli</span></div>
@@ -69,6 +71,8 @@
 <script src="cihaz.js"></script>
 <script src="ictalep.js"></script>
 <script src="kaza.js"></script>
+<script src="uniforma.js"></script>
+<script src="tamir.js"></script>
 <script>
 (function () {
   const kapi = document.getElementById("kapi"), icerik = document.getElementById("kapiIcerik"), hataEl = document.getElementById("kapiHata");
@@ -164,7 +168,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-07a";
+  const SURUM = "2026-12-12a";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

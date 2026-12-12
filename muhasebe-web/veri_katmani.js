@@ -9,7 +9,7 @@
 const DK = {
   handle: null,
   demo: false,
-  KOKLER: { personel: [], izinler: [], bakiye: [], tatiller: [], saha: [], giris: [], tesisler: [], mesai: [], zimmet: [], emanet: [], emanet_urun: [], cihaz: [], cihaz_foto: {}, ic_talep: [], depo_min: {}, is_kaza: [], ayarlar: {} },
+  KOKLER: { personel: [], izinler: [], bakiye: [], tatiller: [], saha: [], giris: [], tesisler: [], mesai: [], zimmet: [], emanet: [], emanet_urun: [], cihaz: [], cihaz_foto: {}, ic_talep: [], depo_min: {}, is_kaza: [], uniforma: [], uniforma_foto: {}, tamir: [], tamir_foto: {}, ayarlar: {} },
 
   /* ---- klasör gezinme yardımcıları (yol: "4-PERSONEL\\BOĞAZİÇİ\\AD\\İZİN\\2026") ---- */
   // Eski program belge yollarını TAM yol yazıyordu (C:\...\TEKNİK PANEL\4-PERSONEL\...).
