@@ -6,10 +6,12 @@
          tamir_foto {fotoId: dataURL} (640 px küçültülmüş; ortak veride hepsi tek kayıt olduğundan küçük tutulur) */
 "use strict";
 
-const TM_DURUM = ["GELDİ", "TAMİRDE", "PARÇA BEKLİYOR", "HAZIR", "TESLİM EDİLDİ", "HURDA"];
-const TM_RENK = { "GELDİ": "cz-turuncu", "TAMİRDE": "cz-mavi", "PARÇA BEKLİYOR": "cz-turuncu", "HAZIR": "cz-yesil", "TESLİM EDİLDİ": "cz-gri", "HURDA": "tm-hurda-rozet" };
+const TM_DURUM = ["GELDİ", "TAMİRDE", "PARÇA BEKLİYOR", "HAZIR", "TESLİM EDİLDİ", "DEPOYA ALINDI", "HURDA"];
+const TM_RENK = { "GELDİ": "cz-turuncu", "TAMİRDE": "cz-mavi", "PARÇA BEKLİYOR": "cz-turuncu", "HAZIR": "cz-yesil", "TESLİM EDİLDİ": "cz-gri", "DEPOYA ALINDI": "tm-depo-rozet", "HURDA": "tm-hurda-rozet" };
 function tmHurda(m) { const g = tmSon(m); return !!g && g.durum === "HURDA"; }
-const TM_KAPALI = ["TESLİM EDİLDİ", "HURDA"];
+/* Tamir edilip tesise gönderilmeyen, depoya alınanlar (Fatih 2026-12-12d) */
+function tmDepoda(m) { const g = tmSon(m); return !!g && g.durum === "DEPOYA ALINDI"; }
+const TM_KAPALI = ["TESLİM EDİLDİ", "DEPOYA ALINDI", "HURDA"];
 let tmSekme = "atolye", tmAra = "";
 
 function tmNo(n) { return "T-" + String(n).padStart(4, "0"); }
@@ -40,7 +42,7 @@ SAYFALAR.tamir = function () {
   const a = trKucuk(tmAra.trim()), kod = tmKodCoz(tmAra);
   const ara = m => !a || tmKodUyar(m, kod) ||
     trKucuk([tmEt(m), m.cins, m.marka, m.model, m.seriNo, m.tesis, m.aciklama, ...(m.gelisler || []).map(g => [g.tesis, g.ariza, g.islem, g.parcalar, g.usta].join(" "))].join(" ")).includes(a);
-  const sek = { atolye: hepsi.filter(tmAcik), teslim: hepsi.filter(m => !tmAcik(m) && !tmHurda(m)), hurda: hepsi.filter(tmHurda), tum: hepsi };
+  const sek = { atolye: hepsi.filter(tmAcik), teslim: hepsi.filter(m => !tmAcik(m) && !tmHurda(m) && !tmDepoda(m)), depo: hepsi.filter(tmDepoda), hurda: hepsi.filter(tmHurda), tum: hepsi };
   const liste = (a ? hepsi : sek[tmSekme]).filter(ara).sort((x, y) => {
     const gx = tmSon(x), gy = tmSon(y);
     return tmSekme === "atolye" && !a ? (gx && gy ? tarihNesne(gx.tarih) - tarihNesne(gy.tarih) : 0) : y.id - x.id;
@@ -49,7 +51,7 @@ SAYFALAR.tamir = function () {
     '<div class="tm-ara"><input id="tmAra" placeholder="Etiket no yaz (ör. BM-3) ya da cihaz / tesis ara…" value="' + esc(tmAra) + '">' +
     '<span class="not">Etiketteki numarayı yazıp Enter\'a bas: kart açılır.</span></div>' +
     (a ? '<div class="not" style="margin:0 0 8px">Arama sonucu: ' + liste.length + " malzeme</div>" :
-      '<div class="sekmeler" style="margin-bottom:12px">' + [["atolye", "🔧 Atölyede"], ["teslim", "✔ Teslim edilen"], ["hurda", "🗑 Hurda"], ["tum", "Tümü"]].map(s =>
+      '<div class="sekmeler" style="margin-bottom:12px">' + [["atolye", "🔧 Atölyede"], ["teslim", "✔ Teslim edilen"], ["depo", "📦 Depoda"], ["hurda", "🗑 Hurda"], ["tum", "Tümü"]].map(s =>
         '<button data-tms="' + s[0] + '"' + (s[0] === tmSekme ? ' class="secili"' : "") + ">" + s[1] + " (" + sek[s[0]].length + ")</button>").join("") + "</div>") +
     (liste.length ? '<div class="cz-izgara">' + liste.map(m => {
       const g = tmSon(m), f = tmFoto(m.foto), acik = tmAcik(m), gun = acik && g ? tmGun(g.tarih) : 0;
@@ -177,7 +179,8 @@ function tmKart(m) {
     gl.map(g => {
       const i = m.gelisler.indexOf(g) + 1;
       return '<div class="tm-gelis' + (TM_KAPALI.includes(g.durum) ? "" : " tm-gelis-acik") + '"><div class="tm-gust"><b>' + i + ". geliş · " + esc(goster(g.tarih) || "—") + "</b>" +
-        '<span class="cz-rozet ' + (TM_RENK[g.durum] || "cz-gri") + '">' + esc(g.durum) + "</span>" +
+        '<select class="cz-rozet tm-durum-sec ' + (TM_RENK[g.durum] || "cz-gri") + '" data-tmd="' + g.id + '" title="Durumu değiştir">' +
+        TM_DURUM.map(d => "<option" + (d === g.durum ? " selected" : "") + ">" + d + "</option>").join("") + "</select>" +
         '<button class="kucuk" data-tmg="' + g.id + '">✎ Düzenle</button></div>' +
         '<div class="tm-satir">' + [["Tesis", g.tesis], ["Getiren", g.getiren], ["Arıza", g.ariza], ["Yapılan işlem", g.islem], ["Değişen parçalar", g.parcalar], ["Usta", g.usta],
           ["Teslim", [goster(g.teslimTarih), g.teslimAlan].filter(Boolean).join(" · ")]].filter(x => x[1]).map(x => "<div><span>" + x[0] + "</span>" + esc(x[1]) + "</div>").join("") + "</div>" +
@@ -189,6 +192,15 @@ function tmKart(m) {
   $("#tmBilgi").onclick = () => tmBilgiPencere(m);
   const t = $("#tmTekrar"); if (t) t.onclick = () => tmGelisPencere(m, null);
   $$("[data-tmg]").forEach(b => b.onclick = () => tmGelisPencere(m, m.gelisler.find(g => g.id === +b.dataset.tmg)));
+  /* Durum rozetinden doğrudan güncelle (Fatih 2026-12-12e); teslimde tarih boşsa bugün yazılır */
+  $$("[data-tmd]").forEach(s => s.onchange = async () => {
+    const g = m.gelisler.find(x => x.id === +s.dataset.tmd); if (!g) return;
+    const eski = { durum: g.durum, teslimTarih: g.teslimTarih };
+    g.durum = s.value; if (g.durum === "TESLİM EDİLDİ" && !g.teslimTarih) g.teslimTarih = bugun();
+    s.disabled = true;
+    if (await kaydet("tamir")) { bildir(tmEt(m) + ": " + g.durum); SAYFALAR.tamir(); tmKart(m); }
+    else { Object.assign(g, eski); s.value = eski.durum; s.disabled = false; }
+  });
   $$(".tm-fotolar img").forEach(im => im.onclick = () => window.open().document.write('<img src="' + im.src + '" style="max-width:100%">'));
   $("#tmSil").onclick = async () => {
     if (!confirm(tmEt(m) + " " + tmBaslik(m) + " ve bütün tamir geçmişi KALICI silinsin mi?")) return;

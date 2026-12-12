@@ -341,3 +341,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .tm-kart-hurda .cz-ad, .tm-kart-hurda .cz-ack { opacity: .65; }
 .tm-kart-hurda .tm-no { background: #8a8f96; }
 .tm-hurda-et { margin-left: 10px; font-size: 13px; font-weight: 800; color: #fff; background: var(--kirmizi); padding: 3px 12px; border-radius: 8px; letter-spacing: 1px; }
+.tm-depo-rozet { background: #e8f0fb; color: #185FA5; border: 1px solid #b5cdef; }
+.tm-durum-sec { -webkit-appearance: none; appearance: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; padding: 3px 24px 3px 10px; border-radius: 999px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat; }
+.tm-durum-sec:hover { filter: brightness(.95); box-shadow: 0 0 0 2px rgba(0,0,0,.08); }
+.tm-gust select.tm-durum-sec { width: auto; flex: none; min-width: 0; height: auto; margin: 0; }
