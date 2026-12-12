@@ -7,18 +7,28 @@
 "use strict";
 
 const TM_DURUM = ["GELDİ", "TAMİRDE", "PARÇA BEKLİYOR", "HAZIR", "TESLİM EDİLDİ", "HURDA"];
-const TM_RENK = { "GELDİ": "cz-turuncu", "TAMİRDE": "cz-mavi", "PARÇA BEKLİYOR": "cz-turuncu", "HAZIR": "cz-yesil", "TESLİM EDİLDİ": "cz-gri", "HURDA": "cz-gri" };
+const TM_RENK = { "GELDİ": "cz-turuncu", "TAMİRDE": "cz-mavi", "PARÇA BEKLİYOR": "cz-turuncu", "HAZIR": "cz-yesil", "TESLİM EDİLDİ": "cz-gri", "HURDA": "tm-hurda-rozet" };
+function tmHurda(m) { const g = tmSon(m); return !!g && g.durum === "HURDA"; }
 const TM_KAPALI = ["TESLİM EDİLDİ", "HURDA"];
 let tmSekme = "atolye", tmAra = "";
 
 function tmNo(n) { return "T-" + String(n).padStart(4, "0"); }
+/* Etiket = cinse göre harf + o harfin sıra no (Fatih 2026-12-12b): BULAŞIK MAKİNESİ → BM-001. Harfsiz eski kayıtlar T-0001 kalır. */
+function tmHarfi(cins) {
+  const k = trBuyuk(cins).replace(/[^A-ZÇĞİÖŞÜ]+/g, " ").trim().split(" ").filter(Boolean);
+  return !k.length ? "" : k.length > 1 ? k[0][0] + k[1][0] : k[0].slice(0, 2);
+}
+function tmEt(m) { return m.harf ? m.harf + "-" + String(m.no).padStart(3, "0") : tmNo(m.no); }
+function tmSiradaki(harf) { return V.tamir.filter(m => (m.harf || "T") === (harf || "T")).reduce((x, m) => Math.max(x, +m.no || 0), 0) + 1; }
+/* "bm3", "BM-003", "12" → {h, n} */
+function tmKodCoz(s) { const m = trBuyuk(s).replace(/[\s-]/g, "").match(/^([A-ZÇĞİÖŞÜ]{0,3})0*(\d+)$/); return m ? { h: m[1] || null, n: +m[2] } : null; }
+function tmKodUyar(m, k) { return !!k && m.no === k.n && (!k.h || (m.harf || "T") === k.h); }
 function tmSon(m) { return (m.gelisler || [])[(m.gelisler || []).length - 1] || null; }
 function tmAcik(m) { const g = tmSon(m); return !!g && !TM_KAPALI.includes(g.durum); }
 function tmFoto(id) { return id && V.tamir_foto && V.tamir_foto[id] || ""; }
 function tmBaslik(m) { return [m.cins, m.marka].filter(Boolean).join(" · "); }
 function tmGun(t) { if (!t) return 0; return Math.max(0, Math.round((tarihNesne(bugun()) - tarihNesne(t)) / 864e5)); }
 /* "12", "t12", "T-0012" → 12 */
-function tmNoSayi(s) { const m = String(s || "").match(/^\s*t?\s*-?\s*0*(\d+)\s*$/i); return m ? +m[1] : null; }
 function tmTesisler() {
   return [...new Set([...(V.tesisler || []).map(t => t.ad), ...V.tamir.map(m => m.tesis), ...V.tamir.flatMap(m => (m.gelisler || []).map(g => g.tesis))].filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "tr"));
@@ -27,25 +37,25 @@ function tmTesisler() {
 SAYFALAR.tamir = function () {
   if (!V.tamir_foto || Array.isArray(V.tamir_foto)) V.tamir_foto = {};
   const ic = $("#icerik"), hepsi = V.tamir;
-  const a = trKucuk(tmAra.trim()), noAra = tmNoSayi(tmAra);
-  const ara = m => !a || (noAra !== null && m.no === noAra) ||
-    trKucuk([tmNo(m.no), m.cins, m.marka, m.model, m.seriNo, m.tesis, m.aciklama, ...(m.gelisler || []).map(g => [g.tesis, g.ariza, g.islem, g.parcalar, g.usta].join(" "))].join(" ")).includes(a);
-  const sek = { atolye: hepsi.filter(tmAcik), teslim: hepsi.filter(m => !tmAcik(m)), tum: hepsi };
+  const a = trKucuk(tmAra.trim()), kod = tmKodCoz(tmAra);
+  const ara = m => !a || tmKodUyar(m, kod) ||
+    trKucuk([tmEt(m), m.cins, m.marka, m.model, m.seriNo, m.tesis, m.aciklama, ...(m.gelisler || []).map(g => [g.tesis, g.ariza, g.islem, g.parcalar, g.usta].join(" "))].join(" ")).includes(a);
+  const sek = { atolye: hepsi.filter(tmAcik), teslim: hepsi.filter(m => !tmAcik(m) && !tmHurda(m)), hurda: hepsi.filter(tmHurda), tum: hepsi };
   const liste = (a ? hepsi : sek[tmSekme]).filter(ara).sort((x, y) => {
     const gx = tmSon(x), gy = tmSon(y);
-    return tmSekme === "atolye" && !a ? (gx && gy ? tarihNesne(gx.tarih) - tarihNesne(gy.tarih) : 0) : y.no - x.no;
+    return tmSekme === "atolye" && !a ? (gx && gy ? tarihNesne(gx.tarih) - tarihNesne(gy.tarih) : 0) : y.id - x.id;
   });
   ic.innerHTML = '<div class="ust"><h1>🔧 Tamir Takip</h1><button class="ana" id="tmYeni">+ Yeni malzeme geldi</button></div>' +
-    '<div class="tm-ara"><input id="tmAra" placeholder="Etiket no yaz (ör. 12) ya da cihaz / tesis ara…" value="' + esc(tmAra) + '">' +
+    '<div class="tm-ara"><input id="tmAra" placeholder="Etiket no yaz (ör. BM-3) ya da cihaz / tesis ara…" value="' + esc(tmAra) + '">' +
     '<span class="not">Etiketteki numarayı yazıp Enter\'a bas: kart açılır.</span></div>' +
     (a ? '<div class="not" style="margin:0 0 8px">Arama sonucu: ' + liste.length + " malzeme</div>" :
-      '<div class="sekmeler" style="margin-bottom:12px">' + [["atolye", "🔧 Atölyede"], ["teslim", "✔ Teslim edilen"], ["tum", "Tümü"]].map(s =>
+      '<div class="sekmeler" style="margin-bottom:12px">' + [["atolye", "🔧 Atölyede"], ["teslim", "✔ Teslim edilen"], ["hurda", "🗑 Hurda"], ["tum", "Tümü"]].map(s =>
         '<button data-tms="' + s[0] + '"' + (s[0] === tmSekme ? ' class="secili"' : "") + ">" + s[1] + " (" + sek[s[0]].length + ")</button>").join("") + "</div>") +
     (liste.length ? '<div class="cz-izgara">' + liste.map(m => {
       const g = tmSon(m), f = tmFoto(m.foto), acik = tmAcik(m), gun = acik && g ? tmGun(g.tarih) : 0;
-      return '<div class="cz-kart" data-tmid="' + m.id + '">' +
+      return '<div class="cz-kart' + (tmHurda(m) ? " tm-kart-hurda" : "") + '" data-tmid="' + m.id + '">' +
         (f ? '<div class="cz-foto" style="background-image:url(' + f + ')"></div>' : '<div class="cz-foto cz-fotoyok">🔧</div>') +
-        '<div class="cz-govde"><div class="cz-ust"><span class="tm-no">' + tmNo(m.no) + "</span>" +
+        '<div class="cz-govde"><div class="cz-ust"><span class="tm-no">' + tmEt(m) + "</span>" +
         (g ? '<span class="cz-rozet ' + (TM_RENK[g.durum] || "cz-gri") + '">' + esc(g.durum) + "</span>" : "") + "</div>" +
         '<b class="cz-ad">' + esc(tmBaslik(m) || "—") + "</b>" +
         (g && g.ariza ? '<div class="cz-ack">' + esc(g.ariza) + "</div>" : "") +
@@ -58,8 +68,10 @@ SAYFALAR.tamir = function () {
   inp.oninput = e => { tmAra = e.target.value; const p = e.target.selectionStart; SAYFALAR.tamir(); const i = $("#tmAra"); i.focus(); i.setSelectionRange(p, p); };
   inp.onkeydown = e => {
     if (e.key !== "Enter") return;
-    const n = tmNoSayi(inp.value), m = n !== null && V.tamir.find(x => x.no === n);
-    if (m) tmKart(m); else if (liste.length === 1) tmKart(liste[0]); else if (n !== null) bildir(tmNo(n) + " numaralı kayıt yok.", true);
+    const k = tmKodCoz(inp.value), es = k ? V.tamir.filter(x => tmKodUyar(x, k)) : [];
+    if (es.length === 1) tmKart(es[0]); else if (liste.length === 1) tmKart(liste[0]);
+    else if (k && !es.length) bildir(inp.value.trim().toLocaleUpperCase("tr-TR") + " numaralı kayıt yok.", true);
+    else if (es.length > 1) bildir("Bu numara birden çok harfte var; harfiyle yaz (ör. BM-" + k.n + ").", true);
   };
   $$("[data-tmid]").forEach(k => k.onclick = () => tmKart(V.tamir.find(m => m.id === +k.dataset.tmid)));
 };
@@ -105,9 +117,10 @@ async function tmFotoKaydet(fotolar) {   // {id: dataURL | ""}
 
 /* ---- yeni malzeme: cihaz bilgisi + ilk geliş ---- */
 function tmYeniPencere() {
-  const no = V.tamir.reduce((x, m) => Math.max(x, +m.no || 0), 0) + 1;
-  let foto = null;
-  pencereAc('<h2>+ Yeni malzeme geldi</h2><div class="tm-etiket">Etikete yaz: <b>' + tmNo(no) + "</b></div>" +
+  let foto = null, harf = "", elle = false;
+  const etiket = () => harf ? harf + "-" + String(tmSiradaki(harf)).padStart(3, "0") : "—";
+  pencereAc('<h2>+ Yeni malzeme geldi</h2><div class="tm-etiket">Etikete yaz: <b id="tmEtk">—</b>' +
+    '<label class="tm-harf">Harf <input id="tmHarf" maxlength="3" placeholder="BM"></label><span class="not">Harf cinsten kendiliğinden gelir, istersen değiştir.</span></div>' +
     '<div class="cz-pencere">' + tmFotoAlani("tmF", "Fotoğraf ekle") + '<div><div class="form" id="tmCihaz">' +
     '<label>Cins<input name="cins" list="tmCL" placeholder="Bulaşık makinesi, salep kazanı…"></label><label>Marka<input name="marka"></label>' +
     '<label>Model<input name="model"></label><label>Seri no<input name="seriNo"></label>' +
@@ -117,11 +130,16 @@ function tmYeniPencere() {
     '<div class="pencere-alt"><button id="tmIptal">Vazgeç</button><button class="ana" id="tmKaydet">Kaydet</button></div>');
   $("#pencereKutu").classList.add("pk-genis");
   tmFotoBagla("tmF", "", d => foto = d);
+  const yenile = () => { $("#tmEtk").textContent = etiket(); };
+  $('#tmCihaz [name="cins"]').oninput = e => { if (!elle) { harf = tmHarfi(e.target.value); $("#tmHarf").value = harf; } yenile(); };
+  $("#tmHarf").oninput = e => { harf = trBuyuk(e.target.value).replace(/[^A-ZÇĞİÖŞÜ]/g, "").slice(0, 3); e.target.value = harf; elle = !!harf; yenile(); };
   $("#tmIptal").onclick = pencereKapat;
   $("#tmKaydet").onclick = async () => {
-    const m = { id: yeniId(V.tamir), no, foto: "", gelisler: [] };
+    const m = { id: yeniId(V.tamir), foto: "", gelisler: [] };
     for (const el of $$("#tmCihaz [name]")) m[el.name] = el.name === "aciklama" ? el.value.trim() : trBuyuk(el.value.trim());
     if (!m.cins) return bildir("Cinsini yaz (ör. bulaşık makinesi).", true);
+    if (!harf) return bildir("Etiket harfini yaz.", true);
+    m.harf = harf; m.no = tmSiradaki(harf);
     const g = tmGelisOku("#tmGelis", { id: 1, fotolar: [] });
     if (!g.tarih) return bildir("Geliş tarihini seç.", true);
     m.tesis = g.tesis;
@@ -129,8 +147,20 @@ function tmYeniPencere() {
     if (foto) { m.foto = "t" + m.id + "_" + Date.now().toString(36); fk[m.foto] = foto; }
     m.gelisler.push(g); V.tamir.push(m);
     if (!(await tmFotoKaydet(fk))) { V.tamir.pop(); return; }
-    if (await kaydet("tamir")) { pencereKapat(); SAYFALAR.tamir(); tmKart(m); bildir(tmNo(no) + " kaydedildi. Etikete " + tmNo(no) + " yaz."); }
+    if (await kaydet("tamir")) { pencereKapat(); SAYFALAR.tamir(); tmKart(m); bildir(tmEt(m) + " kaydedildi. Etikete " + tmEt(m) + " yaz."); }
     else V.tamir.pop();
+  };
+  tmKoru("#tmKaydet");
+}
+
+/* Kaydet'e üst üste basılınca aynı kayıt iki kez girmesin (Fatih 2026-12-12c): iş bitene kadar düğme kilitli. */
+function tmKoru(sec) {
+  const b = $(sec); if (!b || !b.onclick) return;
+  const f = b.onclick;
+  b.onclick = async e => {
+    if (b.disabled) return;
+    const y = b.textContent; b.disabled = true; b.textContent = "Kaydediliyor…";
+    try { await f(e); } finally { if (document.body.contains(b)) { b.disabled = false; b.textContent = y; } }
   };
 }
 
@@ -138,7 +168,7 @@ function tmYeniPencere() {
 function tmKart(m) {
   if (!m) return;
   const gl = (m.gelisler || []).slice().reverse();
-  pencereAc('<h2>🔧 ' + esc(tmBaslik(m)) + '</h2><div class="tm-etiket">Etiket no: <b>' + tmNo(m.no) + "</b>" + ((m.gelisler || []).length > 1 ? ' <span class="tm-kez">' + m.gelisler.length + ". kez geldi</span>" : "") + "</div>" +
+  pencereAc('<h2>🔧 ' + esc(tmBaslik(m)) + '</h2><div class="tm-etiket">Etiket no: <b>' + tmEt(m) + "</b>" + (tmHurda(m) ? ' <span class="tm-hurda-et">HURDA</span>' : "") + ((m.gelisler || []).length > 1 ? ' <span class="tm-kez">' + m.gelisler.length + ". kez geldi</span>" : "") + "</div>" +
     '<div class="cz-pencere"><div class="cz-pfoto">' + (tmFoto(m.foto) ? '<img src="' + tmFoto(m.foto) + '" class="cz-buyuk">' : '<div class="cz-buyuk cz-fotoyok">🔧</div>') +
     '<table class="tm-bilgi">' + [["Cins", m.cins], ["Marka", m.marka], ["Model", m.model], ["Seri no", m.seriNo], ["Tesis", m.tesis], ["Not", m.aciklama]].filter(x => x[1]).map(x => "<tr><td>" + x[0] + "</td><td>" + esc(x[1]) + "</td></tr>").join("") + "</table>" +
     '<button class="kucuk" id="tmBilgi">✎ Bilgileri düzelt</button></div>' +
@@ -161,18 +191,19 @@ function tmKart(m) {
   $$("[data-tmg]").forEach(b => b.onclick = () => tmGelisPencere(m, m.gelisler.find(g => g.id === +b.dataset.tmg)));
   $$(".tm-fotolar img").forEach(im => im.onclick = () => window.open().document.write('<img src="' + im.src + '" style="max-width:100%">'));
   $("#tmSil").onclick = async () => {
-    if (!confirm(tmNo(m.no) + " " + tmBaslik(m) + " ve bütün tamir geçmişi KALICI silinsin mi?")) return;
+    if (!confirm(tmEt(m) + " " + tmBaslik(m) + " ve bütün tamir geçmişi KALICI silinsin mi?")) return;
     const yedek = V.tamir; V.tamir = V.tamir.filter(x => x.id !== m.id);
     if (!(await kaydet("tamir"))) { V.tamir = yedek; return; }
     const fk = {}; [m.foto, ...(m.gelisler || []).flatMap(g => g.fotolar || [])].filter(Boolean).forEach(f => fk[f] = "");
     await tmFotoKaydet(fk); pencereKapat(); bildir("Silindi."); SAYFALAR.tamir();
   };
+  tmKoru("#tmSil");
 }
 
 function tmBilgiPencere(m) {
   let foto, degisti = false;
   const al = (ad, et, ek) => "<label" + (ek || "") + ">" + et + '<input name="' + ad + '" value="' + esc(m[ad] || "") + '"></label>';
-  pencereAc("<h2>✎ " + tmNo(m.no) + ' bilgileri</h2><div class="cz-pencere">' + tmFotoAlani("tmF", "Fotoğrafı değiştir") + '<div class="form" id="tmCihaz">' +
+  pencereAc("<h2>✎ " + tmEt(m) + ' bilgileri</h2><div class="cz-pencere">' + tmFotoAlani("tmF", "Fotoğrafı değiştir") + '<div class="form" id="tmCihaz">' +
     al("cins", "Cins") + al("marka", "Marka") + al("model", "Model") + al("seriNo", "Seri no") + al("tesis", "Tesisi") + al("aciklama", "Not", ' class="tam"') + "</div></div>" +
     '<div class="pencere-alt"><button id="tmIptal">Vazgeç</button><button class="ana" id="tmKaydet">Kaydet</button></div>');
   $("#pencereKutu").classList.add("pk-genis");
@@ -187,6 +218,7 @@ function tmBilgiPencere(m) {
     }
     if (await kaydet("tamir")) { bildir("Kaydedildi."); SAYFALAR.tamir(); tmKart(m); }
   };
+  tmKoru("#tmKaydet");
 }
 
 /* ---- geliş ekle / düzenle (en çok 3 fotoğraf) ---- */
@@ -194,7 +226,7 @@ function tmGelisPencere(m, g) {
   const yeni = !g, son = tmSon(m);
   const v = g || { tarih: bugun(), durum: "GELDİ", tesis: (son && son.tesis) || m.tesis };
   let fotolar = (v.fotolar || []).slice(); const fk = {};
-  pencereAc("<h2>" + (yeni ? "↩ " + tmNo(m.no) + " tekrar geldi" : "✎ " + tmNo(m.no) + " · " + (m.gelisler.indexOf(g) + 1) + ". geliş") + "</h2>" +
+  pencereAc("<h2>" + (yeni ? "↩ " + tmEt(m) + " tekrar geldi" : "✎ " + tmEt(m) + " · " + (m.gelisler.indexOf(g) + 1) + ". geliş") + "</h2>" +
     (yeni && son ? '<div class="tm-onceki">Son tamir (' + esc(goster(son.tarih)) + "): " + esc(son.islem || son.ariza || "—") + (son.parcalar ? " · Parça: " + esc(son.parcalar) : "") + "</div>" : "") +
     '<div class="form" id="tmGelis">' + tmGelisAlanlari(v) + '</div><div class="tm-fotolar" id="tmGF"></div>' +
     '<button class="kucuk" id="tmGFS">📷 Fotoğraf ekle (en çok 3)</button><input type="file" accept="image/*" multiple id="tmGFD" hidden>' +
@@ -227,4 +259,5 @@ function tmGelisPencere(m, g) {
     if (await kaydet("tamir")) { bildir("Kaydedildi."); SAYFALAR.tamir(); tmKart(m); }
     else if (yeni) m.gelisler.pop();
   };
+  tmKoru("#tmKaydet"); tmKoru("#tmGSil");
 }

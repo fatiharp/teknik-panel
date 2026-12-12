@@ -332,4 +332,12 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .tm-fotolar img { width: 110px; height: 110px; object-fit: cover; border-radius: 8px; border: 1px solid var(--cizgi); cursor: pointer; }
 .tm-fk { position: relative; display: inline-block; }
 .tm-fk button { position: absolute; top: 4px; right: 4px; }
-.tm-onceki { font-size: 13px; background: #fff3e0; color: #6b4a00; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+.tm-onceki { font-size: 13px; background: #fff3e0; color: #6b4a00; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }.tm-harf { display: inline-flex; align-items: center; gap: 6px; margin-left: 16px; font-size: 13px; }
+.tm-harf input { width: 70px; font-weight: 800; text-transform: uppercase; }
+.tm-etiket .not { margin-left: 10px; }
+.tm-hurda-rozet { background: #fdeeee; color: var(--kirmizi); border: 1px solid #f1b0b0; }
+.tm-kart-hurda { background: #f6f6f6; }
+.tm-kart-hurda .cz-foto { filter: grayscale(1); opacity: .55; }
+.tm-kart-hurda .cz-ad, .tm-kart-hurda .cz-ack { opacity: .65; }
+.tm-kart-hurda .tm-no { background: #8a8f96; }
+.tm-hurda-et { margin-left: 10px; font-size: 13px; font-weight: 800; color: #fff; background: var(--kirmizi); padding: 3px 12px; border-radius: 8px; letter-spacing: 1px; }
