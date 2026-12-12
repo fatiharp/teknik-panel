@@ -1070,9 +1070,9 @@ function ATG(l,L,t){var m={};l.forEach(function(e){var a=e.atolye=ATB(e);(m[a]=m
 var ATRENK={"MARANGOZHANE":["#854F0B","#FAEEDA","#633806"],"CİLAHANE / BOYAHANE":["#993556","#FBEAF0","#72243E"],"ELEKTRİKHANE":["#185FA5","#E6F1FB","#0C447C"],"DEMİRHANE":["#444441","#F1EFE8","#2C2C2A"],"DÖŞEMEHANE":["#534AB7","#EEEDFE","#3C3489"]};
 function ATCIZ(AG,N,doc){
  doc=doc||document;var M=32,G=30,CW=900,HB=64,GAP=26,TH=44,F="Calibri, Carlito, Arial, sans-serif",cv=doc.createElement("canvas"),x=cv.getContext("2d");
- var fI="26px "+F,LH=33,FIS=120,TX=48,YW=CW-TX-FIS-20;
+ var fI="26px "+F,LH=33,FIS=150,TX=48,YW=CW-TX-FIS-20;
  function sar(s,w){x.font=fI;var k=String(s||"").replace(/\s+/g," ").trim().split(" "),a=[],r="";k.forEach(function(e){var t=r?r+" "+e:e;x.measureText(t).width>w&&r?(a.push(r),r=e):r=t});r&&a.push(r);return a.length?a:[""]}
- var K=AG.map(function(a){var s=[],h=HB+8;a.gruplar.forEach(function(g){s.push({ts:1,ad:g.ad,h:TH});h+=TH;g.isler.forEach(function(e){var t=sar(e.yazi||e.aciklama,YW),f=String(e.fis||"").split("/"),y=Math.max(t.length*LH,f.length*30)+16;s.push({e:e,t:t,f:f,h:y});h+=y})});return{a:a,s:s,h:h+10}});
+ var K=AG.map(function(a){var s=[],h=HB+8;a.gruplar.forEach(function(g){s.push({ts:1,ad:g.ad,h:TH});h+=TH;g.isler.forEach(function(e){var t=sar(e.yazi||e.aciklama,YW),f=String(e.fis||"").split("/"),y=Math.max(t.length*LH,f.length*38)+16;s.push({e:e,t:t,f:f,h:y});h+=y})});return{a:a,s:s,h:h+10}});
  /* sırayı bozmadan k sütuna böl: tüm bölme noktaları denenir (en çok 6 kart) */
  function bol(k){var n=K.length,en=null;function dene(i,kal,parca){if(kal===1){var p=parca.concat([K.slice(i)]);if(!p[p.length-1].length)return;var H=Math.max.apply(null,p.map(function(c){return c.reduce(function(z,q){return z+q.h+GAP},0)-GAP}));if(!en||H<en.H)en={k:k,c:p,H:H};return}for(var j=i+1;j<=n-kal+1;j++)dene(j,kal-1,parca.concat([K.slice(i,j)]))}dene(0,k,[]);return en}
  var en=null;for(var k=1;k<=Math.min(3,K.length);k++){var d=bol(k);if(!d)continue;d.W=2*M+k*CW+(k-1)*G;d.o=Math.abs((M+80+24+d.H+44+M)/d.W-0.6);if(!en||d.o<en.o)en=d}
@@ -1090,7 +1090,7 @@ function ATCIZ(AG,N,doc){
    if(r.ts){x.fillStyle=R[1];x.fillRect(X+2,yy+4,CW-4,TH-8);x.fillStyle=R[2];x.font="bold 22px "+F;x.textAlign="left";x.fillText(r.ad||"",X+20,yy+TH/2);yy+=r.h;return}
    x.fillStyle=R[0];x.beginPath();x.arc(X+30,yy+8+LH/2,5,0,7);x.fill();
    x.font=fI;x.fillStyle="#111827";x.textAlign="left";r.t.forEach(function(s,j){x.fillText(s,X+TX,yy+8+LH/2+j*LH)});
-   x.textAlign="right";x.font="bold 25px "+F;x.fillStyle="#B91C1C";r.f.forEach(function(s,j){x.fillText(s.trim(),X+CW-20,yy+8+LH/2+j*30)});
+   x.textAlign="right";x.font="bold 32px "+F;x.fillStyle="#B91C1C";r.f.forEach(function(s,j){x.fillText(s.trim(),X+CW-20,yy+8+LH/2+j*38)});
    yy+=r.h;x.fillStyle="#EEF0F3";x.fillRect(X+TX,yy-1,CW-TX-16,1)});
   y+=q.h+GAP})});
  x.font="italic 21px "+F;x.fillStyle="#6B7280";x.textAlign="right";x.fillText("Toplam "+tp+" iş",W-M-8,H-M-14);
