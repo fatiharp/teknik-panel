@@ -692,7 +692,7 @@ function SNL(u,U,A){
   u('<div style="font-weight:bold;color:#8B5E00">📚 SONUÇLANAN İŞLER · '+tr(B)+" – "+tr(S)+'</div><div id="__snlD" style="margin:10px 0">Kapalı işler listesi okunuyor…</div>'+bt("__snlDur","#C00000","■ Durdur (okunanlarla devam)"));
   var yaz=function(h){var d=$("__snlD");d&&(d.innerHTML=h)};$("__snlDur").onclick=function(){dur=1;this.disabled=!0;this.textContent="Durduruluyor…"};
   /* kapanan işin statü detayı açık işinkinden farklı (Avrupa açık 02) → filtre "*", satırlar şeflik adıyla süzülür (Fatih 2026-12-21: 'bulunamadı' dedi) */
-  var SK=/ANADOLU/,okunan=0;
+  var SK=/ASYA YAKASI|ANADOLU/,okunan=0;
   try{var q=new URLSearchParams(A.p.toString());q.set("PSTATU","T");q.set("PM_SVT10","*");q.set("PSATIR","500");q.set("PDATE_PER","E");q.set("PDATE_B",mn(B));q.set("PDATE_S",mn(S));
    for(var s=1;s<400&&!dur;s++){q.set("PGBEG",String(s));var c=await fetch(A.e,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:q.toString()}),R=A.i(A.r(await c.arrayBuffer(),c.headers.get("content-type"))),yeni=0;
     R.satirlar.forEach(function(z){gor[z.id]||(gor[z.id]=1,yeni++,okunan++,window.__snlOrnek=window.__snlOrnek||z.x,SK.test(String(z.x||"").toLocaleUpperCase("tr-TR"))&&L.push(z))});yaz("Kapalı işler listesi okunuyor… sayfa "+s+" · "+okunan+" satır, şefliğe ait <b>"+L.length+"</b> iş");
