@@ -1062,17 +1062,21 @@ var ATK=[
 // "çay ocağı" bir oda, ocak cihazı değil: elektriğe düşmesin
 function ATB(e){var s=(" "+String((e.yazi||e.aciklama||"")+" "+(e.talimat||"")).toLocaleUpperCase("tr-TR")).replace(/ÇAY OCA[KĞ]\S*/g," ");for(var i=0;i<ATK.length;i++)if(ATK[i][1].test(s))return ATK[i][0];return ATS[ATS.length-1]}
 // her atölye için tesis tesis gruplar: [{ad: atölye, say, gruplar:[{ad: tesis, isler}]}]
-function ATG(l,L,t){var m={};l.forEach(function(e){var a=e.atolye=ATB(e);(m[a]=m[a]||[]).push(e)});return ATS.filter(function(a){return m[a]}).map(function(a){return{ad:a,say:m[a].length,gruplar:L(m[a],function(e){return e.tesis},t)}})}
+function ATG(l,L,t){var m={};l.forEach(function(e){var a=e.atolye=ATB(e);(m[a]=m[a]||[]).push(e)});return ATS.filter(function(a){return m[a]}).map(function(a){var g=L(m[a],function(e){return e.tesis},t);g.forEach(function(q){q.isler&&q.isler.sort(function(x,y){return ATSK(x.tarih)<ATSK(y.tarih)?-1:ATSK(x.tarih)>ATSK(y.tarih)?1:0})});return{ad:a,say:m[a].length,gruplar:g}})}
+/* tarihe göre sıra (Fatih 2026-12-21): tesis içinde eskiden yeniye; tarihsiz en sonda */
+function ATSK(s){s=String(s||"");var m=/(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})(?:\D+(\d{1,2}):(\d{2}))?/.exec(s),z=function(v){return("0"+(v||0)).slice(-2)};if(m)return(m[3].length===2?"20"+m[3]:m[3])+z(m[2])+z(m[1])+z(m[4])+z(m[5]);m=/(\d{4})-(\d{2})-(\d{2})(?:\D+(\d{1,2}):(\d{2}))?/.exec(s);return m?m[1]+m[2]+m[3]+z(m[4])+z(m[5]):"99999999"}
 
 /* WhatsApp görseli (Fatih, 2026-12-12): renkli atölye kartları YATAY, sade. Fatih: 4 sütun + "(devam)" + her satırda tesis etiketi + tarih karmaşık.
    Kural: en çok 3 sütun, atölye kartı BÖLÜNMEZ (kartlar sırayla sütunlara, en uzun sütun en kısa olacak şekilde dağıtılır);
    kartın içinde tesis adı bir kez ara başlık, altında işler madde madde, sağda sadece fiş no. Tek PNG. */
 var ATRENK={"MARANGOZHANE":["#854F0B","#FAEEDA","#633806"],"CİLAHANE / BOYAHANE":["#993556","#FBEAF0","#72243E"],"ELEKTRİKHANE":["#185FA5","#E6F1FB","#0C447C"],"DEMİRHANE":["#444441","#F1EFE8","#2C2C2A"],"DÖŞEMEHANE":["#534AB7","#EEEDFE","#3C3489"]};
+/* iş tarihi (Fatih 2026-12-21: görselde tarih de olsun) → gg.aa.yyyy; fiş no altında gri */
+function ATTAR(s){s=String(s||"");var m=/(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/.exec(s);if(m)return("0"+m[1]).slice(-2)+"."+("0"+m[2]).slice(-2)+"."+(m[3].length===2?"20"+m[3]:m[3]);m=/(\d{4})-(\d{2})-(\d{2})/.exec(s);return m?m[3]+"."+m[2]+"."+m[1]:""}
 function ATCIZ(AG,N,doc){
  doc=doc||document;var M=32,G=30,CW=900,HB=64,GAP=26,TH=44,F="Calibri, Carlito, Arial, sans-serif",cv=doc.createElement("canvas"),x=cv.getContext("2d");
  var fI="26px "+F,LH=33,FIS=150,TX=48,YW=CW-TX-FIS-20;
  function sar(s,w){x.font=fI;var k=String(s||"").replace(/\s+/g," ").trim().split(" "),a=[],r="";k.forEach(function(e){var t=r?r+" "+e:e;x.measureText(t).width>w&&r?(a.push(r),r=e):r=t});r&&a.push(r);return a.length?a:[""]}
- var K=AG.map(function(a){var s=[],h=HB+8;a.gruplar.forEach(function(g){s.push({ts:1,ad:g.ad,h:TH});h+=TH;g.isler.forEach(function(e){var t=sar(e.yazi||e.aciklama,YW),f=String(e.fis||"").split("/"),y=Math.max(t.length*LH,f.length*38)+16;s.push({e:e,t:t,f:f,h:y});h+=y})});return{a:a,s:s,h:h+10}});
+ var K=AG.map(function(a){var s=[],h=HB+8;a.gruplar.forEach(function(g){s.push({ts:1,ad:g.ad,h:TH});h+=TH;g.isler.forEach(function(e){var t=sar(e.yazi||e.aciklama,YW),f=String(e.fis||"").split("/"),d=ATTAR(e.tarih),y=Math.max(t.length*LH,f.length*38+(d?32:0))+16;s.push({e:e,t:t,f:f,d:d,h:y});h+=y})});return{a:a,s:s,h:h+10}});
  /* sırayı bozmadan k sütuna böl: tüm bölme noktaları denenir (en çok 6 kart) */
  function bol(k){var n=K.length,en=null;function dene(i,kal,parca){if(kal===1){var p=parca.concat([K.slice(i)]);if(!p[p.length-1].length)return;var H=Math.max.apply(null,p.map(function(c){return c.reduce(function(z,q){return z+q.h+GAP},0)-GAP}));if(!en||H<en.H)en={k:k,c:p,H:H};return}for(var j=i+1;j<=n-kal+1;j++)dene(j,kal-1,parca.concat([K.slice(i,j)]))}dene(0,k,[]);return en}
  var en=null;for(var k=1;k<=Math.min(3,K.length);k++){var d=bol(k);if(!d)continue;d.W=2*M+k*CW+(k-1)*G;d.o=Math.abs((M+80+24+d.H+44+M)/d.W-0.6);if(!en||d.o<en.o)en=d}
@@ -1091,6 +1095,7 @@ function ATCIZ(AG,N,doc){
    x.fillStyle=R[0];x.beginPath();x.arc(X+30,yy+8+LH/2,5,0,7);x.fill();
    x.font=fI;x.fillStyle="#111827";x.textAlign="left";r.t.forEach(function(s,j){x.fillText(s,X+TX,yy+8+LH/2+j*LH)});
    x.textAlign="right";x.font="bold 32px "+F;x.fillStyle="#B91C1C";r.f.forEach(function(s,j){x.fillText(s.trim(),X+CW-20,yy+8+LH/2+j*38)});
+   if(r.d){x.font="bold 25px "+F;x.fillStyle="#1F2937";x.fillText(r.d,X+CW-20,yy+8+LH/2+r.f.length*38-4)}
    yy+=r.h;x.fillStyle="#EEF0F3";x.fillRect(X+TX,yy-1,CW-TX-16,1)});
   y+=q.h+GAP})});
  x.font="italic 21px "+F;x.fillStyle="#6B7280";x.textAlign="right";x.fillText("Toplam "+tp+" iş",W-M-8,H-M-14);
