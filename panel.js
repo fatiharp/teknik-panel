@@ -400,11 +400,14 @@ async function calistir(){
   /* 2) firma eşleştirme (kalem bazında tedarikçi) */
   /* Ayarlarda firma yoksa (2026-12-01, Atölye): firmaya ayırmadan tüm talepler tek Excel */
   var hepsiTek=!FIRMALAR.length;if(hepsiTek)FIRMALAR=[{ad:"TÜM TALEPLER",dosya:"TUM_TALEPLER"}];
-  for(var f=0;f<(hepsiTek?0:FIRMALAR.length);f++){var F=FIRMALAR[f];
+  var firmaSay={};
+  for(var f=0;f<(hepsiTek?0:FIRMALAR.length);f++){var F=FIRMALAR[f];firmaSay[F.ad]=[0,0];
    for(var iy in iyler){yaz("Firma kalemleri okunuyor… <b>"+F.ad+"</b>");
-    (await liste({PLIST_TIP:"L",PSRCTIP:"F",PSRCKEY:F.id,PBUSLOCA:iy})).forEach(function(r){var t=talep[r.id];if(t)t.sayac[F.ad]=(t.sayac[F.ad]||0)+1})}}
+    (await liste({PLIST_TIP:"L",PSRCTIP:"F",PSRCKEY:F.id,PBUSLOCA:iy})).forEach(function(r){firmaSay[F.ad][0]++;var t=talep[r.id];if(t){firmaSay[F.ad][1]++;t.sayac[F.ad]=(t.sayac[F.ad]||0)+1}})}}
   var atanmamis=[];
   ids.forEach(function(id){var t=talep[id],en=null,m=0;Object.keys(t.sayac).forEach(function(k){if(t.sayac[k]>m){m=t.sayac[k];en=k}});t.firma=hepsiTek?"TÜM TALEPLER":en;if(!t.firma)atanmamis.push(t)});
+  /* Firması bulunamayanlar atılmaz, ayrı Excel'e (2026-12-01, Atölye) */
+  if(atanmamis.length){FIRMALAR=FIRMALAR.concat([{ad:"FİRMASI BELİRSİZ",dosya:"FIRMASI_BELIRSIZ"}]);atanmamis.forEach(function(t){t.firma="FİRMASI BELİRSİZ"})}
   /* 3) kalemler */
   var al=ids.filter(function(id){return talep[id].firma}),say=0;
   await havuz(al,4,async function(id){var t=talep[id];
@@ -420,7 +423,7 @@ async function calistir(){
    var kal=tl.reduce(function(s,t){return s+t.kalemler.length},0);
    html+='<a href="'+url+'" download="'+ad+'" style="display:block;margin-top:8px;padding:10px 12px;border-radius:6px;background:#1F3864;color:#fff;text-decoration:none;font-weight:bold">⬇ '+F.ad+'<div style="font-weight:normal;font-size:12.5px;opacity:.9">'+tl.length+' talep · '+kal+' kalem</div></a>'});
   if(tumu.length>1)html+='<button id="__stHepsi" style="display:block;width:100%;margin-top:10px;padding:10px;border:0;border-radius:6px;background:#2E7D32;color:#fff;font:bold 15px Calibri,Arial,sans-serif;cursor:pointer">⬇ Hepsini indir</button>';
-  if(atanmamis.length)html+='<div style="color:#B26A00;font-size:12.5px;margin-top:10px">Tedarikçisi henüz atanmamış talepler (dosyalara girmedi): '+atanmamis.sort(function(a,b){return a.id-b.id}).map(function(t){return t.id+" ("+t.tarih.replace(/\//g,".")+")"}).join(", ")+'</div>';
+  if(atanmamis.length)html+='<div style="color:#B26A00;font-size:12.5px;margin-top:10px"><b>'+atanmamis.length+'</b> talebin firması ayarlardaki firmalarla eşleşmedi, "FİRMASI BELİRSİZ" dosyasına kondu.'+(Object.keys(firmaSay).length?'<br>Firma kontrolü (Minerva satırı / bu taleplerle eşleşen): '+Object.keys(firmaSay).map(function(k){return esc(k)+" "+firmaSay[k][0]+"/"+firmaSay[k][1]}).join(", "):"")+'</div>';
   yaz("Tamamlandı. <b>"+al.length+"</b> talep okundu."+html);
   var hb=document.getElementById("__stHepsi");hb&&(hb.onclick=function(){tumu.forEach(function(x,i){setTimeout(function(){var a=document.createElement("a");a.href=x.url;a.download=x.ad;document.body.appendChild(a);a.click();a.remove()},i*600)})});
  }catch(e){yaz('<span style="color:#C00000">Hata: '+esc(e.message)+'</span><br>Minerva\'ya yeniden girip tekrar deneyin.')}
@@ -670,9 +673,12 @@ async function ES(){var DUS=0,bg=T().filter(function(z){return z.bagli});
   return'<tr><td style="'+st+';white-space:nowrap">'+x(k.gun)+'</td><td style="'+st+';font-weight:bold">'+g(k.tesis)+'</td><td style="'+st+'">'+g(k.metin)+'</td><td style="'+st+'"><select data-es="'+ix+'" style="width:100%;max-width:340px;font:12.5px Calibri,Arial,sans-serif;padding:3px"><option value="">— talep seç —</option>'+
   (ay.length?'<optgroup label="'+g(k.tesis)+' talepleri">'+ay.map(opt).join("")+"</optgroup>":'<option value="" disabled>(bu tesiste yeni talep yok)</option>')+
   (dg.length?'<optgroup label="Diğer tesisler">'+dg.map(function(c){return opt(c).replace(" · "," · ["+g(c.tesis)+"] · ")}).join("")+"</optgroup>":"")+
-  '<option value="SIL">🗑 Elle kapatıldı / listeden sil</option></select></td></tr>'}).join("");
- u((DUS?'<div style="color:#2E7D32;margin-bottom:6px">'+DUS+" kodsuz iş, bağlı talebi kapalı olduğu için listeden düşürüldü.</div>":"")+"<b>"+L0.length+"</b> kodsuz iş var. Her birinin karşısından muhasebecinin açtığı talebi seç; talep açılmamışsa boş bırak.<div style=\"max-height:55vh;overflow:auto;margin-top:6px\"><table style=\"border-collapse:collapse;width:100%\"><tr><th style=\""+sh+"\">Tarih</th><th style=\""+sh+"\">Tesis</th><th style=\""+sh+"\">Yapılan iş</th><th style=\""+sh+"\">Açılan talep</th></tr>"+satir+"</table></div>"+C("__esKapat","✔ Seçilenleri kapat","#2E7D32")+C("__esPdf","📄 Listeyi PDF olarak indir","#1F4E78")+C("__esGeri","← Geri","#555"));
+  '<option value="SIL">🗑 Elle kapatıldı / listeden sil</option></select></td><td style="'+st+'"><button data-esil="'+ix+'" title="Bu işi listeden sil" style="border:1px solid #E0A0A0;background:#FDEEEE;color:#C00000;border-radius:5px;padding:3px 8px;font:bold 12.5px Calibri,Arial,sans-serif;cursor:pointer;white-space:nowrap">🗑 Sil</button></td></tr>'}).join("");
+ u((DUS?'<div style="color:#2E7D32;margin-bottom:6px">'+DUS+" kodsuz iş, bağlı talebi kapalı olduğu için listeden düşürüldü.</div>":"")+"<b>"+L0.length+"</b> kodsuz iş var. Her birinin karşısından muhasebecinin açtığı talebi seç; talep açılmamışsa boş bırak.<div style=\"max-height:55vh;overflow:auto;margin-top:6px\"><table style=\"border-collapse:collapse;width:100%\"><tr><th style=\""+sh+"\">Tarih</th><th style=\""+sh+"\">Tesis</th><th style=\""+sh+"\">Yapılan iş</th><th style=\""+sh+"\">Açılan talep</th><th style=\""+sh+"\"></th></tr>"+satir+"</table></div>"+C("__esKapat","✔ Seçilenleri kapat","#2E7D32")+C("__esPdf","📄 Listeyi PDF olarak indir","#1F4E78")+C("__esTumSil","🗑 Tümünü sil","#C00000")+C("__esGeri","← Geri","#555"));
  ESG(U);document.getElementById("__esPdf").onclick=function(){BPDF(L0)};
+ /* Kodsuz işi talep aramadan doğrudan sil / hepsini sil (Fatih 2026-12-21) */
+ Array.prototype.forEach.call(document.querySelectorAll("[data-esil]"),function(b){b.onclick=function(){var k=L0[+b.getAttribute("data-esil")];if(!confirm(k.tesis+" – "+k.metin+"\n\nBu kodsuz iş listeden silinsin mi? Geri alınamaz."))return;I([k.id]);var tr=b.closest("tr");tr&&tr.parentNode.removeChild(tr)}});
+ document.getElementById("__esTumSil").onclick=function(){var n=T().length;if(!n){alert("Listede kodsuz iş yok.");return}if(!confirm("Listedeki "+n+" kodsuz işin HEPSİ silinsin mi? Geri alınamaz."))return;I(T().map(function(z){return z.id}));u("Kodsuz işlerin hepsi silindi ("+n+" iş)."+C("__esGeri","← Geri","#555"));ESG(U)};
  document.getElementById("__esKapat").onclick=async function(){
   var sec=[],kul={},hata="";Array.prototype.forEach.call(document.querySelectorAll("[data-es]"),function(s){if(!s.value)return;var k=L0[+s.getAttribute("data-es")];if(s.value==="SIL"){sec.push({k:k,sil:1});return}
    if(kul[s.value])hata="Aynı talep iki farklı işe seçilmiş, kontrol edin.";kul[s.value]=1;sec.push({k:k,c:J2.filter(function(c){return c.id===s.value})[0]})});
