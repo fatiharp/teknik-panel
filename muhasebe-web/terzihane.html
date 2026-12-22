@@ -8,11 +8,25 @@
 <meta name="theme-color" content="#1F4E78">
 <link rel="stylesheet" href="stil.css">
 <link rel="icon" type="image/png" href="formlar/tp-favicon.png">
-<style>#icerik{max-width:1200px;margin:0 auto}</style>
 </head>
 <body>
 <!-- Terzihane'nin kendi giriş sayfası (2026-12-22): klasör seçtirmez, sadece Terzihane bölümü. Kod ana programla ortak (terzi.js). -->
-<nav id="menu" hidden></nav><div id="durum" hidden></div>
+<aside id="yan">
+  <div class="logo"><span class="logo-m">🧵</span><div><b>TERZİHANE</b><small>Kıyafet takip paneli</small></div></div>
+  <nav id="menu">
+    <div class="mgrup">Genel</div>
+    <a href="#ana" data-sayfa="ana">🏠 Ana Sayfa</a>
+    <div class="mgrup">Kıyafet</div>
+    <a href="#ver" data-sayfa="ver">👕 Kıyafet ver</a>
+    <a href="#cikis" data-sayfa="cikis">📤 Çıkışlar</a>
+    <a href="#kisi" data-sayfa="kisi">👤 Kişi kartı</a>
+    <a href="#ara" data-sayfa="ara">🔍 Ara</a>
+    <div class="mgrup">Depo</div>
+    <a href="#stok" data-sayfa="stok">📦 Stok</a>
+    <a href="#eksik" data-sayfa="eksik">⚠ Eksikler</a>
+  </nav>
+  <div id="durum">İnternetle çalışır</div>
+</aside>
 <main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>
 <div id="pencere" hidden><div id="pencereKutu"></div></div>
 <div id="bildirim" hidden></div>
@@ -26,7 +40,9 @@
 <script>
 (function () {
   V.ayarlar = { sefAdi: "Terzihane" };          // başka şeflik kullanıcısı bu sayfadan giremez (sbGiris karşılaştırır)
-  SAYFALAR.ana = SAYFALAR.terzi;
+  window.tzPanel = true;
+  TZ_BOLUM.forEach(b => { SAYFALAR[b[0]] = () => { tzSekme = b[0]; ortakSayfa(terziCiz); }; });
+  if (!TZ_BOLUM.some(b => location.hash === "#" + b[0])) history.replaceState(null, "", "#ana");
   const eskiGiris = window.sbGirisEkrani;
   window.sbGirisEkrani = function (sonra) {
     eskiGiris(sonra);

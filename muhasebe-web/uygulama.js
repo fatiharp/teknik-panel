@@ -1807,7 +1807,7 @@ async function kayitYedekle(elle) {
       try { await DK.jsonYazYerel(ad, JSON.stringify(V[ad], null, 1), null); say++; } catch (e) { hata++; }
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
-    try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
+    try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (/^Yazılamadı/.test(e.message)) bildir("Terzihane: " + e.message, true); else if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
     if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);
   } finally { yedekleniyor = false; }
 }

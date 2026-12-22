@@ -17,6 +17,7 @@ function tzSuzgec(q, f) {   // f: { hepsi, b, k, u, e, n, t, a } — her alandak
 let tzSekme = "", tzUrunler = [], tzStoklar = [], tzSec = { birim: [], neden: [], kayit: 0 }, tzSepet = [];
 let tzBas = "", tzBit = "", tzSuz = "", tzKisiAra = "", tzStokAra = "", tzAcikUrun = 0;
 let tzForm = { tarih: "", birim: "", kisi: "", neden: "", talep: "", ack: "" };
+let tzFormGun = "";
 function tzYazar() { return seflikAdi() === "Terzihane"; }
 function tzTemiz(s) { return trBuyuk(s).replace(/\s+/g, " ").trim(); }
 async function tzRpc(ad, p) { const { data, error } = await sbClient().rpc(ad, p || {}); if (error) throw new Error(error.message); return data; }
@@ -38,21 +39,43 @@ async function tzYukle() {
     tzSayfali(() => sb.from("terzi_stok").select("urun_id,yer,model,beden,adet").order("urun_id").order("yer").order("model").order("beden")),
     tzRpc("terzi_secenek")]);
 }
+// window.tzPanel (terzihane.html): bölümler sekme yerine sol menüde; ana programda atölye sekmelerle görür
+const TZ_BOLUM = [["ana", "🏠 Ana Sayfa"], ["ver", "👕 Kıyafet ver"], ["cikis", "📤 Çıkışlar"], ["ara", "🔍 Ara"], ["kisi", "👤 Kişi kartı"], ["stok", "📦 Stok"], ["eksik", "⚠ Eksikler"]];
 function terziCiz() {
-  const y = tzYazar(), sek = (y ? [["ver", "👕 Kıyafet ver"]] : []).concat([["cikis", "📤 Çıkışlar"], ["ara", "🔍 Ara"], ["kisi", "👤 Kişi kartı"], ["stok", "📦 Stok"], ["eksik", "⚠ Eksikler"]]);
-  if (!sek.some(s => s[0] === tzSekme)) tzSekme = sek[0][0];
-  $("#icerik").innerHTML = '<div class="ust"><h1>🧵 Terzihane</h1>' + ortakRozet() + "</div>" +
-    (y ? "" : '<div class="not" style="margin:-6px 0 10px">Kayıtları Terzihane girer; burada sadece görürsün.</div>') +
-    '<div class="sekmeler" style="margin-bottom:10px">' + sek.map(s => '<button data-tzs="' + s[0] + '"' + (s[0] === tzSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>" +
+  const y = tzYazar(), p = !!window.tzPanel, sek = TZ_BOLUM.filter(s => y || s[0] !== "ver");
+  if (!sek.some(s => s[0] === tzSekme)) tzSekme = "ana";
+  $("#icerik").innerHTML = '<div class="ust"><h1>' + (p ? sek.find(s => s[0] === tzSekme)[1] : "🧵 Terzihane") + "</h1>" + ortakRozet() + "</div>" +
+    (y ? "" : '<div class="not" style="margin:-6px 0 10px">Kayıtları Terzihane girer; burada sadece görürsün. <button class="kucuk" id="tzKlasor">📁 Excel dosyalarını klasöre yaz</button></div>') +
+    (p ? "" : '<div class="sekmeler" style="margin-bottom:10px">' + sek.map(s => '<button data-tzs="' + s[0] + '"' + (s[0] === tzSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>") +
     '<div id="tzGovde"><div class="kutu">Yükleniyor…</div></div>';
+  if (p) { $$("#menu a").forEach(a => a.classList.toggle("secili", a.dataset.sayfa === tzSekme)); if (location.hash !== "#" + tzSekme) history.pushState(null, "", "#" + tzSekme); }
   ortakRozetBagla();
-  $$("[data-tzs]").forEach(b => b.onclick = () => { tzSekme = b.dataset.tzs; terziCiz(); });
+  tzTikla($("#tzKlasor"), async () => { bildir("Excel dosyaları hazırlanıyor…"); const n = await tzYedekle(true); if (n) bildir("Klasöre yazıldı: " + TZ_KLASOR); });
+  $$("[data-tzs]").forEach(b => b.onclick = () => tzGit(b.dataset.tzs));
   const sekme = tzSekme;
   tzYukle().then(() => {
     if (tzSekme !== sekme || !$("#tzGovde")) return;   // bu arada başka sekmeye / sayfaya geçildi
     if (!tzUrunler.length) return tzIlkKurulum();
-    return { ver: tzVer, cikis: tzCikis, ara: tzAra, kisi: tzKisi, stok: tzStok, eksik: tzEksik }[sekme]();
+    return { ana: tzAna, ver: tzVer, cikis: tzCikis, ara: tzAra, kisi: tzKisi, stok: tzStok, eksik: tzEksik }[sekme]();
   }).catch(e => { const g = $("#tzGovde"); if (g) g.innerHTML = '<div class="kutu eksi">Yüklenemedi: ' + esc(/terzi_/.test(e.message) && /find|exist/i.test(e.message) ? "Terzihane tabloları henüz kurulmamış." : e.message) + "</div>"; });
+}
+function tzGit(s) { tzSekme = s; terziCiz(); }
+
+/* ---------- ana sayfa: günün özeti ---------- */
+async function tzAna() {
+  const b = bugun(), h = tzHaftaBas(b), ay = b.slice(0, 8) + "01";
+  const l = await tzSayfali(() => sbClient().from("terzi_cikis").select(TZ_ALAN).gte("tarih", ay < h ? ay : h).lte("tarih", b).order("tarih", { ascending: false }).order("id", { ascending: false }));
+  if (tzSekme !== "ana" || !$("#tzGovde")) return;
+  const ek = tzUrunler.map(u => ({ u, n: tzHesap(u).reduce((t, x) => t + x.eksik, 0) })).filter(x => x.n).sort((x, z) => z.n - x.n);
+  const k = (s, n, et, alt) => '<button class="kart tz-kart" data-tzg="' + s + '"><div class="sayi">' + tzSay(n) + '</div><div class="etiket">' + et + '</div><div class="not">' + alt + "</div></button>";
+  const say = l2 => new Set(l2.map(x => x.kisi)).size + " kişi, " + tzSay(l2.length) + " kayıt", G = l.filter(x => x.tarih === b), H = l.filter(x => x.tarih >= h), A = l.filter(x => x.tarih >= ay);
+  $("#tzGovde").innerHTML = (tzYazar() ? '<div class="tz-hizli"><button class="ana" data-tzg="ver">👕 Kıyafet ver</button><button data-tzg="ara">🔍 Kayıt ara</button><button data-tzg="kisi">👤 Kişi ne almış?</button><button data-tzg="stok">📦 Stok gir / güncelle</button></div>' : "") +
+    '<div class="kartlar">' + k("cikis", tzTop(G), "Bugün verilen adet", say(G)) + k("cikis", tzTop(H), "Bu hafta verilen adet", say(H)) + k("cikis", tzTop(A), "Bu ay verilen adet", say(A)) + k("stok", tzTop(tzStoklar), "Elde olan adet", tzUrunler.length + " ürün, Tuzla dahil") + k("eksik", ek.length, "Eksiği olan ürün", tzSay(ek.reduce((t, x) => t + x.n, 0)) + " adet eksik") + "</div>" +
+    '<div class="tz-iki"><div class="kutu tz-tablo"><h2>Son verilenler</h2>' + (l.length ? "<table><thead><tr><th>Tarih</th><th>Kişi</th><th>Birim</th><th>Ürün</th><th>Beden</th><th>Adet</th></tr></thead><tbody>" + l.slice(0, 12).map(x => "<tr><td>" + dpTarih(x.tarih) + '</td><td><a href="javascript:void 0" data-tzk="' + esc(x.kisi) + '">' + esc(x.kisi) + "</a></td><td>" + esc(x.birim) + "</td><td>" + esc(x.urun_ad) + "</td><td>" + esc(x.beden === "STD" ? "" : x.beden) + "</td><td>" + (x.adet == null ? "" : x.adet) + "</td></tr>").join("") + "</tbody></table>" : '<div class="not">Bu ay kayıt yok.</div>') + "</div>" +
+    '<div class="kutu"><h2>En çok eksiği olanlar</h2>' + (ek.length ? ek.slice(0, 8).map(x => '<button class="tz-eks" data-tze="' + x.u.id + '"><span>' + esc(x.u.ad) + '</span><b class="tz-eksik">' + tzSay(x.n) + "</b></button>").join("") : '<div class="not">Eksik yok.</div>') + "</div></div>";
+  $$("[data-tzg]").forEach(x => x.onclick = () => tzGit(x.dataset.tzg));
+  $$("[data-tze]").forEach(x => x.onclick = () => { tzAcikUrun = +x.dataset.tze; tzStokAra = tzUrun(tzAcikUrun).ad; tzGit("stok"); });
+  tzTabloBagla();
 }
 
 /* ---------- ilk kurulum: eski Excel kayıtları ---------- */
@@ -85,7 +108,7 @@ function tzIlkKurulum() {
 /* ---------- kıyafet ver ---------- */
 function tzFormOku() { const f = $("#tzF"); if (f) tzForm = { tarih: f.tarih.value, birim: f.birim.value, kisi: f.kisi.value, neden: f.neden.value, talep: f.talep.value, ack: f.ack.value }; }
 function tzVer() {
-  const F = tzForm; if (!F.tarih) F.tarih = bugun();
+  const F = tzForm; if (!F.tarih || (tzFormGun !== bugun() && F.tarih === tzFormGun)) F.tarih = bugun(); tzFormGun = bugun();
   const al = (ad, et, ek) => '<div><label>' + et + '</label><input name="' + ad + '" value="' + esc(F[ad]) + '" ' + (ek || "") + "></div>";
   $("#tzGovde").innerHTML = '<div class="kutu"><form id="tzF" class="form tz-form" autocomplete="off">' +
     al("kisi", "Ad soyad", 'placeholder="Kıyafeti alan kişi"') + al("birim", "Birim / tesis", 'list="tzdB"') + al("tarih", "Tarih", 'type="date"') +
@@ -353,12 +376,112 @@ function tzEksik() {
   $("#tzEP").onclick = () => tgPdfYazdir(dosyaAdi(ad), "Terzihane eksik listesi", l.length + " ürün, " + tzSay(top) + " adet", '<table style="width:100%;border-collapse:collapse"><thead><tr>' + bas.map(b => '<th style="' + st + ';background:#e8eef5">' + b + "</th>").join("") + "</tr></thead><tbody>" + s.map(r => "<tr>" + r.map(v => '<td style="' + st + '">' + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table>");
 }
 
-/* ---------- atölyede klasöre yedek (kayitYedekle çağırır) ---------- 28 bin kayıt her açılışta inmesin: haftada bir ya da elle */
+/* ---------- atölyede klasöre yedek + otomatik Excel (kayitYedekle her açılışta çağırır) ----------
+   2-KAYITLAR\terzi_*.json: haftada bir, silme olduysa ya da elle. 14-TERZİHANE\ altındaki Excel'ler: her açılışta sadece değişen yıllar + stok (Fatih: terzihanenin eski Excel düzeni klasörde de olsun).
+   Dosya yazılamazsa (Excel'de açıksa) durum kaydedilmez, sonraki açılışta yeniden denenir. */
+const TZ_KLASOR = "14-TERZİHANE", TZ_AYK = ["OCA", "ŞUB", "MAR", "NİS", "MAY", "HAZ", "TEM", "AĞU", "EYL", "EKİ", "KAS", "ARA"];
 async function tzYedekle(elle) {
   if (seflikAdi() !== "Atölyeler Şefliği") return 0;
-  const an = "__tp_terziYedek"; if (!elle && Date.now() - (+localStorage.getItem(an) || 0) < 7 * 864e5) return 0;
-  const sb = sbClient(), d = {};
-  for (const [t, s] of [["terzi_urun", "id"], ["terzi_stok", "urun_id"], ["terzi_cikis", "id"], ["terzi_stok_kayit", "id"]]) d[t] = await tzSayfali(() => { const q = sb.from(t).select(t === "terzi_cikis" ? TZ_ALAN + ",kaynak,aktarim_no,created_at" : "*").order(s); return t === "terzi_stok" ? q.order("yer").order("model").order("beden") : q; });
-  for (const t in d) await DK.jsonYazYerel(t, JSON.stringify(d[t]), null);
-  localStorage.setItem(an, String(Date.now())); return Object.keys(d).length;
+  if (!DK.handle) { if (elle) throw new Error("Kayıt klasörü seçili değil."); return 0; }
+  const an = "__tp_terziYedek2", sb = sbClient(), CK = TZ_ALAN + ",kaynak,aktarim_no,created_at";
+  let e = {}; try { e = JSON.parse(localStorage.getItem(an)) || {}; } catch (x) {}
+  const urun = await dpSorgu(sb.from("terzi_urun").select("*").order("sira").order("id"));
+  if (!urun.length) return 0;
+  const sec = await tzRpc("terzi_secenek"), sonS = await dpSorgu(sb.from("terzi_stok").select("guncelleme").order("guncelleme", { ascending: false }).limit(1));
+  const yeni = await tzSayfali(() => sb.from("terzi_cikis").select("id,tarih").gt("id", e.id || 0).order("id"));
+  const varMi = (await DK.klasorListe(TZ_KLASOR)).some(x => x.ad === "TERZİHANE STOK.xlsx");
+  // kayıt sayısı beklenen kadar artmadıysa silinen var: hangi yıl olduğu bilinmez, hepsi yeniden yazılır
+  const tam = elle || !varMi || !e.id || Date.now() - (e.t || 0) > 7 * 864e5 || e.say + yeni.length !== sec.kayit;
+  const iz = tzIz(JSON.stringify(urun) + (sonS.length ? sonS[0].guncelleme : "")), hata = [];
+  let say = 0;
+  const yaz = async (ad, sayfalar) => { const r = await DK.dosyaYazResp(TZ_KLASOR + "\\" + ad, await tzKitap(sayfalar), true); if (r.ok) say++; else hata.push(ad.split("\\").pop()); };
+  if (tam || iz !== e.stok) {
+    const stok = await tzSayfali(() => sb.from("terzi_stok").select("*").order("urun_id").order("yer").order("model").order("beden"));
+    tzUrunler = urun; tzStoklar = stok;
+    await yaz("TERZİHANE STOK.xlsx", tzStokSayfalari());
+    if (tam) {
+      const kayit = await tzSayfali(() => sb.from("terzi_stok_kayit").select("*").order("id"));
+      for (const [ad, v] of [["terzi_urun", urun], ["terzi_stok", stok], ["terzi_stok_kayit", kayit]]) { await DK.jsonYazYerel(ad, JSON.stringify(v), null); say++; }
+    }
+  }
+  const yil = x => x.tarih ? x.tarih.slice(0, 4) : "TARİHSİZ", yillar = new Map();
+  if (tam) {
+    const l = await tzSayfali(() => sb.from("terzi_cikis").select(CK).order("id"));
+    await DK.jsonYazYerel("terzi_cikis", JSON.stringify(l), null); say++;
+    l.forEach(x => { if (!yillar.has(yil(x))) yillar.set(yil(x), []); yillar.get(yil(x)).push(x); });
+  } else for (const y of new Set(yeni.filter(x => x.tarih).map(yil))) yillar.set(y, await tzSayfali(() => sb.from("terzi_cikis").select(TZ_ALAN).gte("tarih", y + "-01-01").lte("tarih", y + "-12-31").order("id")));
+  for (const [y, l] of yillar) {
+    l.sort((a, b) => (a.tarih || "") < (b.tarih || "") ? -1 : (a.tarih || "") > (b.tarih || "") ? 1 : a.id - b.id);
+    await yaz("HAFTALIK ÇIKIŞ\\" + y + " HAFTALIK ÇIKIŞ.xlsx", tzHaftaSayfalari(l));
+    await yaz("TESİS TESİS ÇIKIŞ\\" + y + " TESİS TESİS ÇIKIŞ.xlsx", tzTesisSayfalari(l));
+  }
+  if (hata.length) throw new Error("Yazılamadı, Excel’de açıksa kapat: " + hata.join(", "));
+  localStorage.setItem(an, JSON.stringify({ id: yeni.length ? yeni[yeni.length - 1].id : e.id, say: sec.kayit, stok: iz, t: tam ? Date.now() : e.t }));
+  return say;
+}
+function tzIz(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h + "-" + s.length; }
+// Hücre: düz değer ya da { v, s }; s: 0 düz, 1 büyük başlık, 2 sütun başlığı, 3 tarih, 4 kırmızı, 5 kalın, 6 not
+function tzTarihH(t) { return t ? { v: Math.round(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10)) / 864e5) + 25569, s: 3 } : ""; }
+const TZ_UYARI = { v: "Bu dosyayı program kendisi yazar; elle yazdığın silinir.", s: 6 };
+function tzBedenH(b) { return b === "STD" ? "" : /^[1-9]\d*$/.test(b) ? +b : b; }
+function tzAdetH(a) { return a == null ? "" : +a; }
+function tzListeSayfa(ad, baslik, sutun, gen, satir, top) {
+  return { ad, gen, don: 2, satir: [[{ v: baslik, s: 1 }, "", "", "", "", "", TZ_UYARI], sutun.map(v => ({ v, s: 2 }))].concat(satir, [["", "", { v: "TOPLAM", s: 5 }, "", { v: top, s: 5 }]]) };
+}
+function tzHaftaSayfalari(l) {
+  const m = new Map(); l.forEach(x => { const h = x.tarih ? tzHaftaBas(x.tarih) : ""; if (!m.has(h)) m.set(h, []); m.get(h).push(x); });
+  const k = t => +t.slice(8, 10) + " " + TZ_AYK[+t.slice(5, 7) - 1];
+  return [...m].map(([h, r]) => tzListeSayfa(h ? k(h) + " - " + k(gunEkle(h, 6)) : "TARİHSİZ", "TERZİHANE VERİLEN" + (h ? "  " + goster(h) + " - " + goster(gunEkle(h, 6)) : ""),
+    ["BİRİM", "KİŞİ", "ÜRÜN", "BEDEN", "ADET", "TARİH", "NEDEN", "TALEP EDEN", "AÇIKLAMA"], [30, 32, 42, 9, 8, 13, 30, 24, 34],
+    r.map(x => [x.birim, x.kisi, (x.urun_ad + " " + x.model).trim(), tzBedenH(x.beden), tzAdetH(x.adet), tzTarihH(x.tarih), x.neden, x.talep_eden, x.aciklama]), tzTop(r)));
+}
+function tzTesisSayfalari(l) {
+  const m = new Map(); l.forEach(x => { const b = x.birim || "BİRİMSİZ"; if (!m.has(b)) m.set(b, []); m.get(b).push(x); });
+  return [...m].sort((a, b) => a[0].localeCompare(b[0], "tr")).map(([b, r]) => tzListeSayfa(b, b,
+    ["TALEP EDEN", "ADI SOYADI", "NE VERİLDİĞİ", "BEDENİ", "ADET", "TARİH", "VERİLİŞ NEDENİ", "AÇIKLAMA"], [28, 32, 42, 10, 8, 13, 36, 34],
+    r.map(x => [x.talep_eden, x.kisi, (x.urun_ad + " " + x.model).trim(), tzBedenH(x.beden), tzAdetH(x.adet), tzTarihH(x.tarih), x.neden, x.aciklama]), tzTop(r)));
+}
+function tzStokSayfalari() {
+  const m = new Map(); tzUrunler.forEach(u => { const g = u.grup || "DİĞER"; if (!m.has(g)) m.set(g, []); m.get(g).push(u); });
+  return [...m].map(([g, ul]) => {
+    const s = [[{ v: g + "  " + goster(bugun()), s: 1 }], [TZ_UYARI], []];
+    const r = (ad, a, st) => s.push([{ v: ad, s: st || 0 }].concat(a.concat([a.reduce((t, x) => t + x, 0)]).map(v => ({ v, s: v < 0 ? 4 : st || 0 }))));
+    ul.forEach(u => {
+      const h = tzHesap(u);
+      s.push([{ v: u.ad, s: 5 }]); s.push(["BEDENLER"].concat(u.bedenler.map(b => b === "STD" ? "ADET" : tzBedenH(b)), ["TOPLAM"]).map(v => ({ v, s: 2 })));
+      tzSatirlar(u).forEach(x => r(tzYerAd(x), u.bedenler.map(b => x.b[b] || 0)));
+      r("TOPLAM ELİMİZDE OLAN", h.map(x => x.top), 5);
+      if (h.some(x => x.iht)) { r("KİŞİ SAYISI", h.map(x => x.kisi)); r("İHTİYAÇ (KİŞİ × " + sayi(u.katsayi) + ")", h.map(x => x.iht)); r("KALAN", h.map(x => x.kalan)); }
+      s.push([]);
+    });
+    return { ad: g, gen: [46], don: 0, satir: s };
+  });
+}
+// Çok sayfalı Excel üretici: sayfalar = [{ ad, gen:[sütun genişliği], don: dondurulan satır (0 = yok), satir: [[hücre]] }]
+async function tzKitap(sayfalar) {
+  const xe = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const harf = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const adlar = new Set(), adYap = a => {   // Excel sayfa adı: en çok 31 harf, bazı işaretler yasak, aynı ad iki kez olamaz
+    const k = String(a).replace(/[\[\]:*?\/\\]/g, "-").replace(/^'+|'+$/g, "").trim() || "SAYFA"; let y = k.slice(0, 31).trim();
+    for (let i = 2; adlar.has(tzSade(y)); i++) y = k.slice(0, 25).trim() + " (" + i + ")";
+    adlar.add(tzSade(y)); return y;
+  };
+  const isim = sayfalar.map(p => adYap(p.ad)), z = new JSZip(), B = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', O = "http://schemas.openxmlformats.org/", R = O + "officeDocument/2006/relationships", M = O + "spreadsheetml/2006/main", CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  z.file("[Content_Types].xml", B + '<Types xmlns="' + O + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/>' + isim.map((x, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>').join("") + "</Types>");
+  z.file("_rels/.rels", B + '<Relationships xmlns="' + O + 'package/2006/relationships"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  z.file("xl/workbook.xml", B + '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><sheets>' + isim.map((x, i) => '<sheet name="' + xe(x) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + "</sheets></workbook>");
+  z.file("xl/_rels/workbook.xml.rels", B + '<Relationships xmlns="' + O + 'package/2006/relationships">' + isim.map((x, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join("") + '<Relationship Id="rId' + (isim.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>');
+  const yazi = (sz, ek, renk) => "<font>" + ek + '<sz val="' + sz + '"/>' + (renk ? '<color rgb="' + renk + '"/>' : "") + '<name val="Calibri"/></font>', kenar = ["left", "right", "top", "bottom"].map(x => "<" + x + ' style="thin"><color rgb="FFBFBFBF"/></' + x + ">").join("");
+  const xf = (n, fo, fi, bo) => '<xf numFmtId="' + n + '" fontId="' + fo + '" fillId="' + fi + '" borderId="' + bo + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>';
+  z.file("xl/styles.xml", B + '<styleSheet xmlns="' + M + '"><fonts count="5">' + yazi(11, "") + yazi(16, "<b/>") + yazi(11, "<b/>") + yazi(11, "<b/>", "FFC00000") + yazi(9, "<i/>", "FF808080") + '</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + kenar + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">' + xf(0, 0, 0, 1) + xf(0, 1, 0, 0) + xf(0, 2, 2, 1) + xf(14, 0, 0, 1) + xf(0, 3, 0, 1) + xf(0, 2, 0, 1) + xf(0, 4, 0, 0) + "</cellXfs></styleSheet>");
+  sayfalar.forEach((p, i) => {
+    const rows = p.satir.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((h, ci) => {
+      const o = h !== null && typeof h === "object", v = o ? h.v : h; if (v === "" || v == null) return "";
+      const bas = '<c r="' + harf(ci) + (ri + 1) + '" s="' + (o ? h.s : 0) + '"';
+      return typeof v === "number" ? bas + "><v>" + v + "</v></c>" : bas + ' t="inlineStr"><is><t xml:space="preserve">' + xe(v) + "</t></is></c>";
+    }).join("") + "</row>").join("");
+    const n = p.satir.length, son = p.don ? harf(p.satir[p.don - 1].length - 1) : "";
+    z.file("xl/worksheets/sheet" + (i + 1) + ".xml", B + '<worksheet xmlns="' + M + '"><sheetViews><sheetView workbookViewId="0">' + (p.don ? '<pane ySplit="' + p.don + '" topLeftCell="A' + (p.don + 1) + '" activePane="bottomLeft" state="frozen"/>' : "") + "</sheetView></sheetViews><cols>" + p.gen.map((w, c) => '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>').join("") + "</cols><sheetData>" + rows + "</sheetData>" + (p.don ? '<autoFilter ref="A' + p.don + ":" + son + (n - 1) + '"/>' : "") + '<pageSetup paperSize="9" orientation="landscape"/></worksheet>');
+  });
+  return z.generateAsync({ type: "blob", mimeType: CT + "sheet", compression: "DEFLATE" });
 }

@@ -377,3 +377,13 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .tz-form4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
 #tzAH { flex: 1; min-width: 240px; font-size: 16px; padding: 11px 13px; }
 @media (max-width: 800px) { .tz-form4 { grid-template-columns: 1fr 1fr; } }
+
+.tz-hizli { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.tz-hizli button { padding: 12px 18px; font-size: 15px; }
+.tz-kart { text-align: left; font: inherit; cursor: pointer; color: inherit; }
+.tz-kart:hover { border-color: var(--mavi); }
+.tz-iki { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.tz-eks { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--cizgi); border-radius: 0; background: none; padding: 9px 2px; font-size: 13px; color: inherit; }
+.tz-eks .tz-eksik { margin: 0; }
+@media (max-width: 1000px) { .tz-iki { grid-template-columns: 1fr; } }
+#tzGovde .kartlar { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
