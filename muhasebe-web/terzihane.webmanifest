@@ -1,0 +1,16 @@
+{
+  "id": "terzihane",
+  "name": "Terzihane",
+  "short_name": "TERZİHANE",
+  "description": "Terzihane kıyafet çıkış ve stok takibi",
+  "lang": "tr",
+  "start_url": "terzihane.html",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#eef3f8",
+  "theme_color": "#0a3a66",
+  "icons": [
+    { "src": "formlar/tp-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "formlar/tp-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

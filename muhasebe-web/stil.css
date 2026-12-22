@@ -345,3 +345,35 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .tm-durum-sec { -webkit-appearance: none; appearance: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; padding: 3px 24px 3px 10px; border-radius: 999px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat; }
 .tm-durum-sec:hover { filter: brightness(.95); box-shadow: 0 0 0 2px rgba(0,0,0,.08); }
 .tm-gust select.tm-durum-sec { width: auto; flex: none; min-width: 0; height: auto; margin: 0; }
+
+/* Terzihane (2026-12-22) */
+.tz-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tz-suz { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tz-suz input { width: auto; }
+.tz-tablo { overflow-x: auto; }
+.tz-cip { display: inline-block; background: #eef3f8; border: 1px solid #d5e0ec; border-radius: 999px; padding: 2px 10px; margin: 2px 4px 2px 0; font-size: 12.5px; }
+.tz-cip-k { background: #fdecea; border-color: #f3c1bb; color: #8f2318; }
+.tz-once { margin-top: 12px; }
+.tz-urunler { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tz-urunler button { text-align: left; font-size: 13.5px; }
+.tz-urunler small { color: var(--soluk); }
+.tz-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--cizgi); }
+.tz-satir { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.tz-yer { min-width: 150px; font-size: 13px; color: var(--soluk); }
+.tz-satir button { display: flex; flex-direction: column; align-items: center; min-width: 54px; padding: 6px 8px; }
+.tz-satir button:disabled { opacity: .4; }
+.tz-kisi { font-size: 12.5px; width: 70px; }
+.tz-grup { margin: 18px 0 8px; font-size: 16px; }
+.tz-urun { padding: 10px 16px; margin-bottom: 8px; }
+.tz-urun summary { cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+.tz-eksik { color: var(--kirmizi); font-weight: 600; margin-right: 8px; }
+.tz-beden { margin-top: 10px; width: auto; }
+.tz-beden th, .tz-beden td { padding: 5px 9px; text-align: right; font-size: 13px; white-space: nowrap; }
+.tz-beden th:first-child { text-align: left; }
+.tz-beden input { width: 68px; text-align: right; padding: 5px 6px; }
+.tz-top td, .tz-top th { font-weight: 700; }
+.tz-kir { background: #fdecea !important; color: #b3261e; font-weight: 700; }
+@media (max-width: 800px) { .tz-form { grid-template-columns: 1fr; } }
+.tz-form4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+#tzAH { flex: 1; min-width: 240px; font-size: 16px; padding: 11px 13px; }
+@media (max-width: 800px) { .tz-form4 { grid-template-columns: 1fr 1fr; } }

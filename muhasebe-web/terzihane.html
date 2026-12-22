@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terzihane</title>
+<link rel="manifest" href="terzihane.webmanifest">
+<meta name="theme-color" content="#1F4E78">
+<link rel="stylesheet" href="stil.css">
+<link rel="icon" type="image/png" href="formlar/tp-favicon.png">
+<style>#icerik{max-width:1200px;margin:0 auto}</style>
+</head>
+<body>
+<!-- Terzihane'nin kendi giriş sayfası (2026-12-22): klasör seçtirmez, sadece Terzihane bölümü. Kod ana programla ortak (terzi.js). -->
+<nav id="menu" hidden></nav><div id="durum" hidden></div>
+<main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>
+<div id="pencere" hidden><div id="pencereKutu"></div></div>
+<div id="bildirim" hidden></div>
+<script src="jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="veri_katmani.js"></script>
+<script src="uygulama.js"></script>
+<script src="ortak.js"></script>
+<script src="depo.js"></script>
+<script src="terzi.js"></script>
+<script>
+(function () {
+  V.ayarlar = { sefAdi: "Terzihane" };          // başka şeflik kullanıcısı bu sayfadan giremez (sbGiris karşılaştırır)
+  SAYFALAR.ana = SAYFALAR.terzi;
+  const eskiGiris = window.sbGirisEkrani;
+  window.sbGirisEkrani = function (sonra) {
+    eskiGiris(sonra);
+    const k = document.querySelector("#gf [name=k]"), b = document.querySelector(".og-bilgi");
+    if (k) k.placeholder = "terzihane";
+    if (b) b.textContent = "Bir kez girince bu bilgisayar hatırlar. Girdiğin kayıtları Atölyeler Şefliği de görür.";
+  };
+  git();
+  if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // Yeni sürüm yüklenince (surum.txt değişince) sayfayı yenile; yazılan form ya da açık pencere varsa bekle
+  let ilk = null;
+  async function surum() {
+    try {
+      const t = (await (await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" })).text()).trim();
+      if (ilk === null) ilk = t;
+      else if (t && t !== ilk && document.getElementById("pencere").hidden && !tzSepet.length && !tzForm.kisi) location.reload();
+    } catch (e) {}
+  }
+  surum(); setInterval(surum, 120000);
+})();
+</script>
+</body>
+</html>
