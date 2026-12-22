@@ -879,7 +879,7 @@ SAYFALAR.ayarlar = function () {
     '<div class="kutu"><h2>☁ Ortak veri (birden çok bilgisayar)</h2><div class="not">' + (DK.bulut
       ? "✅ Bu bilgisayar <b>ortak veriye bağlı</b> (" + esc(seflikAdi()) + "). Personel, izin, mesai, zimmet, emanet, cihaz, iç talep, iş kazası, tesis ve ayarlar kayıtları internetteki ortak alanda; aynı şeflik girişiyle bağlanan tüm bilgisayarlar güncel kayıtları görür. Her kayıt bu klasöre de yedeklenir. Yüklenen dosyalar (belge, form, PDF, fotoğraf) sadece bu bilgisayarın klasörüne kaydedilir."
       : "Bu bilgisayar kayıtları sadece kendi klasöründe tutuyor. <b>Ortak veriye bağla</b> dersen kayıtlar şeflik girişinle internetteki ortak alana taşınır; aynı şeflik kullanıcısıyla bağlanan diğer bilgisayarlar da aynı kayıtları görür ve girer. Ortak alanda zaten kayıt varsa onlar kullanılır (bu bilgisayardakiler üstüne yazılmaz).") +
-    '</div><div style="margin-top:10px">' + (DK.bulut ? '<button id="bCik" class="tehlike">Bu bilgisayarı ortak veriden ayır</button>' : '<button id="bGec" class="ana">☁ Ortak veriye bağla</button>') + "</div></div>" +
+    '</div><div style="margin-top:10px">' + (DK.bulut ? '<button id="bYedek" class="ana">📁 Tüm kayıtları klasöre yedekle</button> <button id="bCik" class="tehlike">Bu bilgisayarı ortak veriden ayır</button>' : '<button id="bGec" class="ana">☁ Ortak veriye bağla</button>') + "</div></div>" +
     '<div class="kutu"><h2>🔒 Program kilidi</h2><div class="not" id="kilitDurum"></div>' +
     '<div class="form" style="grid-template-columns:1fr auto;align-items:end;margin-top:8px"><div><label id="kilitEt">Şifre belirle</label><input type="password" id="kSifre" autocomplete="new-password"></div><button class="ana" id="kKaydet">Kaydet</button></div>' +
     '<div style="margin-top:8px"><button id="kKaldir" class="tehlike">Kilidi kaldır</button></div>' +
@@ -933,6 +933,7 @@ SAYFALAR.ayarlar = function () {
     catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
   };
   const anaE = $("#anaEsitle"); if (anaE) anaE.onclick = () => anaEsitleBaslat(true);
+  const bYedek = $("#bYedek"); if (bYedek) bYedek.onclick = () => kayitYedekle(true);
   const bCik = $("#bCik");
   if (bCik) bCik.onclick = async () => {
     if (!confirm("Bu bilgisayar ortak veriden ayrılsın mı?\n\nBundan sonra bu klasördeki yedek kayıtlarla çalışır; diğer bilgisayarlardaki değişiklikleri görmez. Ortak alandaki kayıtlar silinmez.")) return;
@@ -1787,11 +1788,27 @@ window.baslat = async function () {
     // Program her açılışta Mesai sayfasında başlasın (adres çubuğunda kalan eski iz önemsenmesin)
     try { history.replaceState(null, "", location.pathname + location.search + "#ana"); } catch (e) { location.hash = "#ana"; }
     if (V.ayarlar && V.ayarlar.kilit && !kilitAcikMi()) kilitEkrani(); else git();
+    if (DK.bulut) setTimeout(() => kayitYedekle(false), 3000);   // ortak verideki tüm kayıtlar klasöre de (2-KAYITLAR)
   } catch (e) {
     $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + ' <button id="bTekrar">Tekrar dene</button></div>';
     const t = $("#bTekrar"); if (t) t.onclick = () => window.baslat();
   }
 };
+// Kayıt yedeği (2026-12-22, Fatih: ortak verideki tüm bilgiler klasörde de olsun): her koleksiyon + depo hareketleri 2-KAYITLAR'a json
+let yedekleniyor = false;
+async function kayitYedekle(elle) {
+  if (yedekleniyor || !DK.bulut || !DK.handle) { if (elle && !DK.handle) bildir("Kayıt klasörü seçili değil.", true); return; }
+  yedekleniyor = true;
+  let say = 0, hata = 0;
+  try {
+    for (const ad of Object.keys(DK.KOKLER)) {
+      if (ad === "ayarlar" || V[ad] == null) continue;
+      try { await DK.jsonYazYerel(ad, JSON.stringify(V[ad], null, 1), null); say++; } catch (e) { hata++; }
+    }
+    try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
+    if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);
+  } finally { yedekleniyor = false; }
+}
 // Ana bilgisayar eşitlemesi (2026-12-02): açılışta arka planda; sonuç sol altta ve bildirimde
 let anaEsitleniyor = false;
 async function anaEsitleBaslat(elle) {
