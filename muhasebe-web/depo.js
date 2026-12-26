@@ -53,7 +53,7 @@ async function dpHepsi(tablo, kolon, sirala, artan) {
 
 SAYFALAR.depo = function () { ortakSayfa(depoCiz); };
 function depoCiz() {
-  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"],["cikis", "📤 Sarf / kullanım çıkışı"]]
+  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"], ["dolap", "🗄 Dolap görünümü"], ["cikis", "📤 Sarf / kullanım çıkışı"]]
     .concat(dpImalatVar() ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
     .concat([["azalan", "⚠ Azalanlar"], ["hareket", "📜 Hareketler"]]);
   if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = "ozet";
@@ -63,7 +63,7 @@ function depoCiz() {
     '<div id="dpGovde"><div class="kutu">Yükleniyor…</div></div>';
   ortakRozetBagla();
   $$("[data-dps]").forEach(b => b.onclick = () => { dpSekme = b.dataset.dps; depoCiz(); });
-  const f = { ozet: dpOzet, stok: dpStok, giris: dpGiris, cikis: dpCikis, imalat: dpImalat, urun: dpUrun, azalan: dpAzalan, hareket: dpHareket }[dpSekme];
+  const f = { ozet: dpOzet, stok: dpStok, dolap: dpDolap, giris: dpGiris, cikis: dpCikis, imalat: dpImalat, urun: dpUrun, azalan: dpAzalan, hareket: dpHareket }[dpSekme];
   f().catch(e => { $("#dpGovde").innerHTML = '<div class="kutu eksi">Yüklenemedi: ' + esc(e.message) + "</div>"; });
 }
 
@@ -161,6 +161,134 @@ function dpHaritaEski(l) {
         altlar[alt].map(s => '<div class="raf-kalem' + (+s.stok <= 0 ? " bitti" : "") + '" data-dpk="' + esc(dpAnahtar(s)) + '" title="' + esc((s.urun_kodu ? s.urun_kodu + " · " : "") + "son hareket " + dpTarih(s.son)) + '"><span>' + esc(s.ad) + "</span><b>" + dpSayi(s.stok) + " " + esc(s.birim || "") + "</b></div>").join("")).join("") +
       "</div>";
   }).join("") + "</div>";
+}
+/* 3D DOLAP (2026-12-26, Fatih): depo → beyaz dolaplar, her dolap 2 katlı 4 ayrı kapak. Kapak, yerin sonundaki -1…-4'tür:
+   "OFİS DEPO / DOLAP 3-2" = 3. dolabın sağ üst kapağı (1 sol üst, 2 sağ üst, 3 sol alt, 4 sağ alt). Kapak sadece adında DOLAP geçenlerde
+   vardır; koli / atölye gibi yerlerde dört kapak birlikte açılır. Kapak değişikliği iki DÜZELTME hareketidir (toplam stok değişmez). */
+const DP3_KAPAK = ["", "sol üst", "sağ üst", "sol alt", "sağ alt"];
+let dp3Dolap = null, dp3Kapak = 0;   // dp3Kapak 0 = dolabın tamamı
+let dp3Gr = {};
+function dp3Yer(raf) {
+  const [depo, goz] = dpRafBol(raf), m = goz.match(/^(.*DOLAP.*?)\s*[-/.]\s*([1-4])$/);
+  return { depo, dolap: m ? m[1] : goz, kapak: m ? +m[2] : 0 };
+}
+// Gösterilecekler: stoğu olanlar + toplamı biten malzemenin son bulunduğu yer (kapak değişince eski yerde kalan 0 "bitti" sayılmasın)
+function dp3Liste(stok) {
+  const top = {}, son = {};
+  stok.forEach(s => { const k = dpUrunAnahtar(s); top[k] = (top[k] || 0) + (+s.stok || 0); });
+  stok.forEach(s => { const k = dpUrunAnahtar(s), o = son[k]; if (!o || s.son > o.son || (s.son === o.son && dp3Yer(s.dolap_raf).kapak && !dp3Yer(o.dolap_raf).kapak)) son[k] = s; });
+  return stok.filter(s => +s.stok !== 0 || (top[dpUrunAnahtar(s)] <= 0 && son[dpUrunAnahtar(s)] === s));
+}
+function dp3d(stok, a) {
+  const sira = (x, y) => (x === "") - (y === "") || x.localeCompare(y, "tr", { numeric: true });
+  const hepsi = dp3Liste(stok), uyar = s => dpSade([s.ad, s.urun_kodu, s.dolap_raf].join(" ")).includes(a);
+  const gr = dp3Gr = {}, bul = {};
+  dpHGr = {};
+  hepsi.forEach(s => {
+    const y = dp3Yer(s.dolap_raf), d = gr[y.depo] = gr[y.depo] || {};
+    (d[y.dolap] = d[y.dolap] || []).push({ s, kapak: y.kapak, bul: !!a && uyar(s) });
+    if (a && uyar(s)) bul[y.depo] = (bul[y.depo] || 0) + 1;
+    if (+s.stok) { const g = dpRafBol(s.dolap_raf)[1]; ((dpHGr[y.depo] = dpHGr[y.depo] || {})[g] = dpHGr[y.depo][g] || []).push(s); }
+  });
+  dpEkDepolar().forEach(d => { if (!gr[d]) gr[d] = {}; });
+  const depolar = Object.keys(gr).sort(sira);
+  if (!depolar.length) return '<div class="not">Gösterilecek malzeme yok.</div>';
+  if (!depolar.includes(dpHDepo)) dpHDepo = depolar[0];
+  if (a && !bul[dpHDepo]) dpHDepo = depolar.find(d => bul[d]) || dpHDepo;
+  const dolaplar = Object.keys(gr[dpHDepo]).sort(sira);
+  if (!dolaplar.includes(dp3Dolap)) { dp3Dolap = dolaplar.length ? dolaplar[0] : null; dp3Kapak = 0; }
+  const say = o => [].concat(...Object.values(o)).length;
+  return '<div class="hr-depolar">' + depolar.map(d => '<button data-hdepo="' + esc(d) + '"' + (d === dpHDepo ? ' class="secili"' : "") + ">🗄 " + esc(d || "Rafı yazılmamış") + " <span>" + (a ? (bul[d] || 0) : say(gr[d])) + "</span></button>").join("") +
+    '<button class="hr-ekle" id="hrDepoEkle">+ Depo ekle</button></div>' +
+    (dolaplar.length ? '<div class="d3-oda">' + dolaplar.map((d, i) => {
+      const k = gr[dpHDepo][d], kapakli = /DOLAP/.test(d), belirsiz = k.some(x => !x.kapak && +x.s.stok <= 0);
+      return '<div class="d3-yer" data-d3="' + i + '"><div class="d3-dolap"><div class="d3-golge"></div><div class="d3-yan"></div><div class="d3-ust"></div><div class="d3-govde"></div><div class="d3-baza"></div>' +
+        [1, 2, 3, 4].map(n => { const ic = k.filter(x => (x.kapak || !kapakli ? x.kapak === n || !kapakli : false)).length;
+          return '<div class="d3-ic d3-k' + n + '">' + [14, 20, 11].slice(0, Math.min(3, ic)).map(b => '<i style="height:' + b + 'px"></i>').join("") + "</div>"; }).join("") +
+        [1, 2, 3, 4].map(n => '<button class="d3-kapak d3-k' + n + '" data-d3k="' + n + '" title="' + esc(d || "Genel") + (kapakli ? ", " + DP3_KAPAK[n] + " kapak" : "") + '" aria-label="' + esc(d || "Genel") + (kapakli ? ", " + DP3_KAPAK[n] + " kapak" : "") + '">' +
+          (k.some(x => x.kapak === n && +x.s.stok <= 0) || (belirsiz && n === 1) ? "<em></em>" : "") + "</button>").join("") +
+        '</div><button class="d3-ad">' + esc(d === "GENEL" || !d ? "Genel" : d) + " <span>" + k.length + "</span></button></div>";
+    }).join("") + '</div><div class="not" style="margin:6px 0 10px"><span class="d3-nokta"></span>Biten malzeme var · Kapağa tıkla o göz açılır, dolabın adına tıkla hepsi açılır.</div><div id="dp3L"></div>'
+      : '<div class="kutu bos">Bu depoda henüz malzeme yok. <button class="kucuk ana" data-hekle="depo">+ Malzeme ekle</button> <button class="kucuk tehlike" id="hrDepoSil">Bu boş depoyu kaldır</button></div>');
+}
+function dp3Bagla(stok, a, ciz) {
+  if (!$("#dp3L")) return;
+  const adlar = Object.keys(dp3Gr[dpHDepo] || {}).sort((x, y) => (x === "") - (y === "") || x.localeCompare(y, "tr", { numeric: true }));
+  const satir = (x, yerli) => { const s = x.s, kapakli = /DOLAP/.test(dp3Yer(s.dolap_raf).dolap);
+    return '<tr class="tikla" data-d3s="' + stok.indexOf(s) + '"><td>' + esc(s.ad) + "</td>" + (yerli ? '<td class="not">' + esc(s.dolap_raf || "Rafı yazılmamış") + "</td>" : "") +
+      "<td>" + (kapakli && +s.stok > 0 ? '<select class="d3-sec" data-d3t="' + stok.indexOf(s) + '" aria-label="Kapak">' + DP3_KAPAK.map((k, n) => '<option value="' + n + '"' + (n === x.kapak ? " selected" : "") + ">" + (n ? n + " · " + k : "Kapağı seç…") + "</option>").join("") + "</select>" : "") + "</td>" +
+      '<td style="font-weight:700;white-space:nowrap;color:' + (+s.stok <= 0 ? "#c0392b" : "#1e7b34") + '">' + (+s.stok ? dpSayi(s.stok) + " " + esc(s.birim || "") : "Bitti") + "</td></tr>"; };
+  const tablo = (l, yerli) => '<table class="ptablo hr-tablo"><thead><tr><th>Malzeme</th>' + (yerli ? '<th style="width:230px">Depo / göz</th>' : "") + '<th style="width:150px">Kapak</th><th style="width:130px">Stok</th></tr></thead><tbody>' + l.map(x => satir(x, yerli)).join("") + "</tbody></table>";
+  const liste = () => {
+    const k = (dp3Gr[dpHDepo] || {})[dp3Dolap] || [], kapakli = /DOLAP/.test(dp3Dolap || "");
+    $$(".d3-yer").forEach(y => {
+      const d = adlar[+y.dataset.d3], sec = !a && d === dp3Dolap, bl = a ? dp3Gr[dpHDepo][d].filter(x => x.bul) : [];
+      y.classList.toggle("sec", sec || !!bl.length); y.classList.toggle("soluk", !!a && !bl.length);
+      $$(".d3-kapak", y).forEach(b => { const n = +b.dataset.d3k, ac = a ? bl.some(x => !x.kapak || x.kapak === n) : sec && (!dp3Kapak || dp3Kapak === n); b.classList.toggle("ac", ac); b.setAttribute("aria-expanded", ac); });
+    });
+    let h;
+    if (a) { const l = [].concat(...Object.values(dp3Gr).map(d => [].concat(...Object.values(d)))).filter(x => x.bul); h = '<div class="hr-baslik">🔍 ' + (l.length ? l.length + " yerde bulundu" : "Bulunamadı") + "</div>" + (l.length ? '<div class="hr-liste d3-liste">' + tablo(l, true) + "</div>" : ""); }
+    else {
+      const ic = dp3Kapak ? k.filter(x => x.kapak === dp3Kapak) : k, belirsiz = dp3Kapak ? k.filter(x => !x.kapak) : [];
+      h = '<div class="hr-baslik">🗄 ' + esc(dpHDepo || "Rafı yazılmamış") + (dp3Dolap && dp3Dolap !== "GENEL" ? " › " + esc(dp3Dolap) : "") + (dp3Kapak ? " › " + DP3_KAPAK[dp3Kapak] + " kapak" : "") + ' <span class="not">' + ic.length + " çeşit</span>" +
+        '<span class="hr-cikti"><button class="kucuk ana" id="d3Ekle">+ Malzeme ekle</button><button class="kucuk" id="d3Yaz">🖨 ' + (dp3Kapak ? "Bu kapağın" : kapakli ? "Bu dolabın" : "Bu gözün") + ' listesi</button><button class="kucuk" data-d3c="">🖨 ' + esc(dpHDepo || "Depo") + ' listesi</button><button class="kucuk" data-d3c="x">📊 Excel</button></span></div>' +
+        '<div class="hr-liste d3-liste">' + (ic.length ? tablo(ic) : '<div class="not" style="padding:12px">Bu kapağa yazılmış malzeme yok.</div>') +
+        (belirsiz.length ? '<div class="d3-belirsiz">❔ Bu dolapta, kapağı belli olmayan ' + belirsiz.length + " çeşit — hangi kapaktaysa seç</div>" + tablo(belirsiz) : "") + "</div>";
+    }
+    $("#dp3L").innerHTML = h;
+    $$("#dp3L [data-d3s]").forEach(r => r.onclick = e => { if (!e.target.closest("select")) dpKalemGecmis(stok[+r.dataset.d3s]); });
+    $$("#dp3L [data-d3t]").forEach(t => t.onchange = async () => {
+      const s = stok[+t.dataset.d3t]; t.disabled = true;
+      try { await dp3Tasi(s, +t.value, stok); ciz(); } catch (e) { bildir("Kapak yazılamadı: " + e.message, true); ciz(); }
+    });
+    const ek = $("#d3Ekle"); if (ek) ek.onclick = () => dpMalzemeEkle([dpHDepo, dp3Dolap].filter(Boolean).join(" / ") + (dp3Kapak ? "-" + dp3Kapak : ""), stok);
+    const yz = $("#d3Yaz"); if (yz) yz.onclick = () => dpListeCikti([dpHDepo || "RAFI YAZILMAMIŞ", dp3Dolap].filter(Boolean).join(" / ") + (dp3Kapak ? "-" + dp3Kapak : ""), k.filter(x => (!dp3Kapak || x.kapak === dp3Kapak) && +x.s.stok > 0).map(x => x.s), false);
+    $$("#dp3L [data-d3c]").forEach(b => b.onclick = () => dpListeCikti(dpHDepo || "RAFI YAZILMAMIŞ", [].concat(...Object.values(dpHGr[dpHDepo] || {})).filter(s => +s.stok > 0), !!b.dataset.d3c));
+  };
+  const ac = (d, n) => {
+    if (!/DOLAP/.test(d)) n = 0;
+    dp3Dolap = d; dp3Kapak = n;
+    if (a) { dpAra = ""; $("#dpAra").value = ""; ciz(); } else liste();
+  };
+  $$(".d3-yer").forEach(y => { const d = adlar[+y.dataset.d3];
+    $$(".d3-kapak", y).forEach(b => b.onclick = () => ac(d, +b.dataset.d3k));
+    $(".d3-ad", y).onclick = () => ac(d, 0); });
+  liste();
+}
+async function dp3Tasi(s, kapak, stok) {
+  const eski = s.dolap_raf, m = +s.stok, taban = dp3Yer(eski).kapak ? eski.trim().replace(/\s*[-/.]\s*[1-4]$/, "") : eski.trim(), yeni = kapak ? taban + "-" + kapak : taban;
+  if (yeni === eski || !(m > 0)) return;
+  const k = { tur: "DÜZELTME", ad: s.ad, urun_kodu: s.urun_kodu || null, birim: s.birim || null, tarih: bugun(), kisi: V.ayarlar.depoKisi || null, aciklama: "Kapak değişti: " + eski + " → " + yeni };
+  await dpSorgu(sbClient().from("depo_hareket").insert([Object.assign({}, k, { miktar: -m, dolap_raf: eski }), Object.assign({}, k, { miktar: m, dolap_raf: yeni })]).select("id"));
+  const var_ = stok.find(x => x !== s && dpUrunAnahtar(x) === dpUrunAnahtar(s) && x.dolap_raf === yeni);
+  if (var_) { var_.stok = Math.round((+var_.stok + m) * 1000) / 1000; var_.son = bugun(); s.stok = 0; } else { s.dolap_raf = yeni; s.son = bugun(); }
+  bildir(s.ad + " → " + yeni);
+}
+async function dpDolap() {
+  const stok = await dpStokYerli();
+  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><input class="ara" id="dpAra" placeholder="Ara: malzeme, kod, raf… bulunan kapaklar açılır" value="' + esc(dpAra) + '"></div><div id="dp3K"></div></div>';
+  const ciz = () => {
+    const a = dpSade(dpAra.trim());
+    $("#dp3K").innerHTML = dp3d(stok, a);
+    dp3Bagla(stok, a, ciz);
+    $$("#dp3K [data-hdepo]").forEach(b => b.onclick = () => { dpHDepo = b.dataset.hdepo; dpHGoz = null; dp3Dolap = null; dp3Kapak = 0; ciz(); });
+    $$("#dp3K [data-hekle]").forEach(b => b.onclick = () => dpMalzemeEkle(dpHDepo, stok));
+    const de = $("#hrDepoEkle"); if (de) de.onclick = async () => {
+      const ad = trBuyuk((prompt("Yeni deponun adı (ör. TUZLA DEPO):") || "").trim()); if (!ad) return;
+      if (!dp3Gr[ad] && !dpEkDepolar().includes(ad)) {
+        V.ayarlar = Object.assign({}, V.ayarlar, { depoEk: dpEkDepolar().concat(ad) });
+        if (!await kaydet("ayarlar")) return;
+        bildir(ad + " eklendi.");
+      }
+      dpHDepo = ad; ciz();
+    };
+    const ds = $("#hrDepoSil"); if (ds) ds.onclick = async () => {
+      V.ayarlar = Object.assign({}, V.ayarlar, { depoEk: dpEkDepolar().filter(d => d !== dpHDepo) });
+      if (await kaydet("ayarlar")) { dpHDepo = null; ciz(); }
+    };
+  };
+  $("#dpAra").oninput = e => { dpAra = e.target.value; ciz(); };
+  ciz();
 }
 async function dpStok() {
   const stok = await dpStokYerli();
