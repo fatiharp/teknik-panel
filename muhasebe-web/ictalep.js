@@ -99,8 +99,8 @@ async function itSil(id) {
 function itImzaPencere() {
   pencereAc('<h2>✎ Form bilgileri</h2><div class="not" style="margin-bottom:10px">Yeni taleplerin altına yazılır. Eski taleplerdeki imzalar değişmez.</div><div class="form">' +
     '<label class="tam">Talep eden birim<input id="iiB" value="' + esc(itBirim()) + '"></label>' +
-    '<label class="tam">Teslim eden (sol imza)<input id="ii1" value="' + esc(itImza(1)) + '" placeholder="ör. Atölyeler Birim Sorumlusu Mert Mustafa GÜLEÇ"></label>' +
-    '<label class="tam">Teslim alan (sağ imza)<input id="ii2" value="' + esc(itImza(2)) + '" placeholder="ör. İşletmeler Şube Müdür Yardımcısı Sabri TUNCAY"></label></div>' +
+    '<label class="tam">Teslim eden (sol imza)<input id="ii1" value="' + esc(itImza(1)) + '" placeholder="ör. Atölyeler Birim Sorumlusu Ad SOYAD"></label>' +
+    '<label class="tam">Teslim alan (sağ imza)<input id="ii2" value="' + esc(itImza(2)) + '" placeholder="ör. İşletmeler Şube Müdür Yardımcısı Ad SOYAD"></label></div>' +
     '<div class="pencere-alt"><button id="iiIptal">Vazgeç</button><button class="ana" id="iiKaydet">Kaydet</button></div>');
   $("#iiIptal").onclick = pencereKapat;
   $("#iiKaydet").onclick = async () => {

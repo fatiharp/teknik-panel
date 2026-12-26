@@ -451,21 +451,94 @@ function tgPdfYazdir(dosya, baslik, alt, govde) {
 }
 /* Kaydetmeden önce formu A4 olarak göster (2026-12-26, Fatih: "kaydet ve yazdır demeden doldurduğu forma göz atmalıyım").
    Yazı penceresi arkada açık kalır; "Düzelt" oraya döner. kaydetF(yaz) ancak bu ekrandaki düğmeyle çağrılır. */
-function formOnizle(govde, kaydetF) {
+/* Dolu Excel'in ilk sayfasını A4 görünümünde HTML'e çevirir (sadece göz atmak için; asıl dosya yine Excel) */
+async function xlSayfaHtml(blob) {
+  const zip = await JSZip.loadAsync(blob), oku = async y => { const f = zip.file(y); return f ? new DOMParser().parseFromString(await f.async("string"), "text/xml") : null; };
+  const tum = (n, ad) => n ? Array.from(n.getElementsByTagNameNS("*", ad)) : [], ilk = (n, ad) => tum(n, ad)[0], oz = (n, ad) => n ? n.getAttribute(ad) : null;
+  const sutunNo = s => [...s].reduce((t, c) => t * 26 + c.charCodeAt(0) - 64, 0), coz = r => { const m = /([A-Z]+)(\d+)/.exec(r); return [sutunNo(m[1]), +m[2]]; };
+  const alan = r => { const [a, b] = r.replace(/\$/g, "").split(":"), x = coz(a), y = coz(b || a); return { c1: x[0], r1: x[1], c2: y[0], r2: y[1] }; };
+  const yaprak = await oku("xl/worksheets/sheet1.xml"), stil = await oku("xl/styles.xml"), tema = await oku("xl/theme/theme1.xml"), ortak = await oku("xl/sharedStrings.xml");
+  const yazilar = tum(ortak, "si").map(x => tum(x, "t").map(t => t.textContent).join(""));
+  const temaRenk = tema ? Array.from(ilk(tema, "clrScheme").children).map(x => oz(x.children[0], "lastClr") || oz(x.children[0], "val")) : [];
+  [[0, 1], [2, 3]].forEach(([a, b]) => { [temaRenk[a], temaRenk[b]] = [temaRenk[b], temaRenk[a]]; });
+  const renk = n => {
+    if (!n) return "";
+    let h = oz(n, "rgb") ? oz(n, "rgb").slice(-6) : oz(n, "theme") != null ? temaRenk[+oz(n, "theme")] : ""; if (!h) return "";
+    const t = +oz(n, "tint") || 0;
+    return "#" + [0, 2, 4].map(i => { const v = parseInt(h.slice(i, i + 2), 16); return Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t).toString(16).padStart(2, "0"); }).join("");
+  };
+  const cocuk = ad => { const k = ilk(stil, ad); return k ? Array.from(k.children) : []; };
+  const fontlar = cocuk("fonts").map(f => { const var_ = ad => { const x = ilk(f, ad); return x && oz(x, "val") !== "0"; }; return "font-family:'" + (oz(ilk(f, "name"), "val") || "Calibri") + "',Arial;font-size:" + (oz(ilk(f, "sz"), "val") || 11) + "pt;" + (var_("b") ? "font-weight:bold;" : "") + (var_("i") ? "font-style:italic;" : "") + (var_("u") ? "text-decoration:underline;" : "") + (renk(ilk(f, "color")) ? "color:" + renk(ilk(f, "color")) + ";" : ""); });
+  const dolgular = cocuk("fills").map(f => oz(ilk(f, "patternFill"), "patternType") === "solid" ? "background:" + renk(ilk(f, "fgColor")) + ";" : "");
+  const kalin = { hair: "1px dotted", dotted: "1px dotted", dashed: "1px dashed", medium: "2px solid", thick: "3px solid", double: "3px double" };
+  const kenarlar = cocuk("borders").map(b => { const k = {}; ["left", "right", "top", "bottom"].forEach(y => { const e = ilk(b, y), s = oz(e, "style"); if (s && s !== "none") k[y] = (kalin[s] || "1px solid") + " " + (renk(ilk(e, "color")) || "#000"); }); return k; });
+  const bicim = cocuk("cellXfs").map(x => ({ f: fontlar[+oz(x, "fontId")] || "", d: dolgular[+oz(x, "fillId")] || "", k: kenarlar[+oz(x, "borderId")] || {}, h: ilk(x, "alignment") }));
+  const sbf = ilk(yaprak, "sheetFormatPr"), px = g => Math.trunc(g * 7 + 5), genel = +oz(sbf, "defaultColWidth") || 9.14, gen = {}, boy = {}, hucre = {};
+  tum(yaprak, "col").forEach(c => { for (let i = +oz(c, "min"); i <= Math.min(+oz(c, "max"), 60); i++) gen[i] = oz(c, "hidden") === "1" ? 0 : px(+oz(c, "width")); });
+  tum(yaprak, "row").forEach(r => { if (oz(r, "ht")) boy[+oz(r, "r")] = oz(r, "hidden") === "1" ? 0 : +oz(r, "ht") * 4 / 3; });
+  const G = c => gen[c] == null ? px(genel) : gen[c], Y = r => boy[r] == null ? (+oz(sbf, "defaultRowHeight") || 15) * 4 / 3 : boy[r];
+  const sifir = oz(ilk(yaprak, "sheetView"), "showZeros") !== "0";
+  let son = { c1: 1, r1: 1, c2: 1, r2: 1 };
+  tum(yaprak, "c").forEach(c => {
+    const ref = oz(c, "r"), v = ilk(c, "v"), t = oz(c, "t"), [k, r] = coz(ref);
+    let m = t === "inlineStr" ? tum(c, "t").map(x => x.textContent).join("") : v ? (t === "s" ? yazilar[+v.textContent] : v.textContent) : "";
+    if (!sifir && m === "0") m = "";
+    hucre[k + "," + r] = { m, sayi: !t || t === "n", b: bicim[+oz(c, "s") || 0] || { f: "", d: "", k: {} } };
+    son.c2 = Math.max(son.c2, k); son.r2 = Math.max(son.r2, r);
+  });
+  const boyut = oz(ilk(yaprak, "dimension"), "ref"); if (boyut && boyut.includes(":")) son = alan(boyut);
+  const birlesik = {}, atla = {};
+  tum(yaprak, "mergeCell").forEach(x => { const a = alan(oz(x, "ref")); birlesik[a.c1 + "," + a.r1] = a; for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) if (r !== a.r1 || c !== a.c1) atla[c + "," + r] = 1; });
+  const top = (f, a, b) => { let t = 0; for (let i = a; i <= b; i++) t += f(i); return t; };
+  let h = "<colgroup>"; for (let c = son.c1; c <= son.c2; c++) h += '<col style="width:' + G(c) + 'px">'; h += "</colgroup>";
+  for (let r = son.r1; r <= son.r2; r++) {
+    h += '<tr style="height:' + Y(r) + 'px">';
+    for (let c = son.c1; c <= son.c2; c++) {
+      if (atla[c + "," + r]) continue;
+      const a = birlesik[c + "," + r] || { c1: c, r1: r, c2: c, r2: r }, x = hucre[c + "," + r] || { m: "", b: { f: "", d: "", k: {} } }, bul = (cc, rr) => (hucre[cc + "," + rr] || x).b.k, hz = x.b.h, yatay = oz(hz, "horizontal"), dikey = oz(hz, "vertical");
+      const kn = { left: x.b.k.left, top: x.b.k.top, right: bul(a.c2, r).right, bottom: bul(c, a.r2).bottom };
+      h += '<td colspan="' + (a.c2 - a.c1 + 1) + '" rowspan="' + (a.r2 - a.r1 + 1) + '" style="' + esc(x.b.f + x.b.d + Object.keys(kn).map(y => kn[y] ? "border-" + y + ":" + kn[y] + ";" : "").join("") +
+        "text-align:" + (yatay === "center" || yatay === "centerContinuous" ? "center" : yatay === "right" || (!yatay && x.sayi && x.m) ? "right" : "left") + ";vertical-align:" + (dikey === "center" ? "middle" : dikey === "top" ? "top" : "bottom") + ";white-space:" + (oz(hz, "wrapText") === "1" || oz(hz, "wrapText") === "true" ? "pre-wrap" : "pre")) +
+        '"><div style="max-height:' + top(Y, a.r1, a.r2) + 'px;overflow-y:clip;padding-top:6px;margin-top:-6px">' + esc(x.m) + "</div></td>";
+    }
+    h += "</tr>";
+  }
+  // logolar
+  let resim = "";
+  const cizim = await oku("xl/drawings/drawing1.xml"), bag = await oku("xl/drawings/_rels/drawing1.xml.rels");
+  for (const a of tum(cizim, "twoCellAnchor").concat(tum(cizim, "oneCellAnchor"))) {
+    const bl = ilk(a, "blip"); if (!bl) continue;
+    const id = Array.from(bl.attributes).find(x => x.localName === "embed"), rel = id && tum(bag, "Relationship").find(x => oz(x, "Id") === id.value); if (!rel) continue;
+    const yol = "xl/media/" + oz(rel, "Target").split("/").pop(), dosya = zip.file(yol); if (!dosya) continue;
+    const yer = n => { const d = ad => +ilk(n, ad).textContent; return [top(G, son.c1, d("col")) + d("colOff") / 9525, top(Y, son.r1, d("row")) + d("rowOff") / 9525]; };
+    const [x1, y1] = yer(ilk(a, "from")), bit = ilk(a, "to"), e = ilk(a, "ext"), [x2, y2] = bit ? yer(bit) : [x1 + oz(e, "cx") / 9525, y1 + oz(e, "cy") / 9525];
+    resim += '<img src="data:image/' + (/png$/i.test(yol) ? "png" : "jpeg") + ";base64," + await dosya.async("base64") + '" style="position:absolute;left:' + x1 + "px;top:" + y1 + "px;width:" + (x2 - x1) + "px;height:" + (y2 - y1) + 'px">';
+  }
+  const en = top(G, son.c1, son.c2), oran = Math.min(1, 734 / en, 1060 / top(Y, son.r1, son.r2));
+  return '<div class="a4"><div style="position:relative;width:' + en + "px;margin:0 auto;zoom:" + oran.toFixed(4) + '"><table style="width:' + en + 'px">' + h + "</table>" + resim + "</div></div>";
+}
+async function xlOnizleBelge(bloblar) {
+  const s = []; for (const b of bloblar) s.push(await xlSayfaHtml(b));
+  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>body{margin:0;background:#fff;color:#000}.a4{padding:8mm;box-sizing:border-box;min-height:297mm}.a4+.a4{border-top:14px solid #44525f}table{border-collapse:collapse;table-layout:fixed}td{padding:0 3px;line-height:1.2}</style></head><body>' + s.join("") + "</body></html>";
+}
+// secenek: { ham: tam HTML belge, yaz: ana düğmenin yazısı ("" = düğme yok), kaydet: Kaydet düğmesinin yazısı }
+function formOnizle(govde, kaydetF, secenek) {
+  if ($("#formOnizle")) return;
+  const o = Object.assign({ yaz: "Kaydet ve yazdır", kaydet: "Kaydet" }, secenek);
   const k = document.createElement("div"); k.id = "formOnizle";
   k.style.cssText = "position:fixed;inset:0;z-index:15;background:#44525f;display:flex;flex-direction:column";
-  k.innerHTML = '<div style="background:#fff;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:auto">👁 Form böyle çıkacak. Henüz kaydedilmedi.</b><button id="foDuzelt">← Düzelt</button><button id="foKaydet">Kaydet</button><button class="ana" id="foYaz">Kaydet ve yazdır</button></div>' +
+  k.innerHTML = '<div style="background:#fff;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:auto">👁 Form böyle çıkacak. Henüz kaydedilmedi.</b><button id="foDuzelt">← Düzelt</button><button id="foKaydet"' + (o.yaz ? "" : ' class="ana"') + ">" + esc(o.kaydet) + "</button>" + (o.yaz ? '<button class="ana" id="foYaz">' + esc(o.yaz) + "</button>" : "") + "</div>" +
     '<div style="flex:1;overflow:auto;padding:18px;text-align:center"><iframe style="width:210mm;height:297mm;border:0;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.4)"></iframe></div>';
   document.body.appendChild(k);
   const fr = k.querySelector("iframe"), d = fr.contentDocument;
-  d.open(); d.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#111;margin:0;padding:10mm;box-sizing:border-box}th,td{font-size:9pt!important}</style></head><body>' + govde + "</body></html>"); d.close();
+  d.open(); d.write(o.ham || '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#111;margin:0;padding:10mm;box-sizing:border-box}th,td{font-size:9pt!important}</style></head><body>' + govde + "</body></html>"); d.close();
   fr.style.height = "max(297mm," + (d.body.scrollHeight + 4) + "px)";
   const kapat = () => { k.remove(); document.removeEventListener("keydown", tus, true); }, tus = e => { if (e.key === "Escape") { e.stopPropagation(); kapat(); } };
   document.addEventListener("keydown", tus, true);
   k.querySelector("#foDuzelt").onclick = kapat;
   k.querySelector("#foKaydet").onclick = () => { kapat(); kaydetF(false); };
-  k.querySelector("#foYaz").onclick = () => { kapat(); kaydetF(true); };
-  k.querySelector("#foYaz").focus();
+  if (o.yaz) k.querySelector("#foYaz").onclick = () => { kapat(); kaydetF(true); };
+  k.querySelector(o.yaz ? "#foYaz" : "#foKaydet").focus();
 }
 function tgYazdir(ad, govde, dikey) {
   const css = "@page{size:A4 " + (dikey ? "portrait" : "landscape") + ";margin:10mm}body{font-family:Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{page-break-inside:auto}tr{page-break-inside:avoid}thead{display:table-header-group}" +

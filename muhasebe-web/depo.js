@@ -739,27 +739,35 @@ function dpTeslimPencere(u) {
     '<form id="dtf" class="form"><div class="tam"><label>Teslim edilen birim</label><input name="tesis" list="dlOrtakTesis" placeholder="ör. FLORYA"></div>' +
     '<div><label>Adet</label><input name="adet" type="number" min="1" max="' + u.kalan + '" value="' + u.kalan + '"></div><div><label>Tarih</label><input name="tarih" type="date" value="' + bugun() + '"></div>' +
     '<div><label>Teslim eden</label><input name="eden" value="' + esc(V.ayarlar.depoKisi || "") + '"></div><div><label>Teslim alan</label><input name="alan"></div><div class="tam"><label>Not</label><input name="ack"></div></form>' +
-    '<div class="pencere-alt"><button id="dtIptal">Vazgeç</button><button class="ana" id="dtTamam">Teslim et + tutanak</button></div>');
+    '<div class="pencere-alt"><button id="dtIptal">Vazgeç</button><button class="ana" id="dtTamam">👁 Tutanağı gör</button></div>');
   $("#dtIptal").onclick = pencereKapat;
-  $("#dtTamam").onclick = async () => {
+  const teslimEt = async (yaz, bak) => {
     const f = $("#dtf"), adet = +f.adet.value;
     if (!f.tesis.value.trim()) { bildir("Birimi yaz.", true); return; }
     if (!(adet >= 1) || adet > u.kalan) { bildir("Adet 1 ile " + u.kalan + " arasında olmalı.", true); return; }
+    if (bak) {
+      try { formOnizle("", teslimEt, { ham: await xlOnizleBelge([await dpTutanakBlob({ tutanak_no: "(kaydedince verilir)", tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u)]), yaz: "", kaydet: "Teslim et + tutanak" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
+      return;
+    }
     const { data, error } = await sbClient().rpc("teslim_kaydet", { p_urun_id: u.id, p_tesis: f.tesis.value.trim(), p_adet: adet, p_tarih: f.tarih.value || bugun(), p_eden: f.eden.value.trim(), p_alan: f.alan.value.trim(), p_aciklama: f.ack.value.trim() });
     if (error) { bildir("Kaydedilemedi: " + error.message, true); return; }
     pencereKapat(); bildir("Teslim kaydedildi: " + data);
     await dpTutanakExcel({ tutanak_no: data, tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u);
     depoCiz();
   };
+  $("#dtTamam").onclick = () => teslimEt(false, true);
 }
 async function dpTutanakExcel(t, u) {
+  dpIndir(await dpTutanakBlob(t, u), dosyaAdi((t.tutanak_no || "TUTANAK") + " - " + (u.kod || "") + " - " + (t.tesis || "")) + ".xlsx", "12-DEPO\\TESLİM TUTANAKLARI");
+}
+function dpTutanakBlob(t, u) {
   const r = [[{ v: "T.C.", s: 1 }], [{ v: "İSTANBUL BÜYÜKŞEHİR BELEDİYESİ", s: 1 }], [{ v: "İşletmeler Şube Müdürlüğü - " + seflikAdi(), s: 1 }], [],
     [{ v: "TESLİM TUTANAĞI", s: 1 }], [{ v: "Tutanak No: " + (t.tutanak_no || "") }], [{ v: "Tarih: " + dpTarih(t.tarih) }], [{ v: "Teslim edilen birim: " + (t.tesis || "") }], [],
     [{ v: "ÜRÜN KODU", s: 2 }, { v: "ÜRÜN", s: 2 }, { v: "ÖZELLİK", s: 2 }, { v: "ADET", s: 2 }],
     [{ v: u.kod || "", s: 3 }, { v: u.ad || "", s: 3 }, { v: u.ozellik || "", s: 3 }, { v: +t.adet, s: 3, sayi: true }], [],
     [{ v: t.aciklama ? "Not: " + t.aciklama : "" }], [],
     [{ v: "TESLİM EDEN", s: 2 }, { v: "" }, { v: "TESLİM ALAN", s: 2 }], [{ v: t.teslim_eden || "" }, { v: "" }, { v: t.teslim_alan || "" }], [{ v: "İmza:" }, { v: "" }, { v: "İmza:" }]];
-  dpIndir(await xlsxBlob("Tutanak", r), dosyaAdi((t.tutanak_no || "TUTANAK") + " - " + (u.kod || "") + " - " + (t.tesis || "")) + ".xlsx", "12-DEPO\\TESLİM TUTANAKLARI");
+  return xlsxBlob("Tutanak", r);
 }
 async function dpIndir(blob, ad, klasor) {
   try { if (!DK.demo && DK.handle) await DK.dosyaYazResp(klasor + "\\" + ad, blob, true); } catch (e) {}

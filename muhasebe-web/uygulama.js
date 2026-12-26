@@ -42,11 +42,20 @@ function iki(n) { return (n < 10 ? "0" : "") + n; }
 // Şeflik bilgileri (Ayarlar > Şeflik bilgileri). Ayarlarda şeflik adı yoksa Avrupa'nın bugünkü değerleri geçerli;
 // başka şeflik (ör. Atölyeler) kendi adını girdiyse boş bırakılan alanlar Avrupa'dan doldurulmaz, boş kalır.
 const SEF_VARSAYILAN = { sefAdi: "Avrupa Bakım Şefliği", sefFormAdi: "Avrupa Yakası Bakım Şefliği", izinAmiri: "Celal ARAL", isperBina: "FLORYA TEKNİK",
-  cirakBirim: "Florya Sosyal Tesisi", cirakDahili: "3400", cirakImza1Ad: "Ömer ÇALIŞAN", cirakImza1Unvan: "Tesis Amiri", cirakImza2Ad: "Yalçın ŞAHİN", cirakImza2Unvan: "İşletmeler Müdür Yardımcısı" };
+  cirakBirim: "Florya Sosyal Tesisi", cirakDahili: "3400", cirakImza1Ad: "Ömer ÇALIŞAN", cirakImza1Unvan: "Tesis Amiri", cirakImza2Ad: "Yalçın ŞAHİN", cirakImza2Unvan: "İşletmeler Müdür Yardımcısı", izinMudurYrd: "" };
 function sef(k) {
   const a = V.ayarlar || {}, v = a[k];
   if (v != null && String(v).trim() !== "") return String(v).trim();
-  return (a.sefAdi && String(a.sefAdi).trim()) ? (k === "sefFormAdi" ? String(a.sefAdi).trim() : "") : SEF_VARSAYILAN[k];
+  return (a.sefAdi && String(a.sefAdi).trim()) ? (k === "sefFormAdi" ? String(a.sefAdi).trim() : atolyeMi() ? atolyeImza(k) : "") : SEF_VARSAYILAN[k];
+}
+// Atölye: izin formu imzaları boş bırakılırsa Birim İç Talep "Form bilgileri"ndeki imzalardan gelir ("… Birim Sorumlusu Ad SOYAD" → "Ad SOYAD")
+function atolyeImza(k) {
+  const ad = n => String((V.ayarlar || {})["icTalepImza" + n] || "").replace(/^.*(Sorumlusu|Yardımcısı)\s+/, "").trim();
+  if (k === "izinAmiri" || k === "cirakImza1Ad") return ad(1);
+  if (k === "izinMudurYrd" || k === "cirakImza2Ad") return ad(2);
+  if (k === "cirakImza1Unvan") return ad(1) ? "Birim Sorumlusu" : "";
+  if (k === "cirakImza2Unvan") return ad(2) ? "İşletmeler Şube Müdür Yardımcısı" : "";
+  return "";
 }
 function sefBaslikYaz() {
   const s = document.querySelector("#yan .logo small"); if (s) s.textContent = sef("sefAdi"); document.title = "Teknik Panel – " + sef("sefAdi");
@@ -538,7 +547,7 @@ function izinPencere(id, pidVarsayilan, varsayilan) {
     '<div><label>Not</label><input name="aciklama" value="' + esc(iz.aciklama) + '"></div>' +
     '<div class="tam" id="izOzet"></div></form>' + belgeBolumu(iz) +
     '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="izSil">Sil</button>' : "") +
-    '<button id="izIptal">Vazgeç</button><button id="izKaydet">Kaydet</button><button class="ana" id="izKaydetForm">Kaydet + İzin formu</button></div>');
+    '<button id="izIptal">Vazgeç</button><button id="izKaydet">Kaydet</button>' + (atolyeMi() ? '<button class="ana" id="izBak">👁 Formu gör</button>' : '<button class="ana" id="izKaydetForm">Kaydet + İzin formu</button>') + "</div>");
   const f = $("#izf"), g = n => f.elements[n].value;
   function guncelle() {
     const tur = g("tur"), gun = +g("gun"), bas = g("baslangic"), pid = +g("personelId");
@@ -602,13 +611,14 @@ function izinPencere(id, pidVarsayilan, varsayilan) {
     z.ondragleave = () => { z.style.background = "#f7fafd"; };
     z.ondrop = e => { e.preventDefault(); z.style.background = "#f7fafd"; ekle(e.dataTransfer.files); };
   }
-  async function kaydetIzin(formDa) {
+  async function kaydetIzin(formDa, bak) {
     const pid = +g("personelId"), gun = +g("gun");
     if (!pid) { bildir("Personel seç.", true); return; }
     if (!g("baslangic")) { bildir("İzne çıkış tarihini gir.", true); return; }
     if (!(gun > 0)) { bildir("Gün sayısını gir.", true); return; }
     if (!g("isBasi") || g("isBasi") <= g("baslangic")) { bildir("İşe başlama tarihi izin başlangıcından sonra olmalı.", true); return; }
     const yeni = Object.assign({}, iz, { personelId: pid, tur: g("tur"), yil: +g("yil"), baslangic: g("baslangic"), gun, isBasi: g("isBasi"), adres: g("adres").trim(), aciklama: g("aciklama").trim(), yerineBakacak: g("yerineBakacak") });
+    if (bak) return izinOnizle(yeni, kaydetIzin);
     if (!id) { yeni.id = yeniId(V.izinler); yeni.kayit = bugun(); V.izinler.push(yeni); }
     else V.izinler[V.izinler.findIndex(i => i.id === id)] = yeni;
     if (!await kaydet("izinler")) return;
@@ -620,7 +630,21 @@ function izinPencere(id, pidVarsayilan, varsayilan) {
     if (formDa && yeni.tur !== RAPOR) izinFormu(yeni.id);
   }
   $("#izKaydet").onclick = () => kaydetIzin(false);
-  $("#izKaydetForm").onclick = () => kaydetIzin(true);
+  if ($("#izBak")) $("#izBak").onclick = () => kaydetIzin(true, true);
+  else $("#izKaydetForm").onclick = () => kaydetIzin(true);
+}
+/* Kaydetmeden önce doldurulmuş izin formunu gösterir (atölye) */
+async function izinOnizle(iz, kaydetF) {
+  const p = personelBul(iz.personelId);
+  if (iz.tur === RAPOR) { bildir("Sağlık raporunun izin formu yok, Kaydet’e bas.", true); return; }
+  try {
+    let ham;
+    if (isperMi(p) || cirakMi(p)) {
+      ham = (isperMi(p) ? isperFormu : cirakFormu)(iz, p, true).replace(/<script>[\s\S]*?<\/script>/, "").replace(/<div class="arac">[\s\S]*?<\/div>/, "");
+      if (!isperMi(p)) ham = ham.replace("</style>", "body{padding:18mm;box-sizing:border-box}.sayfa2{margin-top:40px;border-top:2px dashed #999;padding-top:18mm}</style>");
+    } else { const b = await bogaziciFormu(iz, p, true); if (!b) return; ham = await xlOnizleBelge([b]); }
+    formOnizle("", kaydetF, { ham, yaz: "Kaydet + İzin formu" });
+  } catch (e) { bildir("Form gösterilemedi: " + e.message, true); }
 }
 
 /* ---------------- izin belgeleri (imzalı form taraması, Excel form) ---------------- */
@@ -709,7 +733,7 @@ function belgeOlaylari(iz, yenile) {
 /* İsper personeli için İsper'in kendi "Çalışan İzin Formu" (FR.İKGMY.01): orijinal formun resmi üstüne bilgiler yazılıp yazdırılır.
    Konumlar formlar/isper_izin_formu.png (1622x2296 ölçeğinde ölçüldü) üzerinden mm'ye çevrilir. */
 function isperMi(p) { return /İSPER/.test(trBuyuk(p.sirket)); }
-function isperFormu(iz, p) {
+function isperFormu(iz, p, bak) {
   const mm = (x, y) => "left:" + (x / 1622 * 210).toFixed(2) + "mm;top:" + (y / 2296 * 297).toFixed(2) + "mm";
   const yaz = (x, y, metin, ek) => metin ? '<div class="y" style="' + mm(x, y) + ";" + (ek || "") + '">' + esc(metin) + "</div>" : "";
   const isaret = (x, y) => '<div class="x" style="' + mm(x, y) + '">X</div>';
@@ -732,6 +756,7 @@ function isperFormu(iz, p) {
     isaret(k[0], k[1]) + (kutu[iz.tur] ? "" : yaz(1212, 694, iz.tur, "font-size:2.3mm")) +
     yaz(1272, 858, p.ad, "transform:translate(-50%,-50%)") +
     '</div><script>setTimeout(function(){print()},400)<\/script></body></html>';
+  if (bak) return html;
   const w = window.open("", "_blank", "width=900,height=1000");
   if (!w) { bildir("Form penceresi açılamadı.", true); return; }
   w.document.open(); w.document.write(html); w.document.close();
@@ -751,7 +776,7 @@ function iyelikEki(ad) {
   const u = { a: "ı", ı: "ı", e: "i", i: "i", o: "u", u: "u", ö: "ü", ü: "ü" }[son];
   return "’" + (unluyleBiter ? "n" : "") + u + "n";
 }
-function cirakFormu(iz, p) {
+function cirakFormu(iz, p, bak) {
   const yillik = iz.tur === "YILLIK İZİN", kucuk = trKucuk(iz.tur);
   const yonelme = yillik ? "yıllık izne" : /izni$/.test(kucuk) ? kucuk + "ne" : kucuk.replace(/izin$/, "izne");
   const d = {
@@ -785,12 +810,13 @@ function cirakFormu(iz, p) {
     '<div class="imzalar"><div><br><br><b>' + esc(sef("cirakImza1Ad")) + '</b>' + esc(sef("cirakImza1Unvan")) + '</div><div><br><br><b>' + esc(sef("cirakImza2Ad")) + '</b>' + esc(sef("cirakImza2Unvan")) + '</div></div>' +
     '</div>' +
     '<scr' + 'ipt>setTimeout(function(){print()},500)</scr' + 'ipt></body></html>';
+  if (bak) return html;
   const w = window.open("", "_blank", "width=900,height=1000");
   if (!w) { bildir("Form penceresi açılamadı. Açılır pencere engelini kaldır.", true); return; }
   w.document.open(); w.document.write(html); w.document.close();
 }
 
-async function bogaziciFormu(iz, p) {
+async function bogaziciFormu(iz, p, bak) {
   const b = bakiyeOku(p.id, iz.yil);
   const once = b.onc + kullanilan(p.id, iz.yil, iz.id, iz.baslangic);
   const bu = iz.tur === "YILLIK İZİN" ? iz.gun : 0;
@@ -798,7 +824,7 @@ async function bogaziciFormu(iz, p) {
   const gunAdi = s => s ? "(" + GUNLER[tarihNesne(s).getDay()] + ")" : "";
   const imzaAdi = sef("izinAmiri");
   const isaret = FORM_ISARET[iz.tur] || "C21";
-  const STIL = { D8: 353, K8: 445, D9: 348, D10: 348, D11: 348, D12: 348, D13: 348, D14: 379, D15: 376, L15: 449, D16: 365, C18: 102, C19: 104, C20: 104, C21: 106, H18: 104, H19: 104, H20: 104, H21: 108, H23: 473, D25: 307, D26: 322, F26: 322, I26: 46, L26: 480, D27: 301, F27: 302, D28: 303, F28: 305, C32: 486 };
+  const STIL = { D8: 353, K8: 445, D9: 348, D10: 348, D11: 348, D12: 348, D13: 348, D14: 379, D15: 376, L15: 449, D16: 365, C18: 102, C19: 104, C20: 104, C21: 106, H18: 104, H19: 104, H20: 104, H21: 108, H23: 473, D25: 307, D26: 322, F26: 322, I26: 46, L26: 480, D27: 301, F27: 302, D28: 303, F28: 305, C32: 486, E32: 486 };
   const deger = {
     D8: p.ad, K8: p.sicil, D9: p.tc, D10: p.mudurluk, D11: p.bina,
     D12: (p.kadro || "") + (p.gorev ? " (" + p.gorev + ")" : ""), D13: iz.adres || p.adres, D14: p.telefon,
@@ -806,11 +832,12 @@ async function bogaziciFormu(iz, p) {
     H23: p.ad, D25: goster(p.iseGiris),
     D26: sayi(toplam), F26: sayi(bu), I26: sayi(once), L26: sayi(kalan),
     D27: goster(iz.baslangic), F27: gunAdi(iz.baslangic), D28: goster(iz.isBasi), F28: gunAdi(iz.isBasi),
-    C32: sef("sefFormAdi") + "\nBirim Sorumlusu\n" + imzaAdi
+    C32: atolyeMi() ? (imzaAdi ? imzaAdi + "\n" : "") + sef("sefFormAdi") + "\nBirim Sorumlusu" : sef("sefFormAdi") + "\nBirim Sorumlusu\n" + imzaAdi
   };
+  if (sef("izinMudurYrd")) deger.E32 = sef("izinMudurYrd") + "\nİşletmeler Şube\nMüdür Yardımcısı";
   deger[isaret] = "X";
   if (typeof JSZip === "undefined") { bildir("Excel aracı yüklenemedi (internet gerekebilir).", true); return; }
-  bildir("İzin formu (Excel) hazırlanıyor…");
+  if (!bak) bildir("İzin formu (Excel) hazırlanıyor…");
   try {
     const ab = await (await fetch("sablonlar/izin_formu.xlsx", { cache: "force-cache" })).arrayBuffer();
     const zip = await JSZip.loadAsync(ab);
@@ -826,6 +853,7 @@ async function bogaziciFormu(iz, p) {
     });
     zip.file(yolXml, xml);
     const blob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", compression: "DEFLATE" });
+    if (bak) return blob;
     const dad = dosyaAdi(izinDosyaAdi(iz, p)) + ".xlsx";
     const hedef = izinKlasoru(iz, p) + "\\" + dad;
     const r = await DK.dosyaYazResp(hedef, blob);
@@ -879,7 +907,7 @@ SAYFALAR.ayarlar = function () {
     '<div class="kutu"><h2>🏢 Şeflik bilgileri</h2><div class="not" style="margin-bottom:8px">Programın üst başlığında ve izin formlarında yazan bilgiler. Boş bırakılan kutuda gri yazan değer kullanılır.</div><form id="sf" class="form">' +
     [["sefAdi", "Şeflik adı (sol üst başlık)"], ["sefFormAdi", "Boğaziçi izin formundaki birim adı"], ["isperBina", "İsper formunda boş bina yerine"],
      ["cirakBirim", "Çırak formu: birimi"], ["cirakDahili", "Çırak formu: dahili numara"], ["cirakImza1Ad", "Çırak formu 1. imza: ad soyad"], ["cirakImza1Unvan", "Çırak formu 1. imza: unvan"],
-     ["cirakImza2Ad", "Çırak formu 2. imza: ad soyad"], ["cirakImza2Unvan", "Çırak formu 2. imza: unvan"]]
+     ["cirakImza2Ad", "Çırak formu 2. imza: ad soyad"], ["cirakImza2Unvan", "Çırak formu 2. imza: unvan"]].concat(atolyeMi() ? [["izinMudurYrd", "Boğaziçi izin formu: müdür yardımcısı"]] : [])
       .map(([k, l]) => '<div><label>' + l + '</label><input name="' + k + '" value="' + esc(a[k]) + '" placeholder="' + esc(sef(k)) + '"></div>').join("") +
     (atolyeMi() ? "" : '<div><label>📸 Haftalık saha raporu</label><select name="sahaRaporu"><option value="0">Menüde gösterme</option><option value="1"' + (a.sahaRaporu ? " selected" : "") + '>Menüde göster</option></select></div>' +
     '<div><label>Saha raporu branşları (virgülle ayır)</label><input name="sahaBranslar" value="' + esc(a.sahaBranslar) + '" placeholder="Elektrik, Tesisat, İnşaat, Mekanik"></div>') +
@@ -923,7 +951,7 @@ SAYFALAR.ayarlar = function () {
   };
   $("#sKaydet").onclick = async () => {
     const y = Object.assign({}, V.ayarlar);
-    Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri").concat($("#sf").sahaBranslar ? ["sahaBranslar"] : []).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
+    Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri" && $("#sf")[k]).concat($("#sf").sahaBranslar ? ["sahaBranslar"] : []).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
     if ($("#sf").sahaRaporu) { if ($("#sf").sahaRaporu.value === "1") y.sahaRaporu = true; else delete y.sahaRaporu; }
     V.ayarlar = y;
     if (await kaydet("ayarlar")) { sefBaslikYaz(); bildir("Şeflik bilgileri kaydedildi."); git(); }
@@ -1074,6 +1102,7 @@ async function zimmetTutanaklar(z) {
   for (let s = 0; s < sayfa; s++) {
     const dilim = kalemler.slice(s * 9, s * 9 + 9), deger = {};
     deger["E2"] = { v: tarih, s: 7 };
+    if (atolyeMi()) { deger["A1"] = { v: "İBB İŞLETMELER MÜDÜRLÜĞÜ " + trBuyuk(sef("sefAdi")) + "\nTEKNİK MALZEME ZİMMET TUTANAĞI", s: 6 }; deger["B2"] = { v: sef("sefAdi"), s: 7 }; }
     for (let i = 0; i < 9; i++) { const k = dilim[i]; deger["B" + (4 + i)] = { v: k ? k.malzeme : "", s: 4 }; deger["F" + (4 + i)] = { v: k && k.adet != null && k.adet !== "" ? sayi(k.adet) : "", s: 3 }; }
     deger["A13"] = { v: "Teslim Eden\nAdı Soyadı / İmza: " + (z.teslimEden || ""), s: 5 };
     deger["D13"] = { v: "Teslim Alan\nAdı Soyadı / İmza: " + al, s: 5 };
@@ -1178,7 +1207,7 @@ function zimmetPencere(id) {
     '<div class="tam"><label>Verilen malzemeler</label><div id="zKalemler"></div><button type="button" class="kucuk" id="zEkle">+ Satır ekle</button></div>' +
     '<div class="tam"><label>Açıklama</label><input name="aciklama" value="' + esc(z.aciklama) + '"></div>' +
     "</form>" +
-    '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="zSil">Sil</button>' : "") + '<button id="zIptal">Vazgeç</button><button class="ana" id="zKaydet">Kaydet</button></div>');
+    '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="zSil">Sil</button>' : "") + '<button id="zIptal">Vazgeç</button>' + (atolyeMi() ? '<button class="ana" id="zBak">👁 Tutanağı gör</button>' : '<button class="ana" id="zKaydet">Kaydet</button>') + "</div>");
   const f = $("#zf");
   f.elements.kim.onchange = () => { $("#disAlan").style.display = f.elements.kim.value === "dis" ? "" : "none"; };
   f.elements.kim.onchange();
@@ -1189,7 +1218,7 @@ function zimmetPencere(id) {
   $("#zEkle").onclick = () => { kutu.insertAdjacentHTML("beforeend", satirHtml({ malzeme: "", adet: 1 })); silBagla(); };
   $("#zIptal").onclick = pencereKapat;
   if (id) $("#zSil").onclick = async () => { if (await zimmetSil(id)) { pencereKapat(); git(); } };
-  $("#zKaydet").onclick = async () => {
+  const kaydetZ = async (yaz, bak) => {
     const g = n => f.elements[n].value.trim();
     const kalemler = $$(".zk", kutu).map(d => ({ malzeme: $(".zkMal", d).value.trim(), adet: +$(".zkAdet", d).value || 0 })).filter(k => k.malzeme);
     if (!kalemler.length) { bildir("En az bir malzeme gir.", true); return; }
@@ -1198,12 +1227,18 @@ function zimmetPencere(id) {
     if (kim === "dis") { yeni.teslimAlanTip = "dis"; yeni.personelId = 0; yeni.disAd = g("disAd"); yeni.disTesis = g("disTesis"); if (!yeni.disAd) { bildir("Dış kişinin adını gir.", true); return; } }
     else if (kim.startsWith("a:")) { yeni.teslimAlanTip = "atolye"; yeni.atolye = kim.slice(2); yeni.personelId = 0; yeni.disAd = ""; yeni.disTesis = ""; }
     else { yeni.teslimAlanTip = "personel"; yeni.personelId = +kim; yeni.disAd = ""; yeni.disTesis = ""; }
+    if (bak) {
+      try { formOnizle("", kaydetZ, { ham: await xlOnizleBelge((await zimmetTutanaklar(yeni)).map(x => x.blob)), yaz: "" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
+      return;
+    }
     if (!id) { yeni.id = yeniId(V.zimmet); V.zimmet.push(yeni); } else V.zimmet[V.zimmet.findIndex(x => x.id === id)] = yeni;
     if (!await kaydet("zimmet")) return;
     if (yeni.teslimEden && V.ayarlar.zimmetTeslimEden !== yeni.teslimEden) { V.ayarlar = Object.assign({}, V.ayarlar, { zimmetTeslimEden: yeni.teslimEden }); await kaydet("ayarlar"); }
     await zimmetExceller(yeni);
     pencereKapat(); bildir("Zimmet kaydedildi; Excel 10-ZİMMET klasörüne yazıldı."); git();
   };
+  if ($("#zBak")) $("#zBak").onclick = () => kaydetZ(false, true);
+  else $("#zKaydet").onclick = () => kaydetZ(false);
 }
 
 /* ---------------- Tesisler ---------------- */
