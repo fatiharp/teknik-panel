@@ -57,11 +57,10 @@ function depoCiz() {
     .concat(dpImalatVar() ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
     .concat([["azalan", "⚠ Azalanlar"], ["hareket", "📜 Hareketler"]]);
   if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = "ozet";
-  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo' + (dpImalatVar() ? " / İmalat" : "") + "</h1>" + ortakRozet() + "</div>" +
+  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo' + (dpImalatVar() ? " / İmalat" : "") + "</h1></div>" +
     '<div class="not" style="margin:-6px 0 10px">Bu bölümdeki kayıtlar sadece <b>' + esc(seflikAdi()) + "</b> içindir; başka şeflik göremez. İnternet gerekir.</div>" +
     '<div class="sekmeler" style="margin-bottom:10px">' + sekmeler.map(s => '<button data-dps="' + s[0] + '"' + (s[0] === dpSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>" +
     '<div id="dpGovde"><div class="kutu">Yükleniyor…</div></div>';
-  ortakRozetBagla();
   $$("[data-dps]").forEach(b => b.onclick = () => { dpSekme = b.dataset.dps; depoCiz(); });
   const f = { ozet: dpOzet, stok: dpStok, giris: dpGiris, cikis: dpCikis, imalat: dpImalat, urun: dpUrun, azalan: dpAzalan, hareket: dpHareket }[dpSekme];
   f().catch(e => { $("#dpGovde").innerHTML = '<div class="kutu eksi">Yüklenemedi: ' + esc(e.message) + "</div>"; });

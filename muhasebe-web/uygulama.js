@@ -53,7 +53,9 @@ function sefBaslikYaz() {
   // Atölye istemedi (2026-12-26): Saha Raporu ve Şeflikler arası sadece Atölyeler Şefliğinde menüde yok
   const m = document.getElementById("menuSaha"); if (m) m.hidden = atolyeMi() || !(V.ayarlar && V.ayarlar.sahaRaporu);
   const tr = document.getElementById("menuTransfer"); if (tr) tr.hidden = atolyeMi();
+  const go = document.getElementById("grupOrtak"), gt = document.getElementById("grupTerzi"); if (go) go.hidden = atolyeMi(); if (gt) gt.hidden = !atolyeMi();
   const mp = document.querySelector('#menu a[data-sayfa="mesai"]'); if (mp) mp.textContent = atolyeMi() ? "⏱ Puantaj" : "⏱ Mesai";
+  const ts = document.querySelector('#menu a[data-sayfa="tesisler"]'); if (ts) ts.textContent = atolyeMi() ? "🏢 Hizmet verilen kurumlar" : "🏢 Tesisler";
   const atl = trKucuk(sef("sefAdi")).includes("atölye");
   const e = document.getElementById("menuEmanet"); if (e) e.hidden = !(atl || (V.emanet && V.emanet.length));
   const cz = document.getElementById("menuCihaz"); if (cz) cz.hidden = !(atl || (V.cihaz && V.cihaz.length));
@@ -1204,39 +1206,64 @@ function tesisKategorileri(hepsi) {
   const varOlan = Array.from(new Set((hepsi || []).map(t => t.kategori || "Diğer")));
   return TESIS_KATEGORILER.filter(k => varOlan.includes(k)).concat(varOlan.filter(k => !TESIS_KATEGORILER.includes(k)).sort((a, b) => a.localeCompare(b, "tr")));
 }
-/* Atölyeler Şefliği (2026-12-26, Fatih): atölye atölye hizmet verilen kurumlar. Aynı tesisler koleksiyonu + atolyeler: ["MARANGOZHANE"] */
-let kurumAtolye = "", kurumArama = "";
+/* Atölyeler Şefliği: hizmet verilen kurumlar (2026-12-26). tesisler koleksiyonu + atolyeler: ["MARANGOZHANE"]; atölyesi boş olanlar sadece "Tüm tesisler"de görünür.
+   KURUM_LISTE: "AD|atölye harfleri", kaynak Atolyeler_Malzeme_Dagilimi_2026_6.xlsx (2026 iş kayıtları) + bilinen tesisler. */
+const KURUM_ATOLYE = { M: ["MARANGOZHANE", "CİLAHANE"], D: ["DÖŞEMEHANE"], K: ["KAYNAKHANE"], B: ["BOYAHANE"], E: ["ELEKTRİKHANE"] };
+const KURUM_LISTE = {
+  "Depo / Lojistik": "LOJİSTİK DESTEK MERKEZİ|MDKBE;KARTAL DEPO|MDKBE;LEVAZIM DEPO|ME;AYDINLI DEPO|E",
+  "Sosyal Tesis": "FLORYA SOSYAL TESİSİ|MDKBE;ALTINBOYNUZ SOSYAL TESİSİ|MDKBE;AVCILAR SOSYAL TESİSİ|MDKE;ARNAVUTKÖY SOSYAL TESİSİ|MDKBE;ÇAMLICA SOSYAL TESİSİ|MDKBE;HALİÇ SOSYAL TESİSİ|MDKE;FETHİPAŞA SOSYAL TESİSİ|MDKE;DRAGOS SOSYAL TESİSİ|MDKE;BEYKOZ SAHİL SOSYAL TESİSİ|MDKE;KASIMPAŞA SOSYAL TESİSİ|MDKE;GÖZDAĞI SOSYAL TESİSİ|MDE;YAKUPLU SOSYAL TESİSİ|MDKBE;CİHANGİR SOSYAL TESİSİ|MDKE;SAFATEPESİ SOSYAL TESİSİ|MDE;SULTANBEYLİ GÖLET SOSYAL TESİSİ|MDKE;İSTİNYE SOSYAL TESİSİ|MDKE;KÜÇÜK ÇAMLICA SOSYAL TESİSİ|MDBE;PAŞALİMANI SOSYAL TESİSİ|MDE;BEYKOZ KORU SOSYAL TESİSİ|MDKE;GAZİ SOSYAL TESİSİ|MDKE;PEMBE KÖŞK SOSYAL TESİSİ|MDKE;EMİRGAN KORUSU / BEYAZ KÖŞK|MD;DENİZKÖŞK SOSYAL TESİSİ|KE;1453 ÇIRPICI SOSYAL TESİSİ|MDE;BEŞİKTAŞ KIR KAHVESİ|MDBE;KIR BAHÇESİ SOSYAL TESİSİ|MDE;KÜÇÜKÇEKMECE SOSYAL TESİSİ|MDE;GÜNGÖREN SOSYAL TESİSİ|MK;KIR KAHVESİ SOSYAL TESİSİ|MDE;BOĞAZKÖY SOSYAL TESİSİ|MD;ZEYTİNBURNU SOSYAL TESİSİ|ME",
+  "Hizmet binası ve diğer": "SARAÇHANE|MDKBE;BAKIRKÖY EK HİZMET BİNASI|MKE;KASIMPAŞA EK HİZMET BİNASI|MKE;İBB PLAJ KABİNLERİ|KBE;TUZLA İŞÇİ LOKALİ|MD;ENVER ÖREN KÜLTÜR MERKEZİ|KE;ALİ EMİRİ KÜLTÜR MERKEZİ|E;FESHANE|MK;HAYVAN BARINAĞI|K;ESENLER GENÇLİK MERKEZİ|K;GAZİOSMANPAŞA|B",
+  "Otel / Konaklama": "GÜNEŞ MOTEL|MKBE;ZEYTİNBURNU OTEL|MDKE;FLORYA YERLEŞİM BİRİMLERİ|E;LEM OTEL|;L MOTEL KAFETERYA|",
+  "Kent Lokantası": "ESENLER KENT LOKANTASI|MK;SULTANGAZİ KENT LOKANTASI|MDK;ÇATALCA KENT LOKANTASI|DK;EYÜPSULTAN KENT LOKANTASI|DKE;ARNAVUTKÖY KENT LOKANTASI|MKB;TUZLA KENT LOKANTASI|MK;KÜÇÜKÇEKMECE KENT LOKANTASI|MD;PENDİK KENT LOKANTASI|D;BAĞCILAR KENT LOKANTASI|M;ÇEKMEKÖY KENT LOKANTASI|K;ATAŞEHİR KENT LOKANTASI|M;AVCILAR KENT LOKANTASI|D;BÜYÜKÇEKMECE KENT LOKANTASI|M;SİLİVRİ KENT LOKANTASI|D;HİSARÜSTÜ KENT LOKANTASI|M;BEŞYOL KENT LOKANTASI|;ÇAPA KENT LOKANTASI|;ESENYURT KENT LOKANTASI|;SULTANAHMET KENT LOKANTASI|;ŞİRİNEVLER KENT LOKANTASI|;ZEYTİNBURNU ÇIRPICI KENT LOKANTASI|",
+  "Büfe": "BEYAZIT KÜLLÜK KAFE|ME;ÇINARALTI KAFE|MBE",
+  "İtfaiye": "KARTAL ZABITA / İTFAİYE|E;AVCILAR İTFAİYE|;ESENLER İTFAİYE|;FATİH İTFAİYE|;SİLİVRİ İTFAİYE|;ŞİŞLİ İTFAİYE|;TURGUT REİS İTFAİYE|"
+};
+let kurumAtolye = "", kurumArama = "";   // kurumAtolye: "" = hizmet verilenler, "*" = tüm tesisler, yoksa atölye adı
 function kurumAtolyeleri() { return [...new Set(atolyeAdlari().concat((V.tesisler || []).flatMap(t => t.atolyeler || [])))].sort((a, b) => a.localeCompare(b, "tr")); }
+function kurumHazir() { return Object.entries(KURUM_LISTE).flatMap(([kategori, l]) => l.split(";").map(x => { const [ad, h] = x.split("|"); return { kategori, ad, atolyeler: [...h].flatMap(k => KURUM_ATOLYE[k]) }; })); }
+async function kurumListeYukle() {
+  const eski = V.tesisler, l = (eski || []).map(x => Object.assign({}, x)); let n = 0;
+  kurumHazir().forEach(k => {   // yazılı olanı bozma, sadece eksik atölyesini ekle
+    const var_ = l.find(x => trBuyuk(x.ad) === k.ad);
+    if (var_) var_.atolyeler = [...new Set((var_.atolyeler || []).concat(k.atolyeler))];
+    else { l.push({ id: yeniId(l), kategori: k.kategori, ad: k.ad, bagli: "", tur: "", amir: "", amirDahili: "", amirCep: "", muhasebeci: "", muhDahili: "", not: "", atolyeler: k.atolyeler }); n++; }
+  });
+  V.tesisler = l;
+  if (await kaydet("tesisler")) { bildir(n + " kurum eklendi."); git(); } else { V.tesisler = eski; git(); }
+}
 function kurumSayfasi() {
-  $("#icerik").innerHTML = '<div class="ust"><h1>Hizmet verdiğimiz kurumlar</h1><input class="ara" id="ara" placeholder="Ara: kurum, kişi, not…" value="' + esc(kurumArama) + '"><button class="ana" id="yeni">+ Kurum ekle</button></div>' +
+  const adlar = new Set((V.tesisler || []).map(t => trBuyuk(t.ad))), hazir = kurumHazir(), yuklu = hazir.filter(k => adlar.has(k.ad)).length >= 10;
+  $("#icerik").innerHTML = '<div class="ust"><h1>Hizmet verilen kurumlar</h1><input class="ara" id="ara" placeholder="Ara: kurum, kişi, not…" value="' + esc(kurumArama) + '"><button class="ana" id="yeni">+ Kurum ekle</button></div>' +
+    (yuklu ? "" : '<div class="kutu" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1">2026 iş kayıtlarından çıkan kurumlar, kent lokantaları ve diğer tesisler hazır (' + hazir.length + ' kurum).</span><button class="ana" id="kurumYukle">📂 Hazır listeyi ekle</button></div>') +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="kurumSek"></div></div><div id="liste"></div>' +
     '<div class="kutu" id="envanterKutu" style="margin-top:14px"><h2>📁 Envanter dosyaları</h2><div class="not">Yükleniyor…</div></div>';
   const ciz = () => {
-    const a = trKucuk(kurumArama.trim()), hepsi = V.tesisler || [], atl = kurumAtolyeleri(), bos = t => !(t.atolyeler || []).length;
-    if (kurumAtolye && !atl.includes(kurumAtolye)) kurumAtolye = "";
-    $("#kurumSek").innerHTML = '<button data-ka=""' + (!kurumAtolye ? ' class="secili"' : "") + ">Tümü (" + hepsi.length + ")</button>" +
-      atl.map(x => '<button data-ka="' + esc(x) + '"' + (kurumAtolye === x ? ' class="secili"' : "") + ">" + esc(x) + " (" + hepsi.filter(t => (t.atolyeler || []).includes(x)).length + ")</button>").join("");
+    const a = trKucuk(kurumArama.trim()), hepsi = V.tesisler || [], atl = kurumAtolyeleri();
+    if (kurumAtolye && kurumAtolye !== "*" && !atl.includes(kurumAtolye)) kurumAtolye = "";
+    const uyan = x => hepsi.filter(t => x === "*" || (x ? (t.atolyeler || []).includes(x) : (t.atolyeler || []).length));
+    $("#kurumSek").innerHTML = [["", "Hizmet verilenler"]].concat(atl.map(x => [x, x]), [["*", "🏢 Tüm tesisler"]])
+      .map(([x, e]) => '<button data-ka="' + esc(x) + '"' + (kurumAtolye === x ? ' class="secili"' : "") + ">" + esc(e) + " (" + uyan(x).length + ")</button>").join("");
     $$("#kurumSek [data-ka]").forEach(b => b.onclick = () => { kurumAtolye = b.dataset.ka; ciz(); });
-    const l = hepsi.filter(t => !a || trKucuk([t.ad, t.amir, t.amirCep, t.not].join(" ")).includes(a)).sort((x, y) => x.ad.localeCompare(y.ad, "tr"));
-    const gr = (kurumAtolye ? [kurumAtolye] : atl).map(x => [x, l.filter(t => (t.atolyeler || []).includes(x))]);
-    if (!kurumAtolye && l.some(bos)) gr.push(["Atölyesi seçilmemiş", l.filter(bos)]);
-    const dolu = gr.filter(g => g[1].length || (!a && kurumAtolye));
-    $("#liste").innerHTML = dolu.map(([x, ts]) => '<div class="kutu"><div class="pbas"><h2>' + esc(x) + '</h2><span class="not">' + ts.length + " kurum</span></div>" +
-      (ts.length ? '<table><thead><tr><th style="width:38%">Kurum</th><th style="width:20%">İlgili kişi</th><th style="width:150px">Telefon</th><th>Not</th></tr></thead><tbody>' +
-        ts.map(t => '<tr class="tikla" data-id="' + t.id + '"><td><b>' + esc(t.ad) + "</b></td><td>" + esc(t.amir) + '</td><td class="tel">' + esc(telefonYaz(t.amirCep)) + '</td><td class="not">' + esc(t.not) + "</td></tr>").join("") + "</tbody></table>"
-        : '<div class="bos">Bu atölyeye henüz kurum yazılmadı.</div>') + "</div>").join("") || '<div class="kutu bos">' + (a ? "Aramaya uyan kurum yok." : "Henüz kurum yazılmadı. Sağ üstten kurum ekle.") + "</div>";
+    const l = uyan(kurumAtolye).filter(t => !a || trKucuk([t.ad, t.amir, t.amirCep, t.not].join(" ")).includes(a)).sort((x, y) => x.ad.localeCompare(y.ad, "tr"));
+    $("#liste").innerHTML = tesisKategorileri(l).map(k => { const ts = l.filter(t => (t.kategori || "Diğer") === k);
+      return '<div class="kutu"><div class="pbas"><h2>' + esc(k) + '</h2><span class="not">' + ts.length + " kurum</span></div>" +
+        '<table><thead><tr><th style="width:38%">Kurum</th><th style="width:20%">İlgili kişi</th><th style="width:140px">Telefon</th><th>Not</th></tr></thead><tbody>' +
+        ts.map(t => '<tr class="tikla" data-id="' + t.id + '"><td><b>' + esc(t.ad) + '</b></td><td>' + esc(t.amir) + '</td><td class="tel">' + esc(telefonYaz(t.amirCep)) + '</td><td class="not">' + esc(t.not) + "</td></tr>").join("") + "</tbody></table></div>"; }).join("") ||
+      '<div class="kutu bos">' + (a ? "Aramaya uyan kurum yok." + (kurumAtolye === "*" ? "" : " Tüm tesisler sekmesine de bak.") : "Burada henüz kurum yok.") + "</div>";
     $$("#liste [data-id]").forEach(x => x.onclick = () => kurumPencere(+x.dataset.id));
   };
   $("#ara").oninput = e => { kurumArama = e.target.value; ciz(); };
   $("#yeni").onclick = () => kurumPencere(null);
+  if (!yuklu) $("#kurumYukle").onclick = async e => { e.target.disabled = true; await kurumListeYukle(); };
   ciz(); envanterListele();
 }
 function kurumPencere(id) {
-  const t = id ? V.tesisler.find(x => x.id === id) : { atolyeler: kurumAtolye ? [kurumAtolye] : [] }; if (!t) return;
+  const t = id ? V.tesisler.find(x => x.id === id) : { atolyeler: kurumAtolye && kurumAtolye !== "*" ? [kurumAtolye] : [] }; if (!t) return;
   const atl = kurumAtolyeleri();
   pencereAc("<h2>" + (id ? esc(t.ad) : "Kurum ekle") + '</h2><div class="form">' +
     '<div class="tam"><label>' + (id ? "Kurum adı" : "Kurum adı (birden çoksa her satıra bir kurum)") + "</label>" + (id ? '<input id="kuAd" value="' + esc(t.ad) + '">' : '<textarea id="kuAd" rows="5" style="width:100%;box-sizing:border-box"></textarea>') + "</div>" +
-    '<div class="tam"><label>Hizmet veren atölyeler</label><div style="display:flex;flex-wrap:wrap;gap:6px 16px">' + atl.map(x => '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" style="width:auto" data-kat="' + esc(x) + '"' + ((t.atolyeler || []).includes(x) ? " checked" : "") + ">" + esc(x) + "</label>").join("") + "</div></div>" +
+    '<div class="tam"><label>Türü</label><select id="kuKat">' + [...new Set(Object.keys(KURUM_LISTE).concat((V.tesisler || []).map(x => x.kategori), t.kategori).filter(Boolean))].map(k => "<option" + (k === (t.kategori || "Hizmet binası ve diğer") ? " selected" : "") + ">" + esc(k) + "</option>").join("") + "</select></div>" +
+    '<div class="tam"><label>Hangi atölyenin sekmesinde görünsün (boş bırakırsan sadece Tüm tesisler)</label><div style="display:flex;flex-wrap:wrap;gap:6px 16px">' + atl.map(x => '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" style="width:auto" data-kat="' + esc(x) + '"' + ((t.atolyeler || []).includes(x) ? " checked" : "") + ">" + esc(x) + "</label>").join("") + "</div></div>" +
     '<div><label>İlgili kişi</label><input id="kuKisi" value="' + esc(t.amir || "") + '"></div><div><label>Telefon</label><input id="kuTel" value="' + esc(t.amirCep || "") + '"></div>' +
     '<div class="tam"><label>Not</label><input id="kuNot" value="' + esc(t.not || "") + '"></div></div>' +
     '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="kuSil">Sil</button>' : "") + '<button id="kuIptal">Vazgeç</button><button class="ana" id="kuKaydet">Kaydet</button></div>');
@@ -1250,14 +1277,13 @@ function kurumPencere(id) {
   $("#kuKaydet").onclick = async () => {
     const adlar = [...new Set($("#kuAd").value.split("\n").map(x => trBuyuk(x.replace(/\s+/g, " ").trim())).filter(Boolean))], atolyeler = $$("#pencereKutu [data-kat]").filter(x => x.checked).map(x => x.dataset.kat);
     if (!adlar.length) { bildir("Kurum adını yaz.", true); return; }
-    if (!atolyeler.length) { bildir("En az bir atölye seç.", true); return; }
-    const amir = $("#kuKisi").value.trim(), amirCep = $("#kuTel").value.trim(), not = $("#kuNot").value.trim();
-    if (id) { await yaz(V.tesisler.map(x => x.id === id ? Object.assign({}, x, { ad: adlar[0], atolyeler, amir, amirCep, not }) : x), "Kaydedildi."); return; }
+    const kategori = $("#kuKat").value, amir = $("#kuKisi").value.trim(), amirCep = $("#kuTel").value.trim(), not = $("#kuNot").value.trim();
+    if (id) { await yaz(V.tesisler.map(x => x.id === id ? Object.assign({}, x, { ad: adlar[0], kategori, atolyeler, amir, amirCep, not }) : x), "Kaydedildi."); return; }
     const l = V.tesisler.map(x => Object.assign({}, x));
     adlar.forEach(ad => {   // aynı kurum varsa ikinci kez yazma, atölyesini ekle
       const var_ = l.find(x => trBuyuk(x.ad) === ad);
       if (var_) { var_.atolyeler = [...new Set((var_.atolyeler || []).concat(atolyeler))]; if (amir) var_.amir = amir; if (amirCep) var_.amirCep = amirCep; if (not) var_.not = not; }
-      else l.push({ id: yeniId(l), kategori: "Kurum", ad, bagli: "", tur: "", amir, amirDahili: "", amirCep, muhasebeci: "", muhDahili: "", not, atolyeler });
+      else l.push({ id: yeniId(l), kategori, ad, bagli: "", tur: "", amir, amirDahili: "", amirCep, muhasebeci: "", muhDahili: "", not, atolyeler });
     });
     await yaz(l, adlar.length + " kurum kaydedildi.");
   };
@@ -1342,7 +1368,7 @@ function tesisPencere(id) {
   };
 }
 /* ---------------- Mesai (fazla mesai / hafta sonu puantajı) ----------------
-   Kayıt: { id, personelId, tarih:"2026-11-14", durum:"plan"|"geldi"|"gelmedi", saat:7.5, not }
+   Kayıt: { id, personelId, tarih:"2026-11-14", durum:"plan"|"geldi"|"gelmedi"|"gece", saat:7.5, gece:4, not }   (gece = gece çalışılan saat; durum "gece" = mesai yok, sadece gece saati, saat 0. Sadece atölye.)
    Sadece "geldi" olanlar mesai sayılır. 2027'den itibaren gelmediği günün saati toplamdan düşer (net). */
 const MESAI_NET_YIL = 2027;
 function mesaiNetMi() { return +mesaiAy.slice(0, 4) >= MESAI_NET_YIL; }
@@ -1368,11 +1394,11 @@ function mesaiOzet(pid) {
   const l = V.mesai.filter(m => m.personelId === pid && m.tarih.startsWith(mesaiAy));
   const geldi = l.filter(m => m.durum === "geldi");
   const saat = geldi.reduce((t, m) => t + (+m.saat || 0), 0), gelmediSaat = l.filter(m => m.durum === "gelmedi").reduce((t, m) => t + (+m.saat || 0), 0);
-  return { gun: geldi.length, saat, gelmediSaat, net: saat - gelmediSaat, gelmedi: l.filter(m => m.durum === "gelmedi").length, plan: l.filter(m => m.durum === "plan").length };
+  return { gun: geldi.length, saat, gelmediSaat, gece: l.reduce((t, m) => t + (+m.gece || 0), 0), net: saat - gelmediSaat, gelmedi: l.filter(m => m.durum === "gelmedi").length, plan: l.filter(m => m.durum === "plan").length };
 }
 SAYFALAR.mesai = function () {
   if (mesaiGor === "devir") { mesaiDevirCiz(); return; }
-  const net = mesaiNetMi(), sutun = net ? 5 : 4;
+  const net = mesaiNetMi(), geceli = atolyeMi(), sutun = (net ? 5 : 4) + (geceli ? 1 : 0);
   const [y, a] = mesaiAy.split("-").map(Number);
   const gunler = mesaiGunleri(mesaiAy, true), kisiler = mesaiKisiler();
   const aktifHepsi = V.personel.filter(p => p.aktif);
@@ -1382,8 +1408,10 @@ SAYFALAR.mesai = function () {
     if (m && m.durum === "geldi") { ic = "✔" + (+m.saat !== MESAI_SAAT ? '<div style="font-size:10px">' + sayi(m.saat) + "s</div>" : ""); stil = "background:#d9f2dc;color:#1e7b34;font-weight:700"; }
     else if (m && m.durum === "gelmedi") { ic = "✗" + (net ? '<div style="font-size:10px">-' + sayi(m.saat) + "s</div>" : ""); stil = "background:#fde2e2;color:#c0392b;font-weight:700"; }
     else if (m && m.durum === "plan") { ic = "📋"; stil = "background:#fff4d6"; }
+    else if (m && m.durum === "gece") stil = "background:#e6e4f7";
     else if (iz) { const kd = izinGunKodu(iz, d.t), izinGunu = kd === (IZIN_KOD[iz.tur] || "İİ"); const rk = MESAI_IZIN_RENK[kd] || ["#f1ebfa", "#6b4e9b"]; ic = '<span style="font-size:11px;font-weight:700;color:' + (izinGunu ? rk[1] : "#8a96a3") + '">' + kd + "</span>"; stil = "background:" + (izinGunu ? rk[0] : "#f4f6f8"); }
     else { const kd = d.gun === 0 ? "HT" : (d.gun === 6 && !V.ayarlar.cumartesiIsGunu) ? "AT" : d.tatil ? "RT" : ""; if (kd) { ic = '<span style="font-size:11px;font-weight:700;color:#8a96a3">' + kd + "</span>"; stil = "background:#f4f6f8"; } }
+    if (m && +m.gece) ic += '<div style="font-size:10px;color:#4b3f9e;font-weight:700">🌙' + sayi(m.gece) + "s</div>";
     return '<td class="mh" data-p="' + p.id + '" data-t="' + d.t + '" title="' + esc(p.ad) + " · " + goster(d.t) + (iz ? " · " + esc(iz.tur) : "") + (m && m.not ? " · " + esc(m.not) : "") + '" style="text-align:center;cursor:pointer;border:1px solid #e3e8ee;min-width:38px;' +
       (d.hs || d.tatil ? "" : "") + stil + '">' + ic + "</td>";
   };
@@ -1396,10 +1424,10 @@ SAYFALAR.mesai = function () {
       gunler.map(d => hucre(p, d)).join("") +
       '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#f3faf4">' + (o.gun || "") + '</td><td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#f3faf4">' + (o.saat ? sayi(o.saat) : "") +
       '</td><td style="text-align:center;border:1px solid #e3e8ee;color:#c0392b;font-weight:700">' + (o.gelmedi || "") + (net && o.gelmedi ? '<div style="font-size:10px">-' + sayi(o.gelmediSaat) + "s</div>" : "") + "</td>" +
-      (net ? '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">' + (o.gun || o.gelmedi ? sayi(o.net) : "") + "</td>" : "") + "</tr>";
+      (net ? '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">' + (o.gun || o.gelmedi ? sayi(o.net) : "") + "</td>" : "") + (geceli ? '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#efedfb;color:#4b3f9e">' + (o.gece ? sayi(o.gece) : "") + "</td>" : "") + "</tr>";
   }).join("");
   const gunGeldi = d => V.mesai.filter(m => m.tarih === d.t && m.durum === "geldi" && kisiler.some(p => p.id === m.personelId)).length;
-  const topGun = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gun, 0), topSaat = kisiler.reduce((t, p) => t + mesaiOzet(p.id).saat, 0), topGelmedi = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gelmedi, 0), topNet = kisiler.reduce((t, p) => t + mesaiOzet(p.id).net, 0);
+  const topGun = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gun, 0), topSaat = kisiler.reduce((t, p) => t + mesaiOzet(p.id).saat, 0), topGelmedi = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gelmedi, 0), topNet = kisiler.reduce((t, p) => t + mesaiOzet(p.id).net, 0), topGece = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gece, 0);
   $("#icerik").innerHTML =
     '<div class="ust"><h1>' + (atolyeMi() ? "Puantaj" : "Mesai Takibi") + '</h1>' + mesaiGorSekme() +
     '<div style="display:flex;align-items:center;gap:6px"><button id="mOnce" title="Önceki ay">‹</button><b style="min-width:120px;text-align:center">' + AYLAR[a - 1] + " " + y + '</b><button id="mSonra" title="Sonraki ay">›</button></div>' +
@@ -1413,12 +1441,12 @@ SAYFALAR.mesai = function () {
     '<thead><tr><th style="text-align:left;padding:6px 8px;border:1px solid #e3e8ee;position:sticky;left:0;background:#fff">Personel</th>' +
     gunler.map(d => '<th class="mg" data-t="' + d.t + '" title="' + goster(d.t) + ' — tıkla, bu günü toplu işaretle" style="cursor:pointer;padding:4px 3px;border:1px solid #e3e8ee;font-size:11px;line-height:1.2;' +
       (d.tatil ? "background:#fde2e2;color:#c0392b" : d.hs ? "background:#e3effb;color:#1F4E78" : "background:#f7f9fb") + '">' + KISA_GUN[d.gun] + "<br><b style=\"font-size:13px\">" + d.g + "</b></th>").join("") +
-    '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Gün</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Saat</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#fdecec;color:#c0392b">Gelmedi</th>' + (net ? '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">Toplam</th>' : "") + "</tr></thead>" +
+    '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Gün</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Saat</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#fdecec;color:#c0392b">Gelmedi</th>' + (net ? '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">Toplam</th>' : "") + (geceli ? '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#efedfb;color:#4b3f9e">Gece saati</th>' : "") + "</tr></thead>" +
     "<tbody>" + (satirlar || '<tr><td colspan="' + (gunler.length + sutun) + '" class="bos">Bu grupta personel yok.</td></tr>') + "</tbody>" +
     '<tfoot><tr><td style="padding:5px 8px;border:1px solid #e3e8ee;font-weight:700;text-align:right">Gelen kişi</td>' + gunler.map(d => { const n = gunGeldi(d); return '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#1e7b34">' + (n || "") + "</td>"; }).join("") +
-    '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topGun || "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topSaat ? sayi(topSaat) : "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#c0392b">' + (topGelmedi || "") + "</td>" + (net ? '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#1F4E78">' + (topGun || topGelmedi ? sayi(topNet) : "") + "</td>" : "") + "</tr></tfoot></table></div>" +
+    '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topGun || "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topSaat ? sayi(topSaat) : "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#c0392b">' + (topGelmedi || "") + "</td>" + (net ? '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#1F4E78">' + (topGun || topGelmedi ? sayi(topNet) : "") + "</td>" : "") + (geceli ? '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#efedfb;color:#4b3f9e">' + (topGece ? sayi(topGece) : "") + "</td>" : "") + "</tr></tfoot></table></div>" +
     '<div class="not" style="margin-top:6px;line-height:1.9">Puantaj kodları: ' + PUANTAJ_KODLARI.map(k => '<span style="display:inline-block;margin-right:10px"><b style="' + (MESAI_IZIN_RENK[k[0]] ? "padding:1px 5px;border-radius:4px;background:" + MESAI_IZIN_RENK[k[0]][0] + ";color:" + MESAI_IZIN_RENK[k[0]][1] : "color:#6b4e9b") + '">' + k[0] + "</b> " + k[1] + "</span>").join("") +
-    ' · <b style="color:#1e7b34">✔</b> mesaiye geldi · <b style="color:#c0392b">✗</b> mesaiye gelmedi · 📋 mesai planlı</div>';
+    ' · <b style="color:#1e7b34">✔</b> mesaiye geldi · <b style="color:#c0392b">✗</b> mesaiye gelmedi · 📋 mesai planlı' + (geceli ? ' · <b style="color:#4b3f9e">🌙</b> gece saati' : "") + "</div>";
   const ayKaydir = n => { const d = new Date(y, a - 1 + n, 1); mesaiAy = d.getFullYear() + "-" + iki(d.getMonth() + 1); SAYFALAR.mesai(); };
   $("#mOnce").onclick = () => ayKaydir(-1); $("#mSonra").onclick = () => ayKaydir(1);
   $$("#mGrup [data-g]").forEach(b => b.onclick = () => { mesaiGrup = b.dataset.g; SAYFALAR.mesai(); });
@@ -1539,10 +1567,12 @@ function mesaiPaylasPencere() {
   $("#mwKopya").onclick = () => panoyaKopyala($("#mwMetin").value);
   $("#mwWa").onclick = () => { const t = $("#mwMetin").value.trim(); if (t) window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); };
 }
-async function mesaiYaz(pid, t, durum, saat, not) {
+async function mesaiYaz(pid, t, durum, saat, not, gece) {   // gece verilmezse eskisi korunur
   const i = V.mesai.findIndex(m => m.personelId === pid && m.tarih === t);
   if (!durum) { if (i >= 0) V.mesai.splice(i, 1); return; }
-  const kayit = { id: i >= 0 ? V.mesai[i].id : yeniId(V.mesai), personelId: pid, tarih: t, durum, saat: durum === "geldi" ? (+saat > 0 ? +saat : MESAI_SAAT) : (+saat || MESAI_SAAT), not: not || "" };
+  const kayit = { id: i >= 0 ? V.mesai[i].id : yeniId(V.mesai), personelId: pid, tarih: t, durum, saat: durum === "gece" ? 0 : durum === "geldi" ? (+saat > 0 ? +saat : MESAI_SAAT) : (+saat || MESAI_SAAT), not: not || "" };
+  const gs = Math.max(0, +(gece === undefined ? (V.mesai[i] || {}).gece : gece) || 0);
+  if (gs && (durum === "geldi" || durum === "gece")) kayit.gece = gs;
   if (i >= 0) V.mesai[i] = kayit; else V.mesai.push(kayit);
 }
 function mesaiHucrePencere(pid, t) {
@@ -1550,8 +1580,8 @@ function mesaiHucrePencere(pid, t) {
   const btn = (durum, etiket, renk) => '<button class="kucuk" data-d="' + durum + '" style="padding:10px 14px;font-size:15px;' + (m.durum === durum ? "outline:3px solid " + renk + ";" : "") + "border-color:" + renk + ";color:" + renk + '">' + etiket + "</button>";
   pencereAc("<h2>" + esc(p.ad) + "</h2>" +
     '<div class="not" style="margin-bottom:10px">' + goster(t) + " " + GUNLER[d.getDay()] + (tatilKume.has(t) ? " · resmi tatil" : "") + (iz ? ' · <span class="eksi">bu gün ' + esc(trKucuk(iz.tur)) + "de</span>" : "") + "</div>" +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' + btn("plan", "📋 Planlı", "#b7791f") + btn("geldi", "✔ Geldi", "#1e7b34") + btn("gelmedi", "✗ Gelmedi", "#c0392b") + btn("", "Temizle", "#666") + "</div>" +
-    '<div class="form"><div><label>Mesai saati</label><input id="mhSaat" type="number" min="0.5" step="0.5" value="' + (m.saat || MESAI_SAAT) + '"></div><div><label>Not</label><input id="mhNot" value="' + esc(m.not || "") + '"></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' + btn("plan", "📋 Planlı", "#b7791f") + btn("geldi", "✔ Geldi", "#1e7b34") + btn("gelmedi", "✗ Gelmedi", "#c0392b") + (atolyeMi() ? btn("gece", "🌙 Sadece gece", "#4b3f9e") : "") + btn("", "Temizle", "#666") + "</div>" +
+    '<div class="form"><div><label>Mesai saati</label><input id="mhSaat" type="number" min="0.5" step="0.5" value="' + (m.saat || MESAI_SAAT) + '"></div>' + (atolyeMi() ? '<div><label>🌙 Gece saati (yoksa boş bırak)</label><input id="mhGece" type="number" min="0" step="0.5" value="' + (m.gece || "") + '"></div>' : "") + '<div><label>Not</label><input id="mhNot" value="' + esc(m.not || "") + '"></div></div>' +
     '<h2 style="margin-top:16px">İzin / puantaj kodu</h2>' +
     (iz ? '<div class="ozet"><span>Bu gün <b style="color:#6b4e9b">' + izinGunKodu(iz, t) + "</b> — " + esc(iz.tur) + " (" + goster(iz.baslangic) + ", " + sayi(iz.gun) + " gün, iş başı " + goster(iz.isBasi) + ')</span></div><button class="kucuk" id="mhIzinAc" style="margin-top:8px">İzin kaydını aç</button>'
       : '<div class="not" style="margin-bottom:6px">Bu güne izin girmek için türünü seç; izin penceresi bu tarihle dolu açılır, gün sayısını girip kaydedersin (izin listesine, kalan izne ve forma işler).</div>' +
@@ -1561,14 +1591,17 @@ function mesaiHucrePencere(pid, t) {
   if (iz) $("#mhIzinAc").onclick = () => izinPencere(iz.id);
   $$("#pencereKutu [data-it]").forEach(b => b.onclick = () => izinPencere(null, pid, { tur: b.dataset.it, baslangic: t, yil: +t.slice(0, 4) }));
   $$("#pencereKutu [data-d]").forEach(b => b.onclick = async () => {
-    await mesaiYaz(pid, t, b.dataset.d, $("#mhSaat").value, $("#mhNot").value.trim());
+    const gc = document.getElementById("mhGece");
+    if (gc && +gc.value > 0 && (b.dataset.d === "plan" || b.dataset.d === "gelmedi")) { bildir("Gece saati sadece Geldi ya da Sadece gece ile yazılır.", true); return; }
+    if (b.dataset.d === "gece" && !(+gc.value > 0)) { bildir("Gece saatini yaz.", true); gc.focus(); return; }
+    await mesaiYaz(pid, t, b.dataset.d, $("#mhSaat").value, $("#mhNot").value.trim(), gc ? gc.value : undefined);
     if (await kaydet("mesai")) { pencereKapat(); SAYFALAR.mesai(); }
   });
 }
 function mesaiGunPencere(t) {
   const kisiler = mesaiKisiler(), d = tarihNesne(t);
   const sec = (pid) => { const m = mesaiKayit(pid, t) || {}; return '<select data-mp="' + pid + '" style="width:auto">' +
-    [["", "—"], ["plan", "📋 Planlı"], ["geldi", "✔ Geldi"], ["gelmedi", "✗ Gelmedi"]].map(o => '<option value="' + o[0] + '"' + ((m.durum || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>"; };
+    [["", "—"], ["plan", "📋 Planlı"], ["geldi", "✔ Geldi"], ["gelmedi", "✗ Gelmedi"]].concat(m.durum === "gece" ? [["gece", "🌙 Sadece gece"]] : []).map(o => '<option value="' + o[0] + '"' + ((m.durum || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select>"; };
   pencereAc("<h2>" + goster(t) + " " + GUNLER[d.getDay()] + " — toplu işaretle</h2>" +
     '<div class="not" style="margin-bottom:8px">Her personel için durumu seç, en altta Kaydet\'e bas. Planlı olanları tek tıkla "Geldi" yapabilirsin.</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px"><button class="kucuk" id="mgPlanGeldi">📋 Planlıların hepsi → ✔ Geldi</button><button class="kucuk" id="mgPlanGelmedi">📋 Planlıların hepsi → ✗ Gelmedi</button></div>' +
@@ -1615,16 +1648,16 @@ async function mesaiExcel() {
   const l = V.mesai.filter(m => m.tarih.startsWith(mesaiAy) && kisiler.some(p => p.id === m.personelId)).sort((x, z) => x.tarih < z.tarih ? -1 : x.tarih > z.tarih ? 1 : personelBul(x.personelId).ad.localeCompare(personelBul(z.personelId).ad, "tr"));
   const geldi = l.filter(m => m.durum === "geldi"), gelmedi = l.filter(m => m.durum === "gelmedi");
   const grupAdi = p => ((GRUPLAR.find(x => x[0] === sirketKlasoru(p)) || ["", ""])[1]);
-  const s = [], kalin = [];
+  const s = [], kalin = [], geceli = l.some(m => +m.gece);
   s.push(["PERSONEL FAZLA MESAİ TAKİP ÇİZELGESİ"]); kalin.push(0);
   s.push(["DÖNEM: " + AYLAR[a - 1] + " / " + y + (mesaiGrup ? " — " + ((GRUPLAR.find(x => x[0] === mesaiGrup) || ["", ""])[1]) : "")]);
   s.push([]);
-  kalin.push(s.length); s.push(["SIRA NO", "PERSONEL ADI SOYADI", "ŞİRKET", "TARİH", "GÜN", "MESAİ SÜRESİ (SAAT)", "NOT"]);
-  geldi.forEach((m, n) => { const p = personelBul(m.personelId); s.push([n + 1, p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], +m.saat || 0, m.not || ""]); });
+  kalin.push(s.length); s.push(["SIRA NO", "PERSONEL ADI SOYADI", "ŞİRKET", "TARİH", "GÜN", "MESAİ SÜRESİ (SAAT)", "NOT"].concat(geceli ? ["GECE SAATİ"] : []));
+  (geceli ? l.filter(m => m.durum === "geldi" || m.durum === "gece") : geldi).forEach((m, n) => { const p = personelBul(m.personelId); s.push([n + 1, p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], +m.saat || 0, m.not || ""].concat(geceli ? [+m.gece || ""] : [])); });
   s.push([]);
   kalin.push(s.length); s.push(["PERSONEL TOPLAM MESAİ ÖZETİ"]);
-  kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "MESAİ GÜN SAYISI", mesaiNetMi() ? "GELDİĞİ SAAT" : "TOPLAM MESAİ (SAAT)", "GELMEDİĞİ GÜN"].concat(mesaiNetMi() ? ["GELMEDİĞİ SAAT", "TOPLAM (GELDİĞİ - GELMEDİĞİ)"] : []));
-  kisiler.forEach(p => { const o = mesaiOzet(p.id); if (o.gun || o.gelmedi) s.push(["", p.ad, grupAdi(p), o.gun, o.saat, o.gelmedi].concat(mesaiNetMi() ? [o.gelmediSaat, o.net] : [])); });
+  kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "MESAİ GÜN SAYISI", mesaiNetMi() ? "GELDİĞİ SAAT" : "TOPLAM MESAİ (SAAT)", "GELMEDİĞİ GÜN"].concat(mesaiNetMi() ? ["GELMEDİĞİ SAAT", "TOPLAM (GELDİĞİ - GELMEDİĞİ)"] : [], geceli ? ["GECE SAATİ"] : []));
+  kisiler.forEach(p => { const o = mesaiOzet(p.id); if (o.gun || o.gelmedi || o.gece) s.push(["", p.ad, grupAdi(p), o.gun, o.saat, o.gelmedi].concat(mesaiNetMi() ? [o.gelmediSaat, o.net] : [], geceli ? [o.gece || ""] : [])); });
   if (gelmedi.length) {
     s.push([]);
     kalin.push(s.length); s.push(["PLANLANIP GELMEYENLER (MESAİ ALAMAZ)"]);
@@ -1632,7 +1665,7 @@ async function mesaiExcel() {
     gelmedi.forEach(m => { const p = personelBul(m.personelId); s.push(["", p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], mesaiNetMi() ? +m.saat || 0 : "", m.not || ""]); });
   }
   try {
-    const blob = await basitXlsx("MESAİ", s, kalin, [8, 34, 18, 18, 20, 20, 30, 30]);
+    const blob = await basitXlsx("MESAİ", s, kalin, [8, 34, 18, 18, 20, 20, 30, 30, 14]);
     const dad = AYLAR[a - 1] + " " + y + " FAZLA MESAİ" + (mesaiGrup ? " - " + mesaiGrup : "") + ".xlsx";
     const r = await DK.dosyaYazResp("6-PUANTAJ VE BORDRO\\MESAİ TAKİP\\" + y + "\\" + dad, blob); const c = await r.json();
     const url = URL.createObjectURL(blob), el = document.createElement("a"); el.href = url; el.download = dad; el.style.display = "none"; document.body.appendChild(el); el.click();

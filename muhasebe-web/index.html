@@ -29,20 +29,22 @@
     <a href="#personel" data-sayfa="personel">👥 Personel</a>
     <a href="#mesai" data-sayfa="mesai">⏱ Mesai</a>
     <a href="#zimmet" data-sayfa="zimmet">📦 Zimmet</a>
-    <a href="#emanet" data-sayfa="emanet" id="menuEmanet" hidden>🎪 Emanet</a>
     <a href="#kaza" data-sayfa="kaza">🩹 İş Kazası</a>
-    <div class="mgrup">Tesis ve evrak</div>
-    <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
+    <div class="mgrup">Depo</div>
+    <a href="#depo" data-sayfa="depo" id="menuDepo">🏭 Depo</a>
+    <a href="#emanet" data-sayfa="emanet" id="menuEmanet" hidden>🎪 Emanet</a>
     <a href="#cihaz" data-sayfa="cihaz" id="menuCihaz" hidden>🔌 Cihazlar</a>
     <a href="#tamir" data-sayfa="tamir" id="menuTamir" hidden>🔧 Tamir Takip</a>
+    <div class="mgrup">Tesis ve evrak</div>
+    <a href="#tesisler" data-sayfa="tesisler">🏢 Tesisler</a>
     <a href="#ictalep" data-sayfa="ictalep" id="menuIcTalep" hidden>📝 Birim İç Talep</a>
-    <a href="#uniforma" data-sayfa="uniforma" id="menuUniforma" hidden>👔 Üniformalar</a>
     <a href="#saha" data-sayfa="saha" id="menuSaha" hidden>📸 Saha Raporu</a>
     <a href="#evrak" data-sayfa="evrak">📂 Firma Evrakları</a>
-    <div class="mgrup mgrup-ortak">🔐 Ortak alan <span>şifreli</span></div>
-    <a href="#depo" data-sayfa="depo" class="ortak" id="menuDepo">🏭 Depo</a>
+    <div class="mgrup" id="grupTerzi" hidden>Terzihane</div>
+    <a href="#uniforma" data-sayfa="uniforma" id="menuUniforma" hidden>👔 Üniformalar</a>
+    <a href="#terzi" data-sayfa="terzi" id="menuTerzi" hidden>🧵 Terzihane</a>
+    <div class="mgrup mgrup-ortak" id="grupOrtak">🔐 Ortak alan <span>şifreli</span></div>
     <a href="#transfer" data-sayfa="transfer" id="menuTransfer" class="ortak">🔁 Şeflikler arası</a>
-    <a href="#terzi" data-sayfa="terzi" class="ortak" id="menuTerzi" hidden>🧵 Terzihane</a>
     <div class="mgrup">Sistem</div>
     <a href="#ayarlar" data-sayfa="ayarlar">⚙ Ayarlar</a>
   </nav>
@@ -170,7 +172,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-26e";
+  const SURUM = "2026-12-26j";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
