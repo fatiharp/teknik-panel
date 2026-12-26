@@ -387,34 +387,3 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .tz-eks .tz-eksik { margin: 0; }
 @media (max-width: 1000px) { .tz-iki { grid-template-columns: 1fr; } }
 #tzGovde .kartlar { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-
-/* 3D dolap (2026-12-26) */
-.d3-oda{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:18px 4px;background:#e9edf1;border-radius:12px;padding:18px 12px 14px;max-height:380px;overflow:auto}
-.d3-yer{text-align:center;transition:opacity .2s}
-.d3-yer.soluk{opacity:.35}
-.d3-dolap{position:relative;width:78px;height:86px;margin:0 auto;transform-style:preserve-3d;transform:perspective(900px) rotateX(-9deg) rotateY(-20deg)}
-.d3-dolap>*{position:absolute;box-sizing:border-box}
-.d3-yan{left:78px;top:0;width:30px;height:86px;background:#c3cad2;transform-origin:left;transform:rotateY(90deg)}
-.d3-ust{left:0;top:0;width:78px;height:30px;background:#f7f9fa;transform-origin:top;transform:rotateX(-90deg)}
-.d3-golge{left:-5px;top:86px;width:94px;height:40px;background:#d3d9df;transform-origin:top;transform:rotateX(-90deg)}
-.d3-govde{inset:0;background:#dde2e7;border:1px solid #aeb7c0}
-.d3-baza{left:0;top:80px;width:78px;height:6px;background:#8c96a1}
-.d3-k1{left:3px;top:3px}.d3-k2{left:40px;top:3px}.d3-k3{left:3px;top:41px}.d3-k4{left:40px;top:41px}
-.d3-ic{width:35px;height:36px;background:#a9b3bd;display:flex;align-items:flex-end;justify-content:center;gap:2px;padding-bottom:3px;border-bottom:2px solid #f7f9fa}
-.d3-ic i{width:8px;background:#d9b98c;border:1px solid #a98a5e}
-button.d3-kapak{width:35px;height:36px;min-width:0;min-height:0;margin:0;padding:0;border-radius:1px;border:1px solid #b9c1c9;background:#fff;box-shadow:none;cursor:pointer;transition:transform .45s}
-button.d3-kapak:hover{background:#f3f7fb}
-.d3-kapak::after{content:"";position:absolute;top:12px;width:2px;height:11px;background:#7b8691}
-.d3-k1.d3-kapak,.d3-k3.d3-kapak{transform-origin:left}.d3-k2.d3-kapak,.d3-k4.d3-kapak{transform-origin:right}
-.d3-k1::after,.d3-k3::after{right:4px}.d3-k2::after,.d3-k4::after{left:4px}
-.d3-k1.ac,.d3-k3.ac{transform:rotateY(-105deg)}.d3-k2.ac,.d3-k4.ac{transform:rotateY(105deg)}
-.d3-kapak em{position:absolute;top:4px;left:4px;width:6px;height:6px;border-radius:50%;background:#c62828}
-.d3-k2 em,.d3-k4 em{left:auto;right:4px}
-.d3-nokta{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c62828;margin-right:5px}
-button.d3-ad{margin-top:12px;padding:1px 4px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;font-size:12px;font-weight:700;color:#2b3642;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
-.d3-ad span{font-weight:400;color:#5a6b7d}
-.d3-yer.sec .d3-ad{color:#0a6fbf;border-bottom-color:#0a6fbf}
-.d3-liste{max-height:none;min-height:0}
-.d3-sec{width:100%;padding:3px 6px;font-size:13px}
-.d3-belirsiz{padding:8px 10px;background:#fff8ea;font-weight:700;color:#8a5a00;font-size:13px}
-@media (prefers-reduced-motion:reduce){.d3-kapak,.d3-yer{transition:none!important}}
