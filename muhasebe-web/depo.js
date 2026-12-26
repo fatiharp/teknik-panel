@@ -435,7 +435,7 @@ async function dpVerPencere(hazir) {
     '<div class="tam"><label>Açıklama</label><input id="dvC" placeholder="ör. mutfak dolabı onarımında kullanılacak"></div></div>' +
     '<h3 style="margin:14px 0 6px">Verilecek malzemeler</h3><div id="dvSepet"></div>' +
     '<div class="dv-ara"><input id="dvAra" placeholder="🔍 Malzeme ara ve ekle (ör. ampul, vida, silikon)…" autocomplete="off"><div id="dvSonuc"></div></div>' +
-    '<div class="pencere-alt"><button id="dvIptal">Vazgeç</button><button class="ana" id="dvKaydet">Kaydet ve tutanak yazdır</button></div>');
+    '<div class="pencere-alt"><button id="dvIptal">Vazgeç</button><button class="ana" id="dvKaydet">' + (atolyeMi() ? "👁 Tutanağı gör" : "Kaydet ve tutanak yazdır") + "</button></div>");
   $("#pencereKutu").classList.add("pk-genis");
   const sepetCiz = () => {
     $("#dvSepet").innerHTML = sepet.length ? '<table class="ptablo" style="width:100%"><thead><tr><th>Malzeme</th><th style="width:220px">Yer</th><th style="width:90px">Depoda</th><th style="width:120px">Verilen</th><th style="width:40px"></th></tr></thead><tbody>' +
@@ -459,22 +459,25 @@ async function dpVerPencere(hazir) {
   $("#dvAra").oninput = ara;
   sepetCiz();
   $("#dvIptal").onclick = pencereKapat;
-  $("#dvKaydet").onclick = async () => {
+  const kaydetF = async (yaz, bak) => {
     const yer = trBuyuk($("#dvY").value.trim()), alan = $("#dvA").value.trim(), veren = $("#dvE").value.trim(), ack = $("#dvC").value.trim(), tarih = $("#dvT").value || bugun();
     const k = sepet.filter(x => x.m > 0);
     if (!k.length) return bildir("En az bir malzeme ekle.", true);
     if (!yer) return bildir("Malzemenin verildiği yeri yaz.", true);
     const fazla = k.find(x => x.m > +x.s.stok); if (fazla) return bildir(fazla.s.ad + ": depoda " + dpSayi(fazla.s.stok) + " var, daha fazlası verilemez.", true);
     const z = new Date(), no = "Ç-" + tarih.replace(/-/g, "") + "-" + iki(z.getHours()) + iki(z.getMinutes()) + iki(z.getSeconds());
+    const fis = { no, tarih, yer, alan, veren, aciklama: ack, kalemler: k.map(x => ({ ad: x.s.ad, miktar: x.m, birim: x.s.birim })) };
+    if (bak) return formOnizle(dpTutanakGovde(fis), kaydetF);
     const etiket = ["FİŞ " + no, alan ? "Teslim alan: " + alan : "", ack].filter(Boolean).join(" · ");
     const satir = k.map(x => ({ tur: "SARF ÇIKIŞ", ad: x.s.ad, urun_kodu: x.s.urun_kodu || null, birim: x.s.birim || null, miktar: -x.m, tarih, tesis: yer, dolap_raf: x.s.dolap_raf || null, aciklama: etiket, kisi: veren || null }));
     try {
       await dpSorgu(sbClient().from("depo_hareket").insert(satir).select("id"));
       if (veren && V.ayarlar.depoKisi !== veren) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: veren }); try { await kaydet("ayarlar"); } catch (e) {} }
       pencereKapat(); bildir(k.length + " kalem verildi, stoktan düşüldü."); depoCiz();
-      dpTutanakYazdir({ no, tarih, yer, alan, veren, aciklama: ack, kalemler: k.map(x => ({ ad: x.s.ad, miktar: x.m, birim: x.s.birim })) });
+      if (yaz) dpTutanakYazdir(fis);
     } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
   };
+  $("#dvKaydet").onclick = () => kaydetF(true, atolyeMi());
 }
 /* Depoya malzeme ekle (2026-12-02, Fatih: "malzeme girişini komple kaldıralım; o depoya yeni malzeme eklenir").
    Yer = açık depo/göz (değiştirilebilir). Aynı yerde aynı adlı malzeme varsa stoğuna eklenir. */
@@ -526,10 +529,11 @@ async function dpListeCikti(baslik, liste, excel, altBaslik) {
   tgYazdir(ad, govde, true);
 }
 // Atölye'nin "MALZEME TESLİM TUTANAĞI.xlsx" düzeni
-function dpTutanakYazdir(f) {
+function dpTutanakYazdir(f) { tgYazdir("MALZEME TESLİM TUTANAĞI " + goster(f.tarih) + (f.yer ? " - " + f.yer : ""), dpTutanakGovde(f), true); }
+function dpTutanakGovde(f) {
   const td = "border:1px solid #000;padding:6px 8px;font-size:10.5pt";
   const satirSay = Math.max(10, f.kalemler.length);
-  const govde = '<div style="text-align:center;font-weight:bold;font-size:12pt;line-height:1.5;margin-top:4mm">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ BAŞKANLIĞI<br>DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI<br>İŞLETMELER MÜDÜRLÜĞÜ</div>' +
+  return '<div style="text-align:center;font-weight:bold;font-size:12pt;line-height:1.5;margin-top:4mm">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ BAŞKANLIĞI<br>DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI<br>İŞLETMELER MÜDÜRLÜĞÜ</div>' +
     '<div style="text-align:center;font-weight:bold;font-size:13pt;margin:5mm 0 2mm">MALZEME TESLİM TUTANAĞI</div>' +
     '<div style="display:flex;justify-content:space-between;font-size:10.5pt;margin-bottom:3mm"><span>Fiş: ' + esc(f.no || "") + "</span><b>TARİH: " + goster(f.tarih) + "</b></div>" +
     '<table style="border-collapse:collapse;width:100%"><thead><tr><th style="' + td + ';width:7%">NO</th><th style="' + td + '">ÜRÜN ADI</th><th style="' + td + ';width:15%">ADET / BİRİM</th><th style="' + td + ';width:19%">GÖNDEREN</th><th style="' + td + ';width:19%">ALICI</th></tr></thead><tbody>' +
@@ -539,7 +543,6 @@ function dpTutanakYazdir(f) {
     '</tbody></table><table style="border-collapse:collapse;width:100%;margin-top:6mm"><tr><td style="' + td + ';width:50%;height:30mm;vertical-align:top"><b>TESLİM EDEN</b><br>ADI SOYADI: ' + esc(f.veren || "") + "<br>TELEFON:<br>İMZA:</td>" +
     '<td style="' + td + ';vertical-align:top"><b>TESLİM ALAN</b><br>ADI SOYADI: ' + esc(f.alan || "") + "<br>TELEFON:<br>İMZA:</td></tr>" +
     '<tr><td colspan="2" style="' + td + ';height:18mm;vertical-align:top"><b>AÇIKLAMALAR</b><br>' + esc(f.aciklama || "") + "</td></tr></table>";
-  tgYazdir("MALZEME TESLİM TUTANAĞI " + goster(f.tarih) + (f.yer ? " - " + f.yer : ""), govde, true);
 }
 
 /* ---------- AZALANLAR: asgari stok (2026-12-02, Fatih) ----------

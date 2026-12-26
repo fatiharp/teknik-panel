@@ -1439,7 +1439,7 @@ SAYFALAR.mesai = function () {
   $("#icerik").innerHTML =
     '<div class="ust"><h1>' + (atolyeMi() ? "Puantaj" : "Mesai Takibi") + '</h1>' + mesaiGorSekme() +
     '<div style="display:flex;align-items:center;gap:6px"><button id="mOnce" title="Önceki ay">‹</button><b style="min-width:120px;text-align:center">' + AYLAR[a - 1] + " " + y + '</b><button id="mSonra" title="Sonraki ay">›</button></div>' +
-    '<button id="mWa" style="margin-left:auto">📱 WhatsApp\'ta paylaş</button><button class="ana" id="mExcel">📄 Excel\'e aktar</button></div>' +
+    (atolyeMi() ? '<button class="ana" id="mPuan">📥 Puantaj dosyası doldur</button>' : "") + '<button id="mWa" style="margin-left:auto">📱 WhatsApp\'ta paylaş</button><button class="ana" id="mExcel">📄 Excel\'e aktar</button></div>' +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="mGrup">' +
     '<button data-g=""' + (!mesaiGrup ? ' class="secili"' : "") + ">Tümü (" + aktifHepsi.length + ")</button>" +
     GRUPLAR.filter(g => aktifHepsi.some(p => sirketKlasoru(p) === g[0])).map(g => '<button data-g="' + g[0] + '"' + (mesaiGrup === g[0] ? ' class="secili"' : "") + ">" + g[1] + " (" + aktifHepsi.filter(p => sirketKlasoru(p) === g[0]).length + ")</button>").join("") +
@@ -1461,6 +1461,7 @@ SAYFALAR.mesai = function () {
   $$("#icerik .mh").forEach(td => td.onclick = () => mesaiHucrePencere(+td.dataset.p, td.dataset.t));
   $$("#icerik .mg").forEach(th => th.onclick = () => mesaiGunPencere(th.dataset.t));
   mesaiGorBagla();
+  if ($("#mPuan")) $("#mPuan").onclick = puSec;
   $("#mExcel").onclick = mesaiExcel;
   $("#mWa").onclick = mesaiPaylasPencere;
 };

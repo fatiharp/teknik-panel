@@ -67,25 +67,25 @@ function itPencere(t, kopya) {
     '<label>Bölüm (nerede kullanılacak)<input id="itB" list="itBL" value="' + esc(kaynak ? kaynak.bolum || "" : "") + '" placeholder="ör. ÇAMAŞIRHANE"></label></div>' +
     '<datalist id="itBL">' + bolumler.map(b => '<option value="' + esc(b) + '">').join("") + '</datalist><datalist id="itAL">' + adlar.map(b => '<option value="' + esc(b) + '">').join("") + "</datalist>" +
     '<h3 style="margin:12px 0 6px">Malzemeler</h3><div id="itSatirlar">' + k0.map(satir).join("") + '</div><button id="itEkle" class="kucuk">+ Satır</button>' +
-    '<div class="pencere-alt"><button id="itIptal">Vazgeç</button><button id="itKaydet">Kaydet</button><button class="ana" id="itKaydetYaz">Kaydet ve yazdır</button></div>');
+    '<div class="pencere-alt"><button id="itIptal">Vazgeç</button><button class="ana" id="itBak">👁 Formu gör</button></div>');
   $("#pencereKutu").classList.add("pk-genis");
   const bagla = () => $$(".itX").forEach(b => b.onclick = () => b.parentNode.remove());
   bagla();
   $("#itEkle").onclick = () => { $("#itSatirlar").insertAdjacentHTML("beforeend", satir({ ad: "", miktar: "", aciklama: "" })); bagla(); };
   $("#itIptal").onclick = pencereKapat;
-  const kaydetF = async yaz => {
+  const kaydetF = async (yaz, bak) => {
     const kalemler = $$(".it-satir").map(s => ({ ad: trBuyuk(s.querySelector(".itA").value.trim()), miktar: trBuyuk(s.querySelector(".itM").value.trim()), aciklama: trBuyuk(s.querySelector(".itC").value.trim()) })).filter(k => k.ad);
     if (!kalemler.length) return bildir("En az bir ürün yaz.", true);
     if (kalemler.some(k => !k.miktar)) return bildir("Her ürünün miktarını yaz.", true);
     const kayit = yeni ? { id: yeniId(V.ic_talep), imza1: itImza(1), imza2: itImza(2) } : t;
     const eskiYol = yeni ? "" : xlTalepYol(t);
+    if (bak) return formOnizle(itGovde(Object.assign({}, kayit, { tarih: $("#itT").value || bugun(), bolum: trBuyuk($("#itB").value.trim()), kalemler })), kaydetF);
     Object.assign(kayit, { tarih: $("#itT").value || bugun(), bolum: trBuyuk($("#itB").value.trim()), kalemler });
     if (yeni) V.ic_talep.push(kayit);
     if (await kaydet("ic_talep")) { if (eskiYol && eskiYol !== xlTalepYol(kayit)) await xlEskiSil(eskiYol); pencereKapat(); bildir(yeni ? "Talep kaydedildi." : "Düzeltildi."); SAYFALAR.ictalep(); if (yaz) itYazdir(kayit); }
     else if (yeni) V.ic_talep = V.ic_talep.filter(x => x !== kayit);
   };
-  $("#itKaydet").onclick = () => kaydetF(false);
-  $("#itKaydetYaz").onclick = () => kaydetF(true);
+  $("#itBak").onclick = () => kaydetF(false, true);
 }
 
 async function itSil(id) {
@@ -110,12 +110,12 @@ function itImzaPencere() {
 }
 
 /* ---- A4 form (Excel'deki "Lojistik Destek Merkezi ( Birim İçi Talep )" düzeni) ---- */
-function itYazdir(t) {
-  if (!t) return;
+function itYazdir(t) { if (t) tgYazdir("BİRİM İÇ TALEP " + (t.tarih ? goster(t.tarih) : "") + (t.bolum ? " - " + t.bolum : ""), itGovde(t), true); }
+function itGovde(t) {
   const satirSay = Math.max(8, t.kalemler.length);
   const td = "border:1px solid #000;padding:7px 8px;font-size:11pt";
   const imzaAyir = s => esc(s || "");
-  const govde = '<div style="text-align:center;font-weight:bold;font-size:12pt;line-height:1.5;margin-top:6mm">T.C.<br>İSTANBUL BÜYÜKŞEHİR BELEDİYESİ<br>DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI<br>İŞLETMELER ŞUBE MÜDÜRLÜĞÜ</div>' +
+  return '<div style="text-align:center;font-weight:bold;font-size:12pt;line-height:1.5;margin-top:6mm">T.C.<br>İSTANBUL BÜYÜKŞEHİR BELEDİYESİ<br>DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI<br>İŞLETMELER ŞUBE MÜDÜRLÜĞÜ</div>' +
     '<div style="text-align:center;font-weight:bold;font-size:13pt;margin:8mm 0 6mm">Lojistik Destek Merkezi ( Birim İçi Talep )</div>' +
     '<table style="border-collapse:collapse;width:100%;margin-bottom:5mm"><tr><td style="' + td + ';width:35%;font-weight:bold">Talep Eden Birim</td><td style="' + td + '">' + esc(itBirim()) + (t.bolum ? " – " + esc(t.bolum) : "") + "</td></tr>" +
     '<tr><td style="' + td + ';font-weight:bold">Talep Tarihi</td><td style="' + td + '">' + (t.tarih ? goster(t.tarih) : "") + "</td></tr></table>" +
@@ -123,7 +123,6 @@ function itYazdir(t) {
     Array.from({ length: satirSay }, (_, i) => { const k = t.kalemler[i] || {}; return '<tr><td style="' + td + ';text-align:center">' + (i + 1) + '</td><td style="' + td + '">' + esc(k.ad || "") + '</td><td style="' + td + '">' + esc(k.miktar || "") + '</td><td style="' + td + '">' + esc(k.aciklama || "") + "</td></tr>"; }).join("") +
     '</tbody></table><table style="border-collapse:collapse;width:100%;margin-top:10mm"><tr><td style="width:50%;text-align:center;font-weight:bold;font-size:11pt">Teslim Eden Ad/Soyad / İmza</td><td style="text-align:center;font-weight:bold;font-size:11pt">Teslim Alan Ad/Soyad / İmza</td></tr>' +
     '<tr><td style="text-align:center;font-size:11pt;padding-top:4mm;vertical-align:top">' + imzaAyir(t.imza1 || itImza(1)) + '</td><td style="text-align:center;font-size:11pt;padding-top:4mm;vertical-align:top">' + imzaAyir(t.imza2 || itImza(2)) + "</td></tr></table>";
-  tgYazdir("BİRİM İÇ TALEP " + (t.tarih ? goster(t.tarih) : "") + (t.bolum ? " - " + t.bolum : ""), govde, true);
 }
 
 /* ---- eski Excel formları (Claude'un hazırladığı JSON dizisi) — sadece liste boşken ---- */

@@ -449,6 +449,24 @@ function tgPdfYazdir(dosya, baslik, alt, govde) {
     '<div style="font-size:9pt;color:#555">' + esc(alt) + '</div></div><div style="font-size:9pt;color:#555">Rapor tarihi: ' + goster(bugun()) + "</div></div>" + govde;
   tgYazdir(dosya, h, false);
 }
+/* Kaydetmeden önce formu A4 olarak göster (2026-12-26, Fatih: "kaydet ve yazdır demeden doldurduğu forma göz atmalıyım").
+   Yazı penceresi arkada açık kalır; "Düzelt" oraya döner. kaydetF(yaz) ancak bu ekrandaki düğmeyle çağrılır. */
+function formOnizle(govde, kaydetF) {
+  const k = document.createElement("div"); k.id = "formOnizle";
+  k.style.cssText = "position:fixed;inset:0;z-index:15;background:#44525f;display:flex;flex-direction:column";
+  k.innerHTML = '<div style="background:#fff;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:auto">👁 Form böyle çıkacak. Henüz kaydedilmedi.</b><button id="foDuzelt">← Düzelt</button><button id="foKaydet">Kaydet</button><button class="ana" id="foYaz">Kaydet ve yazdır</button></div>' +
+    '<div style="flex:1;overflow:auto;padding:18px;text-align:center"><iframe style="width:210mm;height:297mm;border:0;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.4)"></iframe></div>';
+  document.body.appendChild(k);
+  const fr = k.querySelector("iframe"), d = fr.contentDocument;
+  d.open(); d.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;color:#111;margin:0;padding:10mm;box-sizing:border-box}th,td{font-size:9pt!important}</style></head><body>' + govde + "</body></html>"); d.close();
+  fr.style.height = "max(297mm," + (d.body.scrollHeight + 4) + "px)";
+  const kapat = () => { k.remove(); document.removeEventListener("keydown", tus, true); }, tus = e => { if (e.key === "Escape") { e.stopPropagation(); kapat(); } };
+  document.addEventListener("keydown", tus, true);
+  k.querySelector("#foDuzelt").onclick = kapat;
+  k.querySelector("#foKaydet").onclick = () => { kapat(); kaydetF(false); };
+  k.querySelector("#foYaz").onclick = () => { kapat(); kaydetF(true); };
+  k.querySelector("#foYaz").focus();
+}
 function tgYazdir(ad, govde, dikey) {
   const css = "@page{size:A4 " + (dikey ? "portrait" : "landscape") + ";margin:10mm}body{font-family:Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{page-break-inside:auto}tr{page-break-inside:avoid}thead{display:table-header-group}" +
     ".blok{margin-bottom:12px;page-break-inside:auto}.bb{font-size:10pt;padding:4px 0;color:#1F4E78}th,td{font-size:9pt!important}";

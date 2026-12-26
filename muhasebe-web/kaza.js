@@ -60,7 +60,7 @@ function kzPencere(k) {
     '<div class="tam"><label>Kaza nedeni</label><div class="kz-neden">' + KZ_NEDEN.map((n, i) => '<label><input type="checkbox" data-kzn="' + i + '"' + ((k.isper.nedenler || []).includes(n) ? " checked" : "") + "> " + esc(n) + "</label>").join("") + "</div></div>" +
     '<div class="tam"><label>Kaza sonrası yapılanlar</label><textarea data-kz="isper.sonrasi" rows="2">' + esc(k.isper.sonrasi || "") + "</textarea></div>" +
     '<div class="tam"><label>Sizce kaza neden oldu</label><textarea data-kz="isper.neden" rows="2">' + esc(k.isper.neden || "") + "</textarea></div></div></div>" +
-    '<div class="pencere-alt"><button id="kzIptal">Vazgeç</button><button id="kzKaydet">Kaydet</button><button class="ana" id="kzKaydetYaz">Kaydet ve yazdır</button></div>');
+    '<div class="pencere-alt"><button id="kzIptal">Vazgeç</button>' + (atolyeMi() ? '<button class="ana" id="kzBak">👁 Formu gör</button>' : '<button id="kzKaydet">Kaydet</button><button class="ana" id="kzKaydetYaz">Kaydet ve yazdır</button>') + "</div>");
   $("#pencereKutu").classList.add("pk-genis");
   const kut = (grp, ad) => $('[data-kz="' + grp + "." + ad + '"]');
   const doldur = (grp, ad, v) => { const i = kut(grp, ad); if (i && v != null && v !== "") i.value = v; };
@@ -74,13 +74,14 @@ function kzPencere(k) {
   const say = () => { const t = kut("kaza", "sekil"); $("#kzSay").textContent = "(" + t.value.length + " / 345)"; };
   kut("kaza", "sekil").oninput = say; say();
   $("#kzIptal").onclick = pencereKapat;
-  const kaydetF = async yaz => {
+  const kaydetF = async (yaz, bak) => {
     const r = yeni ? { id: yeniId(V.is_kaza) } : k, eskiYol = yeni ? "" : await xlKazaYol(k);
     const yeniK = { kisi: {}, kaza: {}, tedavi: {}, sahit1: {}, sahit2: {}, amir: {}, isper: {} };
     $$("[data-kz]").forEach(i => { const [grp, ad] = i.dataset.kz.split("."); const v = i.value.trim(); if (grp === "_") yeniK.tarih = v; else yeniK[grp][ad] = /^(ad|gorev|babaAdi|dogumYeri|ogrenim|adres|ilce|il|hastane|doktor|uzuv|ilkMudahale)$/.test(ad) ? trBuyuk(v) : v; });
     yeniK.isper.nedenler = $$("[data-kzn]").filter(c => c.checked).map(c => KZ_NEDEN[+c.dataset.kzn]);
     if (!yeniK.kisi.ad) return bildir("Kazazedenin adını yaz.", true);
     if (!yeniK.kaza.tarih) return bildir("Kaza tarihini yaz.", true);
+    if (bak) return formOnizle(kzGovde(Object.assign({}, r, yeniK, { personelId: +$("#kzPers").value || null })), kaydetF);
     Object.assign(r, yeniK, { personelId: +$("#kzPers").value || null });
     if (yeni) V.is_kaza.push(r);
     // son amir ve kaza adresi bir dahaki tutanakta hazır gelsin
@@ -88,6 +89,7 @@ function kzPencere(k) {
     if (await kaydet("is_kaza")) { try { await kaydet("ayarlar"); } catch (e) {} if (eskiYol && eskiYol !== await xlKazaYol(r)) await xlEskiSil(eskiYol); pencereKapat(); bildir("İş kazası tutanağı kaydedildi."); SAYFALAR.kaza(); if (yaz) kzYazdir(r); }
     else if (yeni) V.is_kaza = V.is_kaza.filter(x => x !== r);
   };
+  if ($("#kzBak")) { $("#kzBak").onclick = () => kaydetF(false, true); return; }
   $("#kzKaydet").onclick = () => kaydetF(false);
   $("#kzKaydetYaz").onclick = () => kaydetF(true);
 }
