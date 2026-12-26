@@ -86,6 +86,7 @@ async function kaydet(ad) {
     SURUM[ad] = c.surum;
     const z = new Date();
     $("#durum").textContent = "Kaydedildi " + iki(z.getHours()) + ":" + iki(z.getMinutes());
+    if (typeof xlPlan === "function") xlPlan(ad);   // ilgili Excel dosyası da güncellenir (excel.js)
     return true;
   } catch (e) { bildir("Kaydedilemedi: " + e.message, true); return false; }
 }
@@ -466,12 +467,18 @@ function izinTablosu() {
 }
 
 let izinSekme = "izinde", izinArama = "";
+// Ana sayfada emanet malzeme kutuları (26l, sadece atölye): dışarıda malzeme varsa görünür, tıklayınca Emanet açılır
+function anaEmanet() {
+  if (!atolyeMi() || typeof emKartlar !== "function") return "";
+  const k = emKartlar(emUrunDurum());
+  return k ? '<a href="#emanet" class="ana-emanet" title="Emanet sayfasını aç"><h2>🎪 Emanet malzemeler</h2>' + k + "</a>" : "";
+}
 SAYFALAR.izinler = function () {
   const b = bugun(), yil = new Date().getFullYear();
   const sekmeler = [["izinde", "Şu an izinde"], ["yaklasan", "Yaklaşan"], ["yil", yil + " yılı"], ["tumu", "Tümü"], ["tablo", "📊 Ay ay tablo"]];
   if (izinSekme === "tablo") {
     $("#icerik").innerHTML = izinKartlari() + '<div class="ust"><h1>İzinler</h1><div class="sekmeler">' + sekmeler.map(s => '<button data-s="' + s[0] + '"' + (s[0] === izinSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") +
-      "</div></div>" + izinTablosu();
+      "</div></div>" + izinTablosu() + anaEmanet() + anaTerzi();
     $$("[data-s]").forEach(x => x.onclick = () => { izinSekme = x.dataset.s; SAYFALAR.izinler(); });
     $("#tyil").onchange = e => { tabloYil = +e.target.value; SAYFALAR.izinler(); };
     $$("[data-id]").forEach(t => t.onclick = () => personelPencere(+t.dataset.id));
@@ -480,7 +487,7 @@ SAYFALAR.izinler = function () {
   $("#icerik").innerHTML = izinKartlari() +
     '<div class="ust"><h1>İzinler</h1><div class="sekmeler">' + sekmeler.map(s => '<button data-s="' + s[0] + '"' + (s[0] === izinSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") +
     '</div><input class="ara" id="ara" placeholder="Personel ara…" value="' + esc(izinArama) + '"><button class="ana" id="yeni">+ Yeni izin</button> <button id="wpDonus">📱 Dönüşleri paylaş</button></div>' +
-    '<div class="tablo-kap"><table><thead><tr><th>Personel</th><th>İzin türü</th><th>Başlangıç</th><th class="sag">Gün</th><th>İş başı</th><th>Durum</th><th>İmzalı form</th><th></th></tr></thead><tbody id="liste"></tbody></table></div>';
+    '<div class="tablo-kap"><table><thead><tr><th>Personel</th><th>İzin türü</th><th>Başlangıç</th><th class="sag">Gün</th><th>İş başı</th><th>Durum</th><th>İmzalı form</th><th></th></tr></thead><tbody id="liste"></tbody></table></div>' + anaEmanet() + anaTerzi();
   const ciz = () => {
     const a = trKucuk(izinArama);
     let l = V.izinler.filter(i => {
@@ -1040,6 +1047,7 @@ function zimmetTeslimAlan(z) { return z.teslimAlanTip === "atolye" ? z.atolye : 
 function zimmetMalzemeOzet(z) { return (z.kalemler || []).map(k => k.malzeme + (+k.adet > 1 ? " ×" + sayi(k.adet) : "")).join(", "); }
 function zimmetTarihDosya(s) { const d = tarihNesne(s) || new Date(); return d.getFullYear() + "." + iki(d.getMonth() + 1) + "." + iki(d.getDate()); }
 async function zimmetListeExcel() {
+  if (typeof xlAcik === "function" && xlAcik()) return xlSiraya("zimmet");   // atölyede formüllü ZİMMET TAKİP dosyası
   const ls = [[{ v: "S.No", s: 2 }, { v: "Tarih", s: 2 }, { v: "Teslim Alan", s: 2 }, { v: "Tesis / Durum", s: 2 }, { v: "Malzeme", s: 2 }, { v: "Adet", s: 2 }, { v: "Teslim Eden", s: 2 }, { v: "Açıklama", s: 2 }]];
   let sira = 1;
   (V.zimmet || []).slice().sort((a, b) => a.tarih < b.tarih ? 1 : -1).forEach(z => {
@@ -1153,7 +1161,7 @@ SAYFALAR.zimmet = function () {
   $("#ara").oninput = e => { zimmetArama = e.target.value; ciz(); };
   $("#yeni").onclick = () => zimmetPencere(null);
   $("#zAc").onclick = () => { const ds = $$("#liste details"); const hepsiAcik = ds.length && ds.every(d => d.open); ds.forEach(d => d.open = !hepsiAcik); $("#zAc").textContent = hepsiAcik ? "⊕ Tümünü aç" : "⊖ Tümünü kapat"; };
-  $("#zExcel").onclick = async () => { try { bildir("Excel hazırlanıyor…"); await zimmetListeExcel(); bildir("ZİMMET KAYITLARI.xlsx güncellendi (10-ZİMMET)."); } catch (e) { bildir("Excel yazılamadı: " + e.message, true); } };
+  $("#zExcel").onclick = async () => { try { bildir("Excel hazırlanıyor…"); await zimmetListeExcel(); bildir("Zimmet Excel’i güncellendi (10-ZİMMET)."); } catch (e) { bildir("Excel yazılamadı: " + e.message, true); } };
   $("#zYaz").onclick = zimmetTumTutanaklariYaz;
   ciz();
 };
@@ -1990,7 +1998,8 @@ async function kayitYedekle(elle) {
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
     try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (/^Yazılamadı/.test(e.message)) bildir("Terzihane: " + e.message, true); else if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
-    if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);
+    let xs = 0; if (typeof xlHepsi === "function") xs = await xlHepsi();
+    if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (xs ? ", " + xs + " Excel / PDF" : "") + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);
   } finally { yedekleniyor = false; }
 }
 // Ana bilgisayar eşitlemesi (2026-12-02): açılışta arka planda; sonuç sol altta ve bildirimde

@@ -21,8 +21,9 @@ SAYFALAR.kaza = function () {
   $$("[data-kzp]").forEach(b => b.onclick = () => kzYazdir(V.is_kaza.find(k => k.id === +b.dataset.kzp)));
   $$("[data-kzd]").forEach(b => b.onclick = () => kzPencere(V.is_kaza.find(k => k.id === +b.dataset.kzd)));
   $$("[data-kzs]").forEach(b => b.onclick = async () => {
-    const k = V.is_kaza.find(x => x.id === +b.dataset.kzs); if (!k || !confirm(k.kisi.ad + " (" + goster(k.kaza.tarih) + ") iş kazası kaydı silinsin mi?")) return;
-    V.is_kaza = V.is_kaza.filter(x => x !== k); if (await kaydet("is_kaza")) { bildir("Silindi."); SAYFALAR.kaza(); }
+    const k = V.is_kaza.find(x => x.id === +b.dataset.kzs); if (!k || !confirm(k.kisi.ad + " (" + goster(k.kaza.tarih) + ") iş kazası kaydı silinsin mi?" + (xlAcik() ? "\n\n⚠ Personelin klasöründeki tutanak PDF’i de KALICI silinir." : ""))) return;
+    const yol = await xlKazaYol(k);
+    V.is_kaza = V.is_kaza.filter(x => x !== k); if (await kaydet("is_kaza")) { await xlEskiSil(yol); bildir("Silindi."); SAYFALAR.kaza(); }
   });
   const y = $("#kzYukle"); if (y) { y.onclick = () => $("#kzDosya").click(); $("#kzDosya").onchange = e => kzEskiYukle(e.target.files[0]); }
 };
@@ -74,7 +75,7 @@ function kzPencere(k) {
   kut("kaza", "sekil").oninput = say; say();
   $("#kzIptal").onclick = pencereKapat;
   const kaydetF = async yaz => {
-    const r = yeni ? { id: yeniId(V.is_kaza) } : k;
+    const r = yeni ? { id: yeniId(V.is_kaza) } : k, eskiYol = yeni ? "" : await xlKazaYol(k);
     const yeniK = { kisi: {}, kaza: {}, tedavi: {}, sahit1: {}, sahit2: {}, amir: {}, isper: {} };
     $$("[data-kz]").forEach(i => { const [grp, ad] = i.dataset.kz.split("."); const v = i.value.trim(); if (grp === "_") yeniK.tarih = v; else yeniK[grp][ad] = /^(ad|gorev|babaAdi|dogumYeri|ogrenim|adres|ilce|il|hastane|doktor|uzuv|ilkMudahale)$/.test(ad) ? trBuyuk(v) : v; });
     yeniK.isper.nedenler = $$("[data-kzn]").filter(c => c.checked).map(c => KZ_NEDEN[+c.dataset.kzn]);
@@ -84,7 +85,7 @@ function kzPencere(k) {
     if (yeni) V.is_kaza.push(r);
     // son amir ve kaza adresi bir dahaki tutanakta hazır gelsin
     V.ayarlar = Object.assign({}, V.ayarlar, { kazaAmir: r.amir, kazaAdres: r.kaza.adres, kazaIlce: r.kaza.ilce });
-    if (await kaydet("is_kaza")) { try { await kaydet("ayarlar"); } catch (e) {} pencereKapat(); bildir("İş kazası tutanağı kaydedildi."); SAYFALAR.kaza(); if (yaz) kzYazdir(r); }
+    if (await kaydet("is_kaza")) { try { await kaydet("ayarlar"); } catch (e) {} if (eskiYol && eskiYol !== await xlKazaYol(r)) await xlEskiSil(eskiYol); pencereKapat(); bildir("İş kazası tutanağı kaydedildi."); SAYFALAR.kaza(); if (yaz) kzYazdir(r); }
     else if (yeni) V.is_kaza = V.is_kaza.filter(x => x !== r);
   };
   $("#kzKaydet").onclick = () => kaydetF(false);
@@ -92,8 +93,8 @@ function kzPencere(k) {
 }
 
 /* ---- yazdır ---- */
-function kzYazdir(k) {
-  if (!k) return;
+function kzYazdir(k) { if (k) tgYazdir("İŞ KAZASI TUTANAĞI " + (k.kaza.tarih ? goster(k.kaza.tarih) : "") + " - " + (k.kisi.ad || ""), kzGovde(k), true); }
+function kzGovde(k) {
   const B = "border:1px solid #000;padding:4px 6px;font-size:9.5pt;vertical-align:top", H = B + ";font-weight:bold;background:#e8e8e8", T = B + ";font-weight:bold;text-align:center;background:#d9d9d9";
   const t = s => esc(s || ""), d = s => s ? goster(s) : "";
   const kisiler = [["KAZAZEDE", { ad: k.kisi.ad, tc: k.kisi.tc, tel: k.kisi.tel, adres: k.kisi.adres }], ["1. ŞAHİT", k.sahit1 || {}], ["2. ŞAHİT", k.sahit2 || {}], ["BİRİM AMİRİ", k.amir || {}]];
@@ -138,7 +139,7 @@ function kzYazdir(k) {
       '<table style="border-collapse:collapse;width:100%;margin-top:8px"><tr>' + [["BİRİM SORUMLUSU", k.amir.ad], ["KAZA GEÇİREN PERSONEL", k.kisi.ad], ["ŞAHİT (Varsa)", k.sahit1.ad], ["ŞAHİT (Varsa)", k.sahit2.ad]]
         .map(x => '<td style="' + B + ';text-align:center;width:25%;height:22mm"><b>' + x[0] + "</b><br>AD/SOYAD/İMZA<br><br>" + t(x[1]) + "</td>").join("") + "</tr></table>";
   }
-  tgYazdir("İŞ KAZASI TUTANAĞI " + d(k.kaza.tarih) + " - " + (k.kisi.ad || ""), govde, true);
+  return govde;
 }
 
 /* ---- eski Excel tutanakları (Claude'un hazırladığı JSON dizisi) — sadece liste boşken ---- */

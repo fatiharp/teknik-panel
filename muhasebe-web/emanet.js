@@ -34,6 +34,7 @@ SAYFALAR.emanet = function () {
   ic.innerHTML = '<div class="ust"><h1>Emanet</h1><button class="ana" id="emYeni" style="margin-left:auto">+ Malzeme gönder</button></div>' +
     (V.emanet.length || V.emanet_urun.length ? "" :
       '<div class="kutu">Henüz kayıt yok. Eski Excel kayıtları hazırlandıysa yükle: <button id="emYukle">📂 Eski kayıtları yükle</button><input type="file" id="emDosya" accept=".json" hidden></div>') +
+    (emSekme === "depo" ? "" : emKartlar(durum)) +
     '<div class="ust"><div class="sekmeler">' + sekme("disarida", "Dışarıda (" + acik.length + ")") + sekme("biten", "Geri gelenler (" + biten.length + ")") + sekme("depo", "Depoda ne var") + "</div>" +
     '<input id="emAra" placeholder="' + (emSekme === "depo" ? "Malzeme ara…" : "Birim, kişi, malzeme ara…") + '" value="' + esc(emAra) + '" style="max-width:260px"></div>' +
     (emSekme === "depo" ? emDepoCiz(durum, a) : emListeCiz(emSekme === "disarida" ? acik : biten, a));
@@ -47,6 +48,14 @@ SAYFALAR.emanet = function () {
   const m = $("#emMalz"); if (m) m.onclick = emMalzemePencere;
   const y = $("#emYukle"); if (y) { y.onclick = () => $("#emDosya").click(); $("#emDosya").onchange = ev => emEskiYukle(ev.target.files[0]); }
 };
+// Üstteki malzeme kutuları (26k: Fatih geri istedi): şu an dışarıda olan her malzeme için Toplam / Dışarıda / Depoda
+function emKartlar(durum) {
+  const k = Object.values(durum).filter(d => d.disarida).map(d => '<div class="em-kart"><b>' + esc(d.u.ad) + "</b>" +
+    "<span>Toplam <b>" + (d.mevcut == null ? "—" : sayi(d.u.toplam)) + "</b></span><span>Dışarıda <b>" + sayi(d.disarida) + "</b></span>" +
+    "<span>Depoda <b" + (d.mevcut < 0 ? ' class="eksi"' : "") + ">" + (d.mevcut == null ? "—" : sayi(d.mevcut)) + "</b></span>" +
+    (d.kayip ? '<span class="eksi">Kayıp <b class="eksi">' + sayi(d.kayip) + "</b></span>" : "") + "</div>").join("");
+  return k ? '<div class="em-kartlar">' + k + "</div>" : "";
+}
 function emListeCiz(l, a) {
   const disarida = emSekme === "disarida";
   l = l.filter(r => !a || trKucuk([r.birim, r.irtibat, r.aciklama, (r.kalemler || []).map(k => k.ad).join(" ")].join(" ")).includes(a))

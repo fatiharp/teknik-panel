@@ -78,6 +78,40 @@ async function tzAna() {
   tzTabloBagla();
 }
 
+/* ---------- programın ana sayfasında terzihane özeti (26n, sadece atölye): izin listesi çizilir, özet arkadan gelir ---------- */
+let anaTzHtml = "", anaTzZaman = 0, anaTzIs = null;
+function anaTerzi() {
+  if (!atolyeMi()) return "";
+  setTimeout(anaTerziDoldur, 0);
+  return '<div id="anaTerzi" class="ana-terzi"><h2>🧵 Terzihane özeti</h2><div id="anaTzG">' + (anaTzHtml || '<div class="not">Yükleniyor…</div>') + "</div></div>";
+}
+async function anaTerziDoldur() {
+  const yaz = h => { const g = $("#anaTzG"); if (!g) return; g.innerHTML = h; $$("#anaTzG [data-atz]").forEach(x => x.onclick = () => { tzSekme = x.dataset.atz; location.hash = "#terzi"; }); };
+  if (anaTzHtml) yaz(anaTzHtml);
+  if (anaTzHtml && Date.now() - anaTzZaman < 3e5) return;   // 5 dakikada bir yeniden okunur
+  try {
+    if (!anaTzIs) anaTzIs = anaTerziOku().finally(() => { anaTzIs = null; });
+    const h = await anaTzIs;
+    if (h) { anaTzHtml = h; anaTzZaman = Date.now(); }
+    yaz(h || '<button class="kucuk" data-atz="ana">🔐 Görmek için giriş yap</button>');
+  } catch (e) { if (!anaTzHtml) yaz('<div class="not">Terzihane özeti alınamadı (internet gerekir): ' + esc(e.message) + "</div>"); }
+}
+async function anaTerziOku() {
+  if (!(await sbGiris())) return "";
+  const b = bugun(), h = tzHaftaBas(b), ay = b.slice(0, 8) + "01";
+  const [, l] = await Promise.all([tzYukle(), tzSayfali(() => sbClient().from("terzi_cikis").select("id,tarih,kisi,urun_ad,adet").gte("tarih", ay < h ? ay : h).lte("tarih", b).order("id"))]);
+  if (!tzUrunler.length) return '<div class="not">Terzihane henüz kayıt yüklemedi.</div>';
+  const A = l.filter(x => x.tarih >= ay), ek = tzUrunler.map(x => ({ ad: x.ad, n: tzHesap(x).reduce((t, y) => t + y.eksik, 0) })).filter(x => x.n).sort((x, y) => y.n - x.n);
+  const m = new Map(); A.forEach(x => m.set(x.urun_ad, (m.get(x.urun_ad) || 0) + (+x.adet || 0)));
+  const cok = [...m].map(([ad, n]) => ({ ad, n })).filter(x => x.n).sort((x, y) => y.n - x.n);
+  const kisi = l2 => tzSay(new Set(l2.map(x => x.kisi)).size) + " kişiye";
+  const k = (sekme, n, et, alt) => '<button class="kart tz-kart" data-atz="' + sekme + '"><div class="sayi">' + tzSay(n) + '</div><div class="etiket">' + et + '</div><div class="not">' + alt + "</div></button>";
+  const liste = (bas, l2, bos) => '<div class="kutu"><h2>' + bas + "</h2>" + (l2.length ? "<table><tbody>" + l2.slice(0, 5).map(x => "<tr><td>" + esc(x.ad) + '</td><td class="sag"><b>' + tzSay(x.n) + "</b></td></tr>").join("") + "</tbody></table>" : '<div class="not">' + bos + "</div>") + "</div>";
+  const H = l.filter(x => x.tarih >= h);
+  return '<div class="kartlar">' + k("cikis", tzTop(H), "Bu hafta verilen", kisi(H)) + k("cikis", tzTop(A), "Bu ay verilen", kisi(A)) + k("stok", tzTop(tzStoklar), "Elde olan", tzUrunler.length + " çeşit ürün") + k("eksik", ek.length, "Eksiği olan ürün", tzSay(ek.reduce((t, x) => t + x.n, 0)) + " adet eksik") + "</div>" +
+    '<div class="ana-tz-iki">' + liste("Bu ay en çok verilenler", cok, "Bu ay kayıt yok.") + liste("En çok eksiği olanlar", ek, "Eksik yok.") + "</div>";
+}
+
 /* ---------- ilk kurulum: eski Excel kayıtları ---------- */
 function tzIlkKurulum() {
   $("#tzGovde").innerHTML = '<div class="kutu"><h2>Henüz ürün yok</h2>' + (tzYazar()
@@ -414,6 +448,12 @@ async function tzYedekle(elle) {
     l.sort((a, b) => (a.tarih || "") < (b.tarih || "") ? -1 : (a.tarih || "") > (b.tarih || "") ? 1 : a.id - b.id);
     await yaz("HAFTALIK ÇIKIŞ\\" + y + " HAFTALIK ÇIKIŞ.xlsx", tzHaftaSayfalari(l));
     await yaz("TESİS TESİS ÇIKIŞ\\" + y + " TESİS TESİS ÇIKIŞ.xlsx", tzTesisSayfalari(l));
+  }
+  const by = bugun().slice(0, 4);
+  if (typeof xlTerzi === "function" && xlAcik() && (tam || iz !== e.stok || yillar.has(by) || !(await DK.klasorListe(TZ_KLASOR)).some(x => x.ad === "TERZİHANE TAKİP " + by + ".xlsx"))) {
+    const st = await tzSayfali(() => sb.from("terzi_stok").select("*").order("urun_id").order("yer").order("model").order("beden"));
+    const ck = yillar.get(by) || await tzSayfali(() => sb.from("terzi_cikis").select(TZ_ALAN).gte("tarih", by + "-01-01").lte("tarih", by + "-12-31").order("id"));
+    try { say += await xlKaydet(xlTerzi(urun, st, ck, xlCtx())); } catch (x) { hata.push("TERZİHANE TAKİP " + by + ".xlsx"); }
   }
   if (hata.length) throw new Error("Yazılamadı, Excel’de açıksa kapat: " + hata.join(", "));
   localStorage.setItem(an, JSON.stringify({ id: yeni.length ? yeni[yeni.length - 1].id : e.id, say: sec.kayit, stok: iz, t: tam ? Date.now() : e.t }));

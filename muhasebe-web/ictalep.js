@@ -78,9 +78,10 @@ function itPencere(t, kopya) {
     if (!kalemler.length) return bildir("En az bir ürün yaz.", true);
     if (kalemler.some(k => !k.miktar)) return bildir("Her ürünün miktarını yaz.", true);
     const kayit = yeni ? { id: yeniId(V.ic_talep), imza1: itImza(1), imza2: itImza(2) } : t;
+    const eskiYol = yeni ? "" : xlTalepYol(t);
     Object.assign(kayit, { tarih: $("#itT").value || bugun(), bolum: trBuyuk($("#itB").value.trim()), kalemler });
     if (yeni) V.ic_talep.push(kayit);
-    if (await kaydet("ic_talep")) { pencereKapat(); bildir(yeni ? "Talep kaydedildi." : "Düzeltildi."); SAYFALAR.ictalep(); if (yaz) itYazdir(kayit); }
+    if (await kaydet("ic_talep")) { if (eskiYol && eskiYol !== xlTalepYol(kayit)) await xlEskiSil(eskiYol); pencereKapat(); bildir(yeni ? "Talep kaydedildi." : "Düzeltildi."); SAYFALAR.ictalep(); if (yaz) itYazdir(kayit); }
     else if (yeni) V.ic_talep = V.ic_talep.filter(x => x !== kayit);
   };
   $("#itKaydet").onclick = () => kaydetF(false);
@@ -89,9 +90,9 @@ function itPencere(t, kopya) {
 
 async function itSil(id) {
   const t = V.ic_talep.find(x => x.id === id); if (!t) return;
-  if (!confirm((t.tarih ? goster(t.tarih) : "Tarihsiz") + " " + (t.bolum || "") + " talebi silinsin mi?")) return;
+  if (!confirm((t.tarih ? goster(t.tarih) : "Tarihsiz") + " " + (t.bolum || "") + " talebi silinsin mi?" + (xlAcik() ? "\n\n⚠ Klasördeki form Excel’i de KALICI silinir." : ""))) return;
   V.ic_talep = V.ic_talep.filter(x => x.id !== id);
-  if (await kaydet("ic_talep")) { bildir("Silindi."); SAYFALAR.ictalep(); }
+  if (await kaydet("ic_talep")) { await xlEskiSil(xlTalepYol(t)); bildir("Silindi."); SAYFALAR.ictalep(); }
 }
 
 /* ---- form bilgileri (imzalar) ---- */

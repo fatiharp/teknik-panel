@@ -567,11 +567,11 @@ async function sahaPdfUret(sayfalar, css, ilerleme) {
   }
   return sahaPdfYaz(resimler);
 }
-function sahaPdfYaz(resimler) {
+function sahaPdfYaz(resimler, dikey) {
   const enc = new TextEncoder(), parcalar = [], ofs = []; let uz = 0;
   const yaz = x => { const b = typeof x === "string" ? enc.encode(x) : x; parcalar.push(b); uz += b.length; };
   const nesne = (no, govde) => { ofs[no] = uz; yaz(no + " 0 obj\n"); govde(); yaz("\nendobj\n"); };
-  const n = resimler.length, W = 841.89, H = 595.28;
+  const n = resimler.length, W = dikey ? 595.28 : 841.89, H = dikey ? 841.89 : 595.28;
   yaz("%PDF-1.4\n");
   nesne(1, () => yaz("<< /Type /Catalog /Pages 2 0 R >>"));
   nesne(2, () => yaz("<< /Type /Pages /Count " + n + " /Kids [" + resimler.map((_, i) => (3 + 3 * i) + " 0 R").join(" ") + "] >>"));
