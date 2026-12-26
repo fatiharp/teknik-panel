@@ -2,7 +2,7 @@
    Veriler sunucu.ps1 üzerinden Belgeler\TeknikPanel\veri\*.json dosyalarında tutulur. */
 "use strict";
 
-const V = { personel: [], izinler: [], bakiye: [], tatiller: [], giris: [], tesisler: [], mesai: [], zimmet: [], emanet: [], emanet_urun: [], cihaz: [], cihaz_foto: {}, ic_talep: [], depo_min: {}, is_kaza: [], uniforma: [], uniforma_foto: {}, tamir: [], tamir_foto: {}, ayarlar: {} };
+const V = { personel: [], izinler: [], bakiye: [], tatiller: [], giris: [], tesisler: [], mesai: [], mesai_devir: [], zimmet: [], emanet: [], emanet_urun: [], cihaz: [], cihaz_foto: {}, ic_talep: [], depo_min: {}, is_kaza: [], uniforma: [], uniforma_foto: {}, tamir: [], tamir_foto: {}, ayarlar: {} };
 const GIRIS_LINK = "https://personel.ibb.istanbul/";
 async function panoyaKopyala(metin, dugme) {
   if (!metin) { bildir("Kopyalanacak bir şey yok.", true); return; }
@@ -50,7 +50,10 @@ function sef(k) {
 }
 function sefBaslikYaz() {
   const s = document.querySelector("#yan .logo small"); if (s) s.textContent = sef("sefAdi"); document.title = "Teknik Panel – " + sef("sefAdi");
-  const m = document.getElementById("menuSaha"); if (m) m.hidden = !(V.ayarlar && V.ayarlar.sahaRaporu);
+  // Atölye istemedi (2026-12-26): Saha Raporu ve Şeflikler arası sadece Atölyeler Şefliğinde menüde yok
+  const m = document.getElementById("menuSaha"); if (m) m.hidden = atolyeMi() || !(V.ayarlar && V.ayarlar.sahaRaporu);
+  const tr = document.getElementById("menuTransfer"); if (tr) tr.hidden = atolyeMi();
+  const mp = document.querySelector('#menu a[data-sayfa="mesai"]'); if (mp) mp.textContent = atolyeMi() ? "⏱ Puantaj" : "⏱ Mesai";
   const atl = trKucuk(sef("sefAdi")).includes("atölye");
   const e = document.getElementById("menuEmanet"); if (e) e.hidden = !(atl || (V.emanet && V.emanet.length));
   const cz = document.getElementById("menuCihaz"); if (cz) cz.hidden = !(atl || (V.cihaz && V.cihaz.length));
@@ -869,8 +872,8 @@ SAYFALAR.ayarlar = function () {
      ["cirakBirim", "Çırak formu: birimi"], ["cirakDahili", "Çırak formu: dahili numara"], ["cirakImza1Ad", "Çırak formu 1. imza: ad soyad"], ["cirakImza1Unvan", "Çırak formu 1. imza: unvan"],
      ["cirakImza2Ad", "Çırak formu 2. imza: ad soyad"], ["cirakImza2Unvan", "Çırak formu 2. imza: unvan"]]
       .map(([k, l]) => '<div><label>' + l + '</label><input name="' + k + '" value="' + esc(a[k]) + '" placeholder="' + esc(sef(k)) + '"></div>').join("") +
-    '<div><label>📸 Haftalık saha raporu</label><select name="sahaRaporu"><option value="0">Menüde gösterme</option><option value="1"' + (a.sahaRaporu ? " selected" : "") + '>Menüde göster</option></select></div>' +
-    '<div><label>Saha raporu branşları (virgülle ayır)</label><input name="sahaBranslar" value="' + esc(a.sahaBranslar) + '" placeholder="Elektrik, Tesisat, İnşaat, Mekanik"></div>' +
+    (atolyeMi() ? "" : '<div><label>📸 Haftalık saha raporu</label><select name="sahaRaporu"><option value="0">Menüde gösterme</option><option value="1"' + (a.sahaRaporu ? " selected" : "") + '>Menüde göster</option></select></div>' +
+    '<div><label>Saha raporu branşları (virgülle ayır)</label><input name="sahaBranslar" value="' + esc(a.sahaBranslar) + '" placeholder="Elektrik, Tesisat, İnşaat, Mekanik"></div>') +
     '<div class="tam"><button class="ana" type="button" id="sKaydet">Kaydet</button></div></form></div>' +
     '<div class="kutu"><div class="ust"><h2 style="flex:1;margin:0">Resmi tatiller</h2><select id="ty" style="width:auto"></select></div>' +
     '<div class="form" style="grid-template-columns:180px 1fr auto;align-items:end;margin-bottom:10px"><div><label>Tarih</label><input type="date" id="tt"></div><div><label>Adı</label><input id="ta" placeholder="ör. Kurban Bayramı 2. gün"></div><button id="tEkle">Ekle</button></div>' +
@@ -911,8 +914,8 @@ SAYFALAR.ayarlar = function () {
   };
   $("#sKaydet").onclick = async () => {
     const y = Object.assign({}, V.ayarlar);
-    Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri").concat(["sahaBranslar"]).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
-    if ($("#sf").sahaRaporu.value === "1") y.sahaRaporu = true; else delete y.sahaRaporu;
+    Object.keys(SEF_VARSAYILAN).filter(k => k !== "izinAmiri").concat($("#sf").sahaBranslar ? ["sahaBranslar"] : []).forEach(k => { const v = $("#sf")[k].value.trim(); if (v) y[k] = v; else delete y[k]; });
+    if ($("#sf").sahaRaporu) { if ($("#sf").sahaRaporu.value === "1") y.sahaRaporu = true; else delete y.sahaRaporu; }
     V.ayarlar = y;
     if (await kaydet("ayarlar")) { sefBaslikYaz(); bildir("Şeflik bilgileri kaydedildi."); git(); }
   };
@@ -1022,14 +1025,23 @@ async function xlsxBlob(sayfaAdi, satirlar) {
   zip.file("xl/worksheets/sheet1.xml", sheet);
   return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", compression: "DEFLATE" });
 }
-function zimmetTeslimAlan(z) { return z.teslimAlanTip === "dis" ? (z.disAd || "(isim yok)") : ((personelBul(z.personelId) || {}).ad || "(silinmiş personel)"); }
+// Teslim alan: personel, atölye (teslimAlanTip "atolye", ad z.atolye) ya da dış tesis
+function atolyeMi() { return trKucuk(sef("sefAdi")).includes("atölye"); }
+// Personel kartındaki atölye adları; "...HANE" ya da ONARIM geçenler (OFİS, USTA gibi yazılanlar atölye sayılmaz), hiç yoksa hepsi
+function atolyeAdlari() {
+  const l = [...new Set(V.personel.filter(p => p.aktif).map(p => trBuyuk((p.bina || "").trim())).filter(Boolean))], h = l.filter(x => /HANE$|ONARIM/.test(x));
+  return (h.length ? h : l).sort((a, b) => a.localeCompare(b, "tr"));
+}
+function zimmetAtolyeler() { return [...new Set(atolyeAdlari().concat((V.zimmet || []).map(z => z.teslimAlanTip === "atolye" ? z.atolye : "")).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr")); }
+function zimmetBolum(z) { return z.teslimAlanTip === "atolye" || z.teslimAlanTip === "dis" ? "" : trBuyuk(((personelBul(z.personelId) || {}).bina || "").trim()); }
+function zimmetTeslimAlan(z) { return z.teslimAlanTip === "atolye" ? z.atolye : z.teslimAlanTip === "dis" ? (z.disAd || "(isim yok)") : ((personelBul(z.personelId) || {}).ad || "(silinmiş personel)"); }
 function zimmetMalzemeOzet(z) { return (z.kalemler || []).map(k => k.malzeme + (+k.adet > 1 ? " ×" + sayi(k.adet) : "")).join(", "); }
 function zimmetTarihDosya(s) { const d = tarihNesne(s) || new Date(); return d.getFullYear() + "." + iki(d.getMonth() + 1) + "." + iki(d.getDate()); }
 async function zimmetListeExcel() {
   const ls = [[{ v: "S.No", s: 2 }, { v: "Tarih", s: 2 }, { v: "Teslim Alan", s: 2 }, { v: "Tesis / Durum", s: 2 }, { v: "Malzeme", s: 2 }, { v: "Adet", s: 2 }, { v: "Teslim Eden", s: 2 }, { v: "Açıklama", s: 2 }]];
   let sira = 1;
   (V.zimmet || []).slice().sort((a, b) => a.tarih < b.tarih ? 1 : -1).forEach(z => {
-    const al = zimmetTeslimAlan(z), td = z.teslimAlanTip === "dis" ? ("Dış: " + (z.disTesis || "")) : "Personel";
+    const al = zimmetTeslimAlan(z), td = z.teslimAlanTip === "dis" ? ("Dış: " + (z.disTesis || "")) : z.teslimAlanTip === "atolye" ? "Atölye" : (zimmetBolum(z) || "Personel");
     (z.kalemler || []).forEach(k => ls.push([{ v: sira++, sayi: true }, { v: goster(z.tarih) }, { v: al }, { v: td }, { v: k.malzeme }, { v: k.adet, sayi: true }, { v: z.teslimEden || "" }, { v: z.aciklama || "" }]));
   });
   const blob = await xlsxBlob("Zimmet Kayıtları", ls);
@@ -1038,7 +1050,7 @@ async function zimmetListeExcel() {
 }
 // Tutanak klasörü: personel → kişi adı klasörü, dış → "DIŞ TESİSLER" klasörü
 function zimmetKlasor(z) {
-  return "10-ZİMMET\\" + (z.teslimAlanTip === "dis" ? "DIŞ TESİSLER" : dosyaAdi(zimmetTeslimAlan(z)));
+  return "10-ZİMMET\\" + (z.teslimAlanTip === "dis" ? "DIŞ TESİSLER" : z.teslimAlanTip === "atolye" ? "ATÖLYELER\\" + dosyaAdi(z.atolye) : dosyaAdi(zimmetTeslimAlan(z)));
 }
 // Resmi "Teknik Malzeme Zimmet Tutanağı" şablonunu (sablonlar/zimmet_tutanak.xlsx) doldurur.
 // 9'dan çok kalem varsa birden çok sayfa (dosya) üretir. Döner: [{blob, ek}]
@@ -1109,26 +1121,26 @@ async function zimmetSil(id) {
 let zimmetArama = "";
 SAYFALAR.zimmet = function () {
   $("#icerik").innerHTML =
-    '<div class="ust"><h1>Zimmet</h1><input class="ara" id="ara" placeholder="Ara: kişi, malzeme…" value="' + esc(zimmetArama) + '"><button class="ana" id="yeni">+ Yeni zimmet</button> <button id="zAc">⊕ Tümünü aç</button> <button id="zExcel">📊 Toplu liste</button> <button id="zYaz">📁 Tutanakları klasöre yaz</button></div>' +
-    '<div class="not" style="margin-top:-6px;margin-bottom:12px">Kişi başlığına tıkla malzemeleri aç/kapat. Teslim satırına tıkla düzenle. Kaydedince resmi tutanak <b>10-ZİMMET → Kişi Adı</b> klasörüne yazılır (dış tesisler → <b>DIŞ TESİSLER</b>).</div>' +
+    '<div class="ust"><h1>Zimmet</h1><input class="ara" id="ara" placeholder="Ara: kişi, atölye, malzeme…" value="' + esc(zimmetArama) + '"><button class="ana" id="yeni">+ Yeni zimmet</button> <button id="zAc">⊕ Tümünü aç</button> <button id="zExcel">📊 Toplu liste</button> <button id="zYaz">📁 Tutanakları klasöre yaz</button></div>' +
+    '<div class="not" style="margin-top:-6px;margin-bottom:12px">Kişi başlığına tıkla malzemeleri aç/kapat. Teslim satırına tıkla düzenle. Kaydedince resmi tutanak <b>10-ZİMMET → Kişi Adı</b> klasörüne yazılır (atölyeler → <b>ATÖLYELER</b>, dış tesisler → <b>DIŞ TESİSLER</b>).</div>' +
     '<div class="kartlar" id="ozet"></div>' +
     '<div id="liste"></div>';
   const ciz = () => {
     const a = trKucuk(zimmetArama);
-    const l = (V.zimmet || []).filter(z => !a || trKucuk([zimmetTeslimAlan(z), z.disTesis, z.teslimEden, (z.kalemler || []).map(k => k.malzeme).join(" ")].join(" ")).includes(a));
+    const l = (V.zimmet || []).filter(z => !a || trKucuk([zimmetTeslimAlan(z), zimmetBolum(z), z.disTesis, z.teslimEden, (z.kalemler || []).map(k => k.malzeme).join(" ")].join(" ")).includes(a));
     const gruplar = {};
     l.forEach(z => { const ad = zimmetTeslimAlan(z); (gruplar[ad] = gruplar[ad] || []).push(z); });
     const adlar = Object.keys(gruplar).sort((x, y) => x.localeCompare(y, "tr"));
     const toplamAdet = l.reduce((t, z) => t + (z.kalemler || []).reduce((s, k) => s + (+k.adet || 0), 0), 0);
     $("#ozet").innerHTML = l.length ?
-      '<div class="kart"><div class="sayi">' + adlar.length + '</div><div class="etiket">Kişi / tesis</div></div>' +
+      '<div class="kart"><div class="sayi">' + adlar.length + '</div><div class="etiket">Kişi / atölye / tesis</div></div>' +
       '<div class="kart"><div class="sayi">' + l.length + '</div><div class="etiket">Teslim kaydı</div></div>' +
       '<div class="kart"><div class="sayi">' + toplamAdet + '</div><div class="etiket">Toplam malzeme (adet)</div></div>' : "";
     $("#liste").innerHTML = adlar.length ? adlar.map(ad => {
       const ks = gruplar[ad].slice().sort((x, y) => (x.tarih || "") < (y.tarih || "") ? 1 : -1);
       const toplamKalem = ks.reduce((t, z) => t + (z.kalemler || []).reduce((s, k) => s + (+k.adet || 0), 0), 0);
-      const dis = ks[0].teslimAlanTip === "dis";
-      return '<details class="kutu pgrup"' + (a ? ' open' : '') + '><summary class="pbas"><h2>' + esc(ad) + '</h2>' + (dis ? '<span class="dpill">dış tesis</span>' : "") + '<span class="not sag-ozet">' + ks.length + ' teslim · ' + toplamKalem + ' adet</span></summary>' +
+      const dis = ks[0].teslimAlanTip === "dis", bolum = ks[0].teslimAlanTip === "atolye" ? "atölye" : zimmetBolum(ks[0]);
+      return '<details class="kutu pgrup"' + (a ? ' open' : '') + '><summary class="pbas"><h2>' + esc(ad) + '</h2>' + (dis ? '<span class="dpill">dış tesis</span>' : bolum ? '<span class="dpill">' + esc(bolum) + '</span>' : "") + '<span class="not sag-ozet">' + ks.length + ' teslim · ' + toplamKalem + ' adet</span></summary>' +
         '<table class="ptablo"><thead><tr><th style="width:118px">Tarih</th><th>Malzemeler</th><th style="width:150px">Teslim eden</th><th style="width:44px"></th></tr></thead><tbody>' +
         ks.map(z => '<tr class="tikla" data-id="' + z.id + '"><td style="white-space:nowrap">' + (z.tarih ? goster(z.tarih) : '<span class="not">tarih yok</span>') + '</td><td>' + esc(zimmetMalzemeOzet(z)) + '</td><td class="not">' + esc(z.teslimEden || "") + '</td><td class="sag"><button class="kucuk tehlike" data-zsil="' + z.id + '" title="Sil (Excel de silinir)">🗑</button></td></tr>').join("") +
         '</tbody></table></details>';
@@ -1151,7 +1163,7 @@ function zimmetPencere(id) {
     '<form id="zf" class="form" autocomplete="off">' +
     '<div><label>Tarih</label><input type="date" name="tarih" value="' + esc(z.tarih) + '"></div>' +
     '<div><label>Teslim eden (zimmetleyen)</label><input name="teslimEden" value="' + esc(z.teslimEden) + '"></div>' +
-    '<div class="tam"><label>Teslim alan</label><select name="kim"><option value="dis"' + (z.teslimAlanTip === "dis" ? " selected" : "") + ">— Dış tesisten / kadro dışı —</option>" + kisiler.map(p => '<option value="' + p.id + '"' + (z.teslimAlanTip !== "dis" && p.id === z.personelId ? " selected" : "") + ">" + esc(p.ad) + (p.bina ? " — " + esc(p.bina) : "") + "</option>").join("") + "</select></div>" +
+    '<div class="tam"><label>Teslim alan</label><select name="kim"><option value="dis"' + (z.teslimAlanTip === "dis" ? " selected" : "") + ">— Dış tesisten / kadro dışı —</option><optgroup label='Atölyeler'>" + zimmetAtolyeler().map(x => '<option value="a:' + esc(x) + '"' + (z.teslimAlanTip === "atolye" && z.atolye === x ? " selected" : "") + ">" + esc(x) + "</option>").join("") + '</optgroup><optgroup label="Kişiler">' + kisiler.map(p => '<option value="' + p.id + '"' + (z.teslimAlanTip !== "dis" && z.teslimAlanTip !== "atolye" && p.id === z.personelId ? " selected" : "") + ">" + esc(p.ad) + (p.bina ? " — " + esc(p.bina) : "") + "</option>").join("") + "</optgroup></select></div>" +
     '<div id="disAlan" class="tam" style="' + (z.teslimAlanTip === "dis" ? "" : "display:none") + '"><div class="form" style="grid-template-columns:1fr 1fr"><div><label>Dış kişi adı</label><input name="disAd" value="' + esc(z.disAd) + '"></div><div><label>Geldiği tesis</label><input name="disTesis" value="' + esc(z.disTesis) + '"></div></div></div>' +
     '<div class="tam"><label>Verilen malzemeler</label><div id="zKalemler"></div><button type="button" class="kucuk" id="zEkle">+ Satır ekle</button></div>' +
     '<div class="tam"><label>Açıklama</label><input name="aciklama" value="' + esc(z.aciklama) + '"></div>' +
@@ -1159,6 +1171,7 @@ function zimmetPencere(id) {
     '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="zSil">Sil</button>' : "") + '<button id="zIptal">Vazgeç</button><button class="ana" id="zKaydet">Kaydet</button></div>');
   const f = $("#zf");
   f.elements.kim.onchange = () => { $("#disAlan").style.display = f.elements.kim.value === "dis" ? "" : "none"; };
+  f.elements.kim.onchange();
   const kutu = $("#zKalemler");
   const satirHtml = k => '<div class="zk" style="display:flex;gap:6px;margin-bottom:6px"><input class="zkMal" placeholder="Malzeme" value="' + esc(k.malzeme || "") + '" style="flex:1"><input class="zkAdet" type="number" min="0" step="1" value="' + esc(k.adet == null ? 1 : k.adet) + '" style="width:90px" placeholder="Adet"><button type="button" class="kucuk tehlike zkSil" title="Satırı çıkar">✕</button></div>';
   const silBagla = () => $$(".zkSil", kutu).forEach(b => b.onclick = () => { if (kutu.children.length > 1) b.closest(".zk").remove(); });
@@ -1173,6 +1186,7 @@ function zimmetPencere(id) {
     const kim = f.elements.kim.value;
     const yeni = Object.assign({}, z, { tarih: g("tarih") || bugun(), teslimEden: g("teslimEden"), aciklama: g("aciklama"), kalemler });
     if (kim === "dis") { yeni.teslimAlanTip = "dis"; yeni.personelId = 0; yeni.disAd = g("disAd"); yeni.disTesis = g("disTesis"); if (!yeni.disAd) { bildir("Dış kişinin adını gir.", true); return; } }
+    else if (kim.startsWith("a:")) { yeni.teslimAlanTip = "atolye"; yeni.atolye = kim.slice(2); yeni.personelId = 0; yeni.disAd = ""; yeni.disTesis = ""; }
     else { yeni.teslimAlanTip = "personel"; yeni.personelId = +kim; yeni.disAd = ""; yeni.disTesis = ""; }
     if (!id) { yeni.id = yeniId(V.zimmet); V.zimmet.push(yeni); } else V.zimmet[V.zimmet.findIndex(x => x.id === id)] = yeni;
     if (!await kaydet("zimmet")) return;
@@ -1190,7 +1204,66 @@ function tesisKategorileri(hepsi) {
   const varOlan = Array.from(new Set((hepsi || []).map(t => t.kategori || "Diğer")));
   return TESIS_KATEGORILER.filter(k => varOlan.includes(k)).concat(varOlan.filter(k => !TESIS_KATEGORILER.includes(k)).sort((a, b) => a.localeCompare(b, "tr")));
 }
+/* Atölyeler Şefliği (2026-12-26, Fatih): atölye atölye hizmet verilen kurumlar. Aynı tesisler koleksiyonu + atolyeler: ["MARANGOZHANE"] */
+let kurumAtolye = "", kurumArama = "";
+function kurumAtolyeleri() { return [...new Set(atolyeAdlari().concat((V.tesisler || []).flatMap(t => t.atolyeler || [])))].sort((a, b) => a.localeCompare(b, "tr")); }
+function kurumSayfasi() {
+  $("#icerik").innerHTML = '<div class="ust"><h1>Hizmet verdiğimiz kurumlar</h1><input class="ara" id="ara" placeholder="Ara: kurum, kişi, not…" value="' + esc(kurumArama) + '"><button class="ana" id="yeni">+ Kurum ekle</button></div>' +
+    '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="kurumSek"></div></div><div id="liste"></div>' +
+    '<div class="kutu" id="envanterKutu" style="margin-top:14px"><h2>📁 Envanter dosyaları</h2><div class="not">Yükleniyor…</div></div>';
+  const ciz = () => {
+    const a = trKucuk(kurumArama.trim()), hepsi = V.tesisler || [], atl = kurumAtolyeleri(), bos = t => !(t.atolyeler || []).length;
+    if (kurumAtolye && !atl.includes(kurumAtolye)) kurumAtolye = "";
+    $("#kurumSek").innerHTML = '<button data-ka=""' + (!kurumAtolye ? ' class="secili"' : "") + ">Tümü (" + hepsi.length + ")</button>" +
+      atl.map(x => '<button data-ka="' + esc(x) + '"' + (kurumAtolye === x ? ' class="secili"' : "") + ">" + esc(x) + " (" + hepsi.filter(t => (t.atolyeler || []).includes(x)).length + ")</button>").join("");
+    $$("#kurumSek [data-ka]").forEach(b => b.onclick = () => { kurumAtolye = b.dataset.ka; ciz(); });
+    const l = hepsi.filter(t => !a || trKucuk([t.ad, t.amir, t.amirCep, t.not].join(" ")).includes(a)).sort((x, y) => x.ad.localeCompare(y.ad, "tr"));
+    const gr = (kurumAtolye ? [kurumAtolye] : atl).map(x => [x, l.filter(t => (t.atolyeler || []).includes(x))]);
+    if (!kurumAtolye && l.some(bos)) gr.push(["Atölyesi seçilmemiş", l.filter(bos)]);
+    const dolu = gr.filter(g => g[1].length || (!a && kurumAtolye));
+    $("#liste").innerHTML = dolu.map(([x, ts]) => '<div class="kutu"><div class="pbas"><h2>' + esc(x) + '</h2><span class="not">' + ts.length + " kurum</span></div>" +
+      (ts.length ? '<table><thead><tr><th style="width:38%">Kurum</th><th style="width:20%">İlgili kişi</th><th style="width:150px">Telefon</th><th>Not</th></tr></thead><tbody>' +
+        ts.map(t => '<tr class="tikla" data-id="' + t.id + '"><td><b>' + esc(t.ad) + "</b></td><td>" + esc(t.amir) + '</td><td class="tel">' + esc(telefonYaz(t.amirCep)) + '</td><td class="not">' + esc(t.not) + "</td></tr>").join("") + "</tbody></table>"
+        : '<div class="bos">Bu atölyeye henüz kurum yazılmadı.</div>') + "</div>").join("") || '<div class="kutu bos">' + (a ? "Aramaya uyan kurum yok." : "Henüz kurum yazılmadı. Sağ üstten kurum ekle.") + "</div>";
+    $$("#liste [data-id]").forEach(x => x.onclick = () => kurumPencere(+x.dataset.id));
+  };
+  $("#ara").oninput = e => { kurumArama = e.target.value; ciz(); };
+  $("#yeni").onclick = () => kurumPencere(null);
+  ciz(); envanterListele();
+}
+function kurumPencere(id) {
+  const t = id ? V.tesisler.find(x => x.id === id) : { atolyeler: kurumAtolye ? [kurumAtolye] : [] }; if (!t) return;
+  const atl = kurumAtolyeleri();
+  pencereAc("<h2>" + (id ? esc(t.ad) : "Kurum ekle") + '</h2><div class="form">' +
+    '<div class="tam"><label>' + (id ? "Kurum adı" : "Kurum adı (birden çoksa her satıra bir kurum)") + "</label>" + (id ? '<input id="kuAd" value="' + esc(t.ad) + '">' : '<textarea id="kuAd" rows="5" style="width:100%;box-sizing:border-box"></textarea>') + "</div>" +
+    '<div class="tam"><label>Hizmet veren atölyeler</label><div style="display:flex;flex-wrap:wrap;gap:6px 16px">' + atl.map(x => '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" style="width:auto" data-kat="' + esc(x) + '"' + ((t.atolyeler || []).includes(x) ? " checked" : "") + ">" + esc(x) + "</label>").join("") + "</div></div>" +
+    '<div><label>İlgili kişi</label><input id="kuKisi" value="' + esc(t.amir || "") + '"></div><div><label>Telefon</label><input id="kuTel" value="' + esc(t.amirCep || "") + '"></div>' +
+    '<div class="tam"><label>Not</label><input id="kuNot" value="' + esc(t.not || "") + '"></div></div>' +
+    '<div class="pencere-alt">' + (id ? '<button class="sol tehlike" id="kuSil">Sil</button>' : "") + '<button id="kuIptal">Vazgeç</button><button class="ana" id="kuKaydet">Kaydet</button></div>');
+  $("#kuAd").focus();
+  $("#kuIptal").onclick = pencereKapat;
+  const yaz = async (yeniListe, mesaj) => {
+    const eski = V.tesisler; V.tesisler = yeniListe;
+    if (await kaydet("tesisler")) { pencereKapat(); bildir(mesaj); git(); } else V.tesisler = eski;
+  };
+  if (id) $("#kuSil").onclick = () => { if (confirm(t.ad + " silinsin mi?")) yaz(V.tesisler.filter(x => x.id !== id), "Kurum silindi."); };
+  $("#kuKaydet").onclick = async () => {
+    const adlar = [...new Set($("#kuAd").value.split("\n").map(x => trBuyuk(x.replace(/\s+/g, " ").trim())).filter(Boolean))], atolyeler = $$("#pencereKutu [data-kat]").filter(x => x.checked).map(x => x.dataset.kat);
+    if (!adlar.length) { bildir("Kurum adını yaz.", true); return; }
+    if (!atolyeler.length) { bildir("En az bir atölye seç.", true); return; }
+    const amir = $("#kuKisi").value.trim(), amirCep = $("#kuTel").value.trim(), not = $("#kuNot").value.trim();
+    if (id) { await yaz(V.tesisler.map(x => x.id === id ? Object.assign({}, x, { ad: adlar[0], atolyeler, amir, amirCep, not }) : x), "Kaydedildi."); return; }
+    const l = V.tesisler.map(x => Object.assign({}, x));
+    adlar.forEach(ad => {   // aynı kurum varsa ikinci kez yazma, atölyesini ekle
+      const var_ = l.find(x => trBuyuk(x.ad) === ad);
+      if (var_) { var_.atolyeler = [...new Set((var_.atolyeler || []).concat(atolyeler))]; if (amir) var_.amir = amir; if (amirCep) var_.amirCep = amirCep; if (not) var_.not = not; }
+      else l.push({ id: yeniId(l), kategori: "Kurum", ad, bagli: "", tur: "", amir, amirDahili: "", amirCep, muhasebeci: "", muhDahili: "", not, atolyeler });
+    });
+    await yaz(l, adlar.length + " kurum kaydedildi.");
+  };
+}
 SAYFALAR.tesisler = function () {
+  if (atolyeMi()) { kurumSayfasi(); return; }
   $("#icerik").innerHTML =
     '<div class="ust"><h1>Tesisler</h1><input class="ara" id="ara" placeholder="Ara: tesis, amir, dahili, muhasebeci…" value="' + esc(tesisArama) + '"><button class="ana" id="yeni">+ Yeni tesis</button></div>' +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="kategoriler"></div></div>' +
@@ -1270,7 +1343,9 @@ function tesisPencere(id) {
 }
 /* ---------------- Mesai (fazla mesai / hafta sonu puantajı) ----------------
    Kayıt: { id, personelId, tarih:"2026-11-14", durum:"plan"|"geldi"|"gelmedi", saat:7.5, not }
-   Sadece "geldi" olanlar mesai sayılır. */
+   Sadece "geldi" olanlar mesai sayılır. 2027'den itibaren gelmediği günün saati toplamdan düşer (net). */
+const MESAI_NET_YIL = 2027;
+function mesaiNetMi() { return +mesaiAy.slice(0, 4) >= MESAI_NET_YIL; }
 const MESAI_SAAT = 7.5;
 let mesaiAy = bugun().slice(0, 7), mesaiGrup = "", mesaiTumGunler = false;
 const KISA_GUN = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
@@ -1292,9 +1367,12 @@ function mesaiKisiler() {
 function mesaiOzet(pid) {
   const l = V.mesai.filter(m => m.personelId === pid && m.tarih.startsWith(mesaiAy));
   const geldi = l.filter(m => m.durum === "geldi");
-  return { gun: geldi.length, saat: geldi.reduce((t, m) => t + (+m.saat || 0), 0), gelmedi: l.filter(m => m.durum === "gelmedi").length, plan: l.filter(m => m.durum === "plan").length };
+  const saat = geldi.reduce((t, m) => t + (+m.saat || 0), 0), gelmediSaat = l.filter(m => m.durum === "gelmedi").reduce((t, m) => t + (+m.saat || 0), 0);
+  return { gun: geldi.length, saat, gelmediSaat, net: saat - gelmediSaat, gelmedi: l.filter(m => m.durum === "gelmedi").length, plan: l.filter(m => m.durum === "plan").length };
 }
 SAYFALAR.mesai = function () {
+  if (mesaiGor === "devir") { mesaiDevirCiz(); return; }
+  const net = mesaiNetMi(), sutun = net ? 5 : 4;
   const [y, a] = mesaiAy.split("-").map(Number);
   const gunler = mesaiGunleri(mesaiAy, true), kisiler = mesaiKisiler();
   const aktifHepsi = V.personel.filter(p => p.aktif);
@@ -1302,9 +1380,9 @@ SAYFALAR.mesai = function () {
     const m = mesaiKayit(p.id, d.t), iz = mesaiIzinde(p.id, d.t);
     let ic = "", stil = "";
     if (m && m.durum === "geldi") { ic = "✔" + (+m.saat !== MESAI_SAAT ? '<div style="font-size:10px">' + sayi(m.saat) + "s</div>" : ""); stil = "background:#d9f2dc;color:#1e7b34;font-weight:700"; }
-    else if (m && m.durum === "gelmedi") { ic = "✗"; stil = "background:#fde2e2;color:#c0392b;font-weight:700"; }
+    else if (m && m.durum === "gelmedi") { ic = "✗" + (net ? '<div style="font-size:10px">-' + sayi(m.saat) + "s</div>" : ""); stil = "background:#fde2e2;color:#c0392b;font-weight:700"; }
     else if (m && m.durum === "plan") { ic = "📋"; stil = "background:#fff4d6"; }
-    else if (iz) { const kd = izinGunKodu(iz, d.t), izinGunu = kd === (IZIN_KOD[iz.tur] || "İİ"); ic = '<span style="font-size:11px;font-weight:700;color:' + (izinGunu ? "#6b4e9b" : "#8a96a3") + '">' + kd + "</span>"; stil = izinGunu ? "background:#f1ebfa" : "background:#f4f6f8"; }
+    else if (iz) { const kd = izinGunKodu(iz, d.t), izinGunu = kd === (IZIN_KOD[iz.tur] || "İİ"); const rk = MESAI_IZIN_RENK[kd] || ["#f1ebfa", "#6b4e9b"]; ic = '<span style="font-size:11px;font-weight:700;color:' + (izinGunu ? rk[1] : "#8a96a3") + '">' + kd + "</span>"; stil = "background:" + (izinGunu ? rk[0] : "#f4f6f8"); }
     else { const kd = d.gun === 0 ? "HT" : (d.gun === 6 && !V.ayarlar.cumartesiIsGunu) ? "AT" : d.tatil ? "RT" : ""; if (kd) { ic = '<span style="font-size:11px;font-weight:700;color:#8a96a3">' + kd + "</span>"; stil = "background:#f4f6f8"; } }
     return '<td class="mh" data-p="' + p.id + '" data-t="' + d.t + '" title="' + esc(p.ad) + " · " + goster(d.t) + (iz ? " · " + esc(iz.tur) : "") + (m && m.not ? " · " + esc(m.not) : "") + '" style="text-align:center;cursor:pointer;border:1px solid #e3e8ee;min-width:38px;' +
       (d.hs || d.tatil ? "" : "") + stil + '">' + ic + "</td>";
@@ -1313,41 +1391,112 @@ SAYFALAR.mesai = function () {
   const satirlar = kisiler.map(p => {
     const g = sirketKlasoru(p), o = mesaiOzet(p.id);
     let bas = "";
-    if (!mesaiGrup && g !== grupOnce) { grupOnce = g; bas = '<tr><td colspan="' + (gunler.length + 4) + '" style="background:#eef3f8;font-weight:700;color:#1F4E78;padding:5px 8px">' + ((GRUPLAR.find(x => x[0] === g) || [g, g])[1]) + "</td></tr>"; }
+    if (!mesaiGrup && g !== grupOnce) { grupOnce = g; bas = '<tr><td colspan="' + (gunler.length + sutun) + '" style="background:#eef3f8;font-weight:700;color:#1F4E78;padding:5px 8px">' + ((GRUPLAR.find(x => x[0] === g) || [g, g])[1]) + "</td></tr>"; }
     return bas + '<tr><td style="white-space:nowrap;padding:4px 8px;border:1px solid #e3e8ee"><b>' + esc(p.ad) + "</b>" + (p.aktif ? "" : ' <span class="not">(ayrıldı)</span>') + "</td>" +
       gunler.map(d => hucre(p, d)).join("") +
       '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#f3faf4">' + (o.gun || "") + '</td><td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#f3faf4">' + (o.saat ? sayi(o.saat) : "") +
-      '</td><td style="text-align:center;border:1px solid #e3e8ee;color:#c0392b;font-weight:700">' + (o.gelmedi || "") + "</td></tr>";
+      '</td><td style="text-align:center;border:1px solid #e3e8ee;color:#c0392b;font-weight:700">' + (o.gelmedi || "") + (net && o.gelmedi ? '<div style="font-size:10px">-' + sayi(o.gelmediSaat) + "s</div>" : "") + "</td>" +
+      (net ? '<td style="text-align:center;font-weight:700;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">' + (o.gun || o.gelmedi ? sayi(o.net) : "") + "</td>" : "") + "</tr>";
   }).join("");
   const gunGeldi = d => V.mesai.filter(m => m.tarih === d.t && m.durum === "geldi" && kisiler.some(p => p.id === m.personelId)).length;
-  const topGun = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gun, 0), topSaat = kisiler.reduce((t, p) => t + mesaiOzet(p.id).saat, 0), topGelmedi = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gelmedi, 0);
+  const topGun = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gun, 0), topSaat = kisiler.reduce((t, p) => t + mesaiOzet(p.id).saat, 0), topGelmedi = kisiler.reduce((t, p) => t + mesaiOzet(p.id).gelmedi, 0), topNet = kisiler.reduce((t, p) => t + mesaiOzet(p.id).net, 0);
   $("#icerik").innerHTML =
-    '<div class="ust"><h1>Mesai Takibi</h1>' +
+    '<div class="ust"><h1>' + (atolyeMi() ? "Puantaj" : "Mesai Takibi") + '</h1>' + mesaiGorSekme() +
     '<div style="display:flex;align-items:center;gap:6px"><button id="mOnce" title="Önceki ay">‹</button><b style="min-width:120px;text-align:center">' + AYLAR[a - 1] + " " + y + '</b><button id="mSonra" title="Sonraki ay">›</button></div>' +
     '<button id="mWa" style="margin-left:auto">📱 WhatsApp\'ta paylaş</button><button class="ana" id="mExcel">📄 Excel\'e aktar</button></div>' +
     '<div class="ust" style="margin-top:-4px"><div class="sekmeler" id="mGrup">' +
     '<button data-g=""' + (!mesaiGrup ? ' class="secili"' : "") + ">Tümü (" + aktifHepsi.length + ")</button>" +
     GRUPLAR.filter(g => aktifHepsi.some(p => sirketKlasoru(p) === g[0])).map(g => '<button data-g="' + g[0] + '"' + (mesaiGrup === g[0] ? ' class="secili"' : "") + ">" + g[1] + " (" + aktifHepsi.filter(p => sirketKlasoru(p) === g[0]).length + ")</button>").join("") +
     "</div></div>" +
-    '<div class="not" style="margin:-2px 0 8px">Kutuya tıkla → 📋 Planlı / ✔ Geldi / ✗ Gelmedi seç ya da izin türü (Yİ, R, Öİ…) gir. Gün başlığına tıkla → o günü herkes için toplu işaretle. Sadece <b style="color:#1e7b34">✔ Geldi</b> olanlar mesai sayılır. Ayın tüm günleri görünür.</div>' +
+    '<div class="not" style="margin:-2px 0 8px">Kutuya tıkla → 📋 Planlı / ✔ Geldi / ✗ Gelmedi seç ya da izin türü (Yİ, R, Öİ…) gir. Gün başlığına tıkla → o günü herkes için toplu işaretle. Sadece <b style="color:#1e7b34">✔ Geldi</b> olanlar mesai sayılır.' + (net ? " <b>Toplam = geldiği saat - gelmediği saat.</b> Gelmedi işaretlerken düşecek saati yaz." : "") + ' Ayın tüm günleri görünür.</div>' +
     '<div class="kutu" style="padding:8px;overflow:auto"><table style="border-collapse:collapse;font-size:13px">' +
     '<thead><tr><th style="text-align:left;padding:6px 8px;border:1px solid #e3e8ee;position:sticky;left:0;background:#fff">Personel</th>' +
     gunler.map(d => '<th class="mg" data-t="' + d.t + '" title="' + goster(d.t) + ' — tıkla, bu günü toplu işaretle" style="cursor:pointer;padding:4px 3px;border:1px solid #e3e8ee;font-size:11px;line-height:1.2;' +
       (d.tatil ? "background:#fde2e2;color:#c0392b" : d.hs ? "background:#e3effb;color:#1F4E78" : "background:#f7f9fb") + '">' + KISA_GUN[d.gun] + "<br><b style=\"font-size:13px\">" + d.g + "</b></th>").join("") +
-    '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Gün</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Saat</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#fdecec;color:#c0392b">Gelmedi</th></tr></thead>' +
-    "<tbody>" + (satirlar || '<tr><td colspan="' + (gunler.length + 4) + '" class="bos">Bu grupta personel yok.</td></tr>') + "</tbody>" +
+    '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Gün</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e8f5ea">Saat</th><th style="padding:4px 6px;border:1px solid #e3e8ee;background:#fdecec;color:#c0392b">Gelmedi</th>' + (net ? '<th style="padding:4px 6px;border:1px solid #e3e8ee;background:#e3effb;color:#1F4E78">Toplam</th>' : "") + "</tr></thead>" +
+    "<tbody>" + (satirlar || '<tr><td colspan="' + (gunler.length + sutun) + '" class="bos">Bu grupta personel yok.</td></tr>') + "</tbody>" +
     '<tfoot><tr><td style="padding:5px 8px;border:1px solid #e3e8ee;font-weight:700;text-align:right">Gelen kişi</td>' + gunler.map(d => { const n = gunGeldi(d); return '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#1e7b34">' + (n || "") + "</td>"; }).join("") +
-    '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topGun || "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topSaat ? sayi(topSaat) : "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#c0392b">' + (topGelmedi || "") + "</td></tr></tfoot></table></div>" +
-    '<div class="not" style="margin-top:6px;line-height:1.9">Puantaj kodları: ' + PUANTAJ_KODLARI.map(k => '<span style="display:inline-block;margin-right:10px"><b style="color:#6b4e9b">' + k[0] + "</b> " + k[1] + "</span>").join("") +
+    '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topGun || "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700">' + (topSaat ? sayi(topSaat) : "") + '</td><td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#c0392b">' + (topGelmedi || "") + "</td>" + (net ? '<td style="text-align:center;border:1px solid #e3e8ee;font-weight:700;color:#1F4E78">' + (topGun || topGelmedi ? sayi(topNet) : "") + "</td>" : "") + "</tr></tfoot></table></div>" +
+    '<div class="not" style="margin-top:6px;line-height:1.9">Puantaj kodları: ' + PUANTAJ_KODLARI.map(k => '<span style="display:inline-block;margin-right:10px"><b style="' + (MESAI_IZIN_RENK[k[0]] ? "padding:1px 5px;border-radius:4px;background:" + MESAI_IZIN_RENK[k[0]][0] + ";color:" + MESAI_IZIN_RENK[k[0]][1] : "color:#6b4e9b") + '">' + k[0] + "</b> " + k[1] + "</span>").join("") +
     ' · <b style="color:#1e7b34">✔</b> mesaiye geldi · <b style="color:#c0392b">✗</b> mesaiye gelmedi · 📋 mesai planlı</div>';
   const ayKaydir = n => { const d = new Date(y, a - 1 + n, 1); mesaiAy = d.getFullYear() + "-" + iki(d.getMonth() + 1); SAYFALAR.mesai(); };
   $("#mOnce").onclick = () => ayKaydir(-1); $("#mSonra").onclick = () => ayKaydir(1);
   $$("#mGrup [data-g]").forEach(b => b.onclick = () => { mesaiGrup = b.dataset.g; SAYFALAR.mesai(); });
   $$("#icerik .mh").forEach(td => td.onclick = () => mesaiHucrePencere(+td.dataset.p, td.dataset.t));
   $$("#icerik .mg").forEach(th => th.onclick = () => mesaiGunPencere(th.dataset.t));
+  mesaiGorBagla();
   $("#mExcel").onclick = mesaiExcel;
   $("#mWa").onclick = mesaiPaylasPencere;
 };
+/* Birikmiş mesai (2026-12-26): kişinin biriken saati (devir) aylara yazılır, kalan = devir - yazılanlar.
+   mesai_devir: [{ id, yil, personelId, devir, aylar: { "1": 10 } }]. Ay tablosundan bağımsızdır. */
+const MESAI_IZIN_RENK = { "Yİ": ["#d92d20", "#fff"], "R": ["#ffd60a", "#4a3b00"] };   // yıllık izin kırmızı, rapor sarı
+let mesaiGor = "ay", mdYil = Math.max(MESAI_NET_YIL, +bugun().slice(0, 4)), mdDolu = false, mdSira = Promise.resolve();
+function mesaiGorSekme() {
+  return '<div class="sekmeler" id="mGor"><button data-mg="ay"' + (mesaiGor === "ay" ? ' class="secili"' : "") + '>📅 Ay tablosu</button><button data-mg="devir"' + (mesaiGor === "devir" ? ' class="secili"' : "") + ">⏳ Birikmiş mesai</button></div>";
+}
+function mesaiGorBagla() { $$("#mGor [data-mg]").forEach(b => b.onclick = () => { mesaiGor = b.dataset.mg; SAYFALAR.mesai(); }); }
+function mdBul(pid) { return V.mesai_devir.find(x => x.personelId === pid && x.yil === mdYil); }
+function mdYazilan(k) { return k ? Object.values(k.aylar || {}).reduce((t, x) => t + (+x || 0), 0) : 0; }
+function mesaiDevirCiz() {
+  const kisiler = V.personel.filter(p => (p.aktif || mdBul(p.id)) && (!mdDolu || mdBul(p.id))).sort((x, y) => x.ad.localeCompare(y.ad, "tr"));
+  const h = "border:1px solid #e3e8ee;text-align:center;padding:3px;";
+  const kutu = (p, a, v) => '<td style="' + h + '"><input type="number" min="0" step="0.5" data-mdp="' + p.id + '" data-mda="' + a + '" aria-label="' + esc(p.ad) + " " + (a ? AYLAR[a - 1] : "birikmiş") + '" value="' + (v || "") + '" style="width:' + (a ? 50 : 62) + 'px;text-align:center;padding:4px 2px' + (a ? "" : ";font-weight:700") + '"></td>';
+  $("#icerik").innerHTML = '<div class="ust"><h1>' + (atolyeMi() ? "Puantaj" : "Mesai Takibi") + '</h1>' + mesaiGorSekme() +
+    '<div style="display:flex;align-items:center;gap:6px"><button id="mdOnce" title="Önceki yıl">‹</button><b style="min-width:60px;text-align:center">' + mdYil + '</b><button id="mdSonra" title="Sonraki yıl">›</button></div>' +
+    '<label style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="mdDolu" style="width:auto"' + (mdDolu ? " checked" : "") + '> Sadece mesaisi olanlar</label><button class="ana" id="mdExcel">📄 Excel\'e aktar</button></div>' +
+    '<div class="not" style="margin:-2px 0 8px"><b>Birikmiş</b> kutusuna kişinin alacağı toplam saati yaz, sonra aylara dağıt. Yazınca kendiliğinden kaydedilir. <b>Kalan = birikmiş - aylara yazılan.</b></div>' +
+    '<div class="kutu" style="padding:8px;overflow:auto"><table style="border-collapse:collapse;font-size:13px"><thead><tr><th style="' + h + 'text-align:left;padding:6px 8px">Personel</th><th style="' + h + 'background:#fff4d6">Birikmiş</th>' +
+    AYLAR.map(x => '<th style="' + h + 'background:#f7f9fb;font-size:11px">' + x.slice(0, 3) + "</th>").join("") + '<th style="' + h + 'background:#e8f5ea">Yazılan</th><th style="' + h + 'background:#e3effb;color:#1F4E78;min-width:52px">Kalan</th></tr></thead><tbody>' +
+    (kisiler.map(p => { const k = mdBul(p.id); return '<tr><td style="' + h + 'text-align:left;white-space:nowrap;padding:4px 8px"><b>' + esc(p.ad) + "</b>" + (p.aktif ? "" : ' <span class="not">(ayrıldı)</span>') + "</td>" + kutu(p, 0, k && k.devir) +
+      AYLAR.map((x, i) => kutu(p, i + 1, k && (k.aylar || {})[i + 1])).join("") + '<td id="mdy' + p.id + '" style="' + h + 'font-weight:700;background:#f3faf4"></td><td id="mdk' + p.id + '" style="' + h + '"></td></tr>'; }).join("") || '<tr><td colspan="16" class="bos">Birikmiş mesaisi yazılmış personel yok.</td></tr>') +
+    '</tbody><tfoot><tr><td style="' + h + 'text-align:right;font-weight:700">Toplam</td>' + Array.from({ length: 15 }, (x, i) => '<td id="mdt' + i + '" style="' + h + 'font-weight:700"></td>').join("") + "</tr></tfoot></table></div>";
+  const hesap = () => {
+    const top = Array(15).fill(0);
+    kisiler.forEach(p => {
+      const k = mdBul(p.id), y = mdYazilan(k), kalan = (k ? +k.devir || 0 : 0) - y, hk = $("#mdk" + p.id);
+      $("#mdy" + p.id).textContent = y ? sayi(y) : "";
+      hk.textContent = k ? sayi(kalan) : ""; hk.title = kalan < 0 ? "Birikmişten fazla yazılmış" : "";
+      hk.style.fontWeight = "700"; hk.style.background = kalan < 0 ? "#fde2e2" : "#e3effb"; hk.style.color = kalan < 0 ? "#c0392b" : "#1F4E78";
+      if (k) { top[0] += +k.devir || 0; AYLAR.forEach((x, i) => { top[i + 1] += +(k.aylar || {})[i + 1] || 0; }); top[13] += y; top[14] += kalan; }
+    });
+    top.forEach((v, i) => { $("#mdt" + i).textContent = v ? sayi(v) : ""; });
+  };
+  hesap(); mesaiGorBagla();
+  $("#mdOnce").onclick = () => { mdYil--; mesaiDevirCiz(); }; $("#mdSonra").onclick = () => { mdYil++; mesaiDevirCiz(); };
+  $("#mdDolu").onchange = e => { mdDolu = e.target.checked; mesaiDevirCiz(); };
+  $("#mdExcel").onclick = mesaiDevirExcel;
+  $$("#icerik [data-mdp]").forEach(el => el.onchange = () => {
+    const pid = +el.dataset.mdp, a = +el.dataset.mda, v = Math.max(0, +el.value || 0), yil = mdYil;
+    el.value = v || "";
+    mdSira = mdSira.then(async () => {   // kayıtlar sırayla gitsin, sürüm çakışmasın
+      const eski = JSON.stringify(V.mesai_devir);
+      let k = V.mesai_devir.find(x => x.personelId === pid && x.yil === yil);
+      if (!k) { k = { id: yeniId(V.mesai_devir), yil, personelId: pid, devir: 0, aylar: {} }; V.mesai_devir.push(k); }
+      if (!a) k.devir = v; else if (v) k.aylar[a] = v; else delete k.aylar[a];
+      if (!k.devir && !mdYazilan(k)) V.mesai_devir = V.mesai_devir.filter(x => x !== k);
+      const oldu = await kaydet("mesai_devir");
+      if (!oldu) V.mesai_devir = JSON.parse(eski);
+      if (!document.getElementById("mdDolu") || mdYil !== yil) return;
+      if (oldu) hesap(); else mesaiDevirCiz();
+    });
+  });
+}
+async function mesaiDevirExcel() {
+  if (typeof JSZip === "undefined") { bildir("Excel aracı yüklenemedi.", true); return; }
+  await mdSira;
+  const l = V.mesai_devir.filter(k => k.yil === mdYil && personelBul(k.personelId)).sort((x, y) => personelBul(x.personelId).ad.localeCompare(personelBul(y.personelId).ad, "tr"));
+  if (!l.length) { bildir("Bu yıl için birikmiş mesai yazılmamış.", true); return; }
+  const s = [["BİRİKMİŞ MESAİ TAKİBİ " + mdYil + " (SAAT)"], [], ["SIRA NO", "PERSONEL ADI SOYADI", "BİRİKMİŞ"].concat(AYLAR.map(trBuyuk), ["YAZILAN", "KALAN"])];
+  l.forEach((k, i) => { const y = mdYazilan(k); s.push([i + 1, personelBul(k.personelId).ad, +k.devir || 0].concat(AYLAR.map((x, n) => +(k.aylar || {})[n + 1] || ""), [y, (+k.devir || 0) - y])); });
+  try {
+    const blob = await basitXlsx("BİRİKMİŞ MESAİ", s, [0, 2], [8, 34, 11].concat(AYLAR.map(() => 10), [10, 10])), dad = mdYil + " BİRİKMİŞ MESAİ.xlsx";
+    const r = await DK.dosyaYazResp("6-PUANTAJ VE BORDRO\\MESAİ TAKİP\\" + mdYil + "\\" + dad, blob), c = await r.json();
+    const url = URL.createObjectURL(blob), el = document.createElement("a"); el.href = url; el.download = dad; el.style.display = "none"; document.body.appendChild(el); el.click();
+    setTimeout(() => { el.remove(); URL.revokeObjectURL(url); }, 4000);
+    bildir(r.ok ? "Excel hazır, klasöre de kaydedildi." : "Excel indirildi (klasöre kaydedilemedi: " + (c.hata || "") + ")", !r.ok);
+  } catch (e) { bildir("Excel hazırlanamadı: " + e.message, true); }
+}
 /* Hafta sonu mesai listesini WhatsApp'ta paylaş (2026-12-07, Fatih: Atölye'de her atölye sorumlusu gruba elle yazıyordu).
    Planlı + geldi kayıtlarından tarih tarih, atölye (personel.bina) ya da şirket başlıklı tek tip mesaj; düzenlenebilir, kopyala / wa.me. */
 function mesaiAdYaz(ad) {   // "MURAT ACAR" → "Murat ACAR"
@@ -1474,16 +1623,16 @@ async function mesaiExcel() {
   geldi.forEach((m, n) => { const p = personelBul(m.personelId); s.push([n + 1, p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], +m.saat || 0, m.not || ""]); });
   s.push([]);
   kalin.push(s.length); s.push(["PERSONEL TOPLAM MESAİ ÖZETİ"]);
-  kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "MESAİ GÜN SAYISI", "TOPLAM MESAİ (SAAT)", "GELMEDİĞİ GÜN"]);
-  kisiler.forEach(p => { const o = mesaiOzet(p.id); if (o.gun || o.gelmedi) s.push(["", p.ad, grupAdi(p), o.gun, o.saat, o.gelmedi]); });
+  kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "MESAİ GÜN SAYISI", mesaiNetMi() ? "GELDİĞİ SAAT" : "TOPLAM MESAİ (SAAT)", "GELMEDİĞİ GÜN"].concat(mesaiNetMi() ? ["GELMEDİĞİ SAAT", "TOPLAM (GELDİĞİ - GELMEDİĞİ)"] : []));
+  kisiler.forEach(p => { const o = mesaiOzet(p.id); if (o.gun || o.gelmedi) s.push(["", p.ad, grupAdi(p), o.gun, o.saat, o.gelmedi].concat(mesaiNetMi() ? [o.gelmediSaat, o.net] : [])); });
   if (gelmedi.length) {
     s.push([]);
     kalin.push(s.length); s.push(["PLANLANIP GELMEYENLER (MESAİ ALAMAZ)"]);
-    kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "TARİH", "GÜN", "", "NOT"]);
-    gelmedi.forEach(m => { const p = personelBul(m.personelId); s.push(["", p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], "", m.not || ""]); });
+    kalin.push(s.length); s.push(["", "PERSONEL ADI SOYADI", "ŞİRKET", "TARİH", "GÜN", mesaiNetMi() ? "DÜŞEN SAAT" : "", "NOT"]);
+    gelmedi.forEach(m => { const p = personelBul(m.personelId); s.push(["", p.ad, grupAdi(p), goster(m.tarih), GUNLER[tarihNesne(m.tarih).getDay()], mesaiNetMi() ? +m.saat || 0 : "", m.not || ""]); });
   }
   try {
-    const blob = await basitXlsx("MESAİ", s, kalin, [8, 34, 18, 14, 12, 20, 30]);
+    const blob = await basitXlsx("MESAİ", s, kalin, [8, 34, 18, 18, 20, 20, 30, 30]);
     const dad = AYLAR[a - 1] + " " + y + " FAZLA MESAİ" + (mesaiGrup ? " - " + mesaiGrup : "") + ".xlsx";
     const r = await DK.dosyaYazResp("6-PUANTAJ VE BORDRO\\MESAİ TAKİP\\" + y + "\\" + dad, blob); const c = await r.json();
     const url = URL.createObjectURL(blob), el = document.createElement("a"); el.href = url; el.download = dad; el.style.display = "none"; document.body.appendChild(el); el.click();

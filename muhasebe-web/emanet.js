@@ -19,61 +19,60 @@ function emUrunDurum() {
   for (const id in m) { const d = m[id]; d.mevcut = d.u.toplam == null || d.u.toplam === "" ? null : (+d.u.toplam) - d.disarida - d.kayip; }
   return m;
 }
-function emKalemMetin(r, sadeceAcik) {
-  return (r.kalemler || []).filter(k => !sadeceAcik || emKalan(k) > 0)
-    .map(k => esc(k.ad) + " <b>" + (sadeceAcik ? emKalan(k) : k.giden) + "</b>").join(" · ");
+function emKalemMetin(r, acik) {   // "30 MASA, 100 SANDALYE" (acik: sadece hâlâ dışarıda olan adetler)
+  return (r.kalemler || []).filter(k => !acik || emKalan(k) > 0)
+    .map(k => "<b>" + sayi(acik ? emKalan(k) : k.giden) + "</b> " + esc(k.ad)).join(", ");
 }
+let emSecili = 0;   // ayrıntısı açık olan kayıt
 
+/* Sade görünüm (2026-12-26, Fatih: "çok karmaşık, anlaşılır olmalı"): her gönderim tek satır, tıklayınca ayrıntı.
+   Üç sekme: Dışarıda / Geri gelenler / Depoda ne var */
 SAYFALAR.emanet = function () {
-  const ic = $("#icerik"), durum = emUrunDurum();
-  const acik = V.emanet.filter(emAcik);
-  const a = trKucuk(emAra.trim());
-  let liste = (emSekme === "disarida" ? acik : V.emanet.slice())
-    .filter(r => !a || trKucuk([r.birim, r.irtibat, r.aciklama, (r.kalemler || []).map(k => k.ad).join(" ")].join(" ")).includes(a))
-    .sort((x, y) => String(y.tarih || "").localeCompare(String(x.tarih || "")) || y.id - x.id);
-  const kart = Object.values(durum).filter(d => d.disarida).map(d =>
-    '<div class="em-kart' + (d.disarida ? " em-disari" : "") + '"><b>' + esc(d.u.ad) + "</b>" +
-    "<span>Toplam <b>" + (d.mevcut == null ? "—" : sayi(d.u.toplam)) + "</b></span>" +
-    "<span>Dışarıda <b>" + sayi(d.disarida) + "</b></span>" +
-    "<span>Depoda <b>" + (d.mevcut == null ? "—" : sayi(d.mevcut)) + "</b></span>" +
-    (d.kayip ? '<span class="eksi">Kayıp ' + sayi(d.kayip) + "</span>" : "") + "</div>").join("");
-  ic.innerHTML = '<div class="ust"><h1>🎪 Emanet (masa · sandalye · çadır)</h1>' +
-    '<button id="emMalz">📦 Malzemeler</button><button class="ana" id="emYeni">+ Malzeme gönder</button></div>' +
+  const ic = $("#icerik"), durum = emUrunDurum(), a = trKucuk(emAra.trim());
+  const acik = V.emanet.filter(emAcik), biten = V.emanet.filter(r => !emAcik(r));
+  const sekme = (k, ad) => '<button data-ems="' + k + '"' + (emSekme === k ? ' class="secili"' : "") + ">" + ad + "</button>";
+  ic.innerHTML = '<div class="ust"><h1>Emanet</h1><button class="ana" id="emYeni" style="margin-left:auto">+ Malzeme gönder</button></div>' +
     (V.emanet.length || V.emanet_urun.length ? "" :
       '<div class="kutu">Henüz kayıt yok. Eski Excel kayıtları hazırlandıysa yükle: <button id="emYukle">📂 Eski kayıtları yükle</button><input type="file" id="emDosya" accept=".json" hidden></div>') +
-    (kart ? '<div class="not" style="margin-bottom:6px">Şu an dışarıda olan malzemeler (tüm liste ve depodaki adetler: <b>📦 Malzemeler</b>)</div><div class="em-kartlar">' + kart + "</div>"
-      : '<div class="not">Dışarıda malzeme yok. Tüm liste: <b>📦 Malzemeler</b></div>') +
-    '<div class="ust" style="margin-top:14px"><div class="sekmeler">' +
-    '<button data-ems="disarida"' + (emSekme === "disarida" ? ' class="secili"' : "") + ">🟠 Dışarıda olanlar (" + acik.length + ")</button>" +
-    '<button data-ems="tum"' + (emSekme === "tum" ? ' class="secili"' : "") + ">📜 Tüm kayıtlar (" + V.emanet.length + ")</button></div>" +
-    '<input id="emAra" placeholder="Birim, kişi, malzeme ara…" value="' + esc(emAra) + '" style="max-width:260px"></div>' +
-    (liste.length ? '<div class="kutu" style="padding:0"><table class="tablo em-tablo"><thead><tr><th style="width:110px">Gönderim</th><th style="width:24%">Birim / irtibat</th><th>Malzemeler <span class="not">(gelen / giden)</span></th><th style="width:130px">Durum</th><th style="width:170px"></th></tr></thead><tbody>' +
-      liste.map(r => {
-        const ac = emAcik(r), gun = r.tarih ? Math.round((tarihNesne(bugun()) - tarihNesne(r.tarih)) / 864e5) : null;
-        const ack = r.aciklama && !/^Excel S\.NO/.test(r.aciklama) ? r.aciklama : "";
-        const cip = (r.kalemler || []).map(k => {
-          const kal = emKalan(k), eks = +k.eksik || 0;
-          return '<span class="em-cip ' + (kal ? "em-cip-acik" : eks ? "em-cip-eksik" : "em-cip-tamam") + '"><span>' + esc(k.ad) + "</span><b>" +
-            ((+k.gelen || 0) + " / " + k.giden) + (eks ? " · " + eks + " kayıp" : "") + "</b></span>";
-        }).join("");
-        return "<tr><td><b>" + (r.tarih ? goster(r.tarih) : "—") + "</b></td>" +
-          '<td><div class="em-birim">' + esc(r.birim || "—") + "</div>" + (r.irtibat ? '<div class="not">📞 ' + esc(r.irtibat) + "</div>" : "") + (ack ? '<div class="not">' + esc(ack) + "</div>" : "") + "</td>" +
-          '<td><div class="em-cipler">' + cip + "</div></td><td>" +
-          (ac ? '<span class="em-rozet em-turuncu">🟠 Dışarıda</span>' + (gun != null ? '<div class="not">' + gun + " gündür</div>" : "")
-              : '<span class="em-rozet em-yesil">✔ Geldi</span>' + (r.gelenTarih ? '<div class="not">' + goster(r.gelenTarih) + "</div>" : "")) +
-          '</td><td class="sag" style="white-space:nowrap">' + (ac ? '<button class="ana kucuk" data-emg="' + r.id + '">↩ Geri geldi</button> ' : "") +
-          '<button class="kucuk" data-emd="' + r.id + '" title="Düzelt">✎</button> <button class="kucuk" data-emsil="' + r.id + '" title="Sil">🗑</button></td></tr>';
-      }).join("") + "</tbody></table></div>"
-      : '<div class="kutu bos">' + (emSekme === "disarida" ? "Dışarıda malzeme yok." : "Kayıt yok.") + "</div>");
+    '<div class="ust"><div class="sekmeler">' + sekme("disarida", "Dışarıda (" + acik.length + ")") + sekme("biten", "Geri gelenler (" + biten.length + ")") + sekme("depo", "Depoda ne var") + "</div>" +
+    '<input id="emAra" placeholder="' + (emSekme === "depo" ? "Malzeme ara…" : "Birim, kişi, malzeme ara…") + '" value="' + esc(emAra) + '" style="max-width:260px"></div>' +
+    (emSekme === "depo" ? emDepoCiz(durum, a) : emListeCiz(emSekme === "disarida" ? acik : biten, a));
   $("#emYeni").onclick = () => emPencere(null);
-  $("#emMalz").onclick = emMalzemePencere;
-  $$("[data-ems]").forEach(b => b.onclick = () => { emSekme = b.dataset.ems; SAYFALAR.emanet(); });
-  $("#emAra").oninput = e => { emAra = e.target.value; const p = e.target.selectionStart; SAYFALAR.emanet(); const i = $("#emAra"); i.focus(); i.setSelectionRange(p, p); };
-  $$("[data-emg]").forEach(b => b.onclick = () => emGeriPencere(+b.dataset.emg));
-  $$("[data-emd]").forEach(b => b.onclick = () => emPencere(V.emanet.find(r => r.id === +b.dataset.emd)));
-  $$("[data-emsil]").forEach(b => b.onclick = () => emSil(+b.dataset.emsil));
-  const y = $("#emYukle"); if (y) { y.onclick = () => $("#emDosya").click(); $("#emDosya").onchange = e => emEskiYukle(e.target.files[0]); }
+  $$("[data-ems]").forEach(x => x.onclick = () => { emSekme = x.dataset.ems; emSecili = 0; SAYFALAR.emanet(); });
+  $("#emAra").oninput = ev => { emAra = ev.target.value; const p = ev.target.selectionStart; SAYFALAR.emanet(); const i = $("#emAra"); i.focus(); i.setSelectionRange(p, p); };
+  $$("[data-emac]").forEach(x => x.onclick = ev => { if (ev.target.closest("[data-emg]")) return; const id = +x.dataset.emac; emSecili = emSecili === id ? 0 : id; SAYFALAR.emanet(); });
+  $$("[data-emg]").forEach(x => x.onclick = () => emGeriPencere(+x.dataset.emg));
+  $$("[data-emd]").forEach(x => x.onclick = () => emPencere(V.emanet.find(r => r.id === +x.dataset.emd)));
+  $$("[data-emsil]").forEach(x => x.onclick = () => emSil(+x.dataset.emsil));
+  const m = $("#emMalz"); if (m) m.onclick = emMalzemePencere;
+  const y = $("#emYukle"); if (y) { y.onclick = () => $("#emDosya").click(); $("#emDosya").onchange = ev => emEskiYukle(ev.target.files[0]); }
 };
+function emListeCiz(l, a) {
+  const disarida = emSekme === "disarida";
+  l = l.filter(r => !a || trKucuk([r.birim, r.irtibat, r.aciklama, (r.kalemler || []).map(k => k.ad).join(" ")].join(" ")).includes(a))
+    .sort((x, y) => String(y.tarih || "").localeCompare(String(x.tarih || "")) || y.id - x.id);
+  if (!l.length) return '<div class="kutu bos">' + (a ? "Aramaya uyan kayıt yok." : disarida ? "Dışarıda malzeme yok, hepsi depoda." : "Geri gelen kayıt yok.") + "</div>";
+  return '<div class="kutu" style="padding:0;overflow:auto"><table class="tablo em-tablo"><thead><tr><th style="width:105px">Gittiği gün</th><th style="width:26%">Nereye</th><th>' + (disarida ? "Hâlâ dışarıda olan" : "Giden malzeme") + '</th><th style="width:' + (disarida ? 90 : 120) + 'px">' + (disarida ? "Kaç gündür" : "Geldiği gün") + "</th>" + (disarida ? '<th style="width:130px"></th>' : "") + "</tr></thead><tbody>" +
+    l.map(r => {
+      const gun = r.tarih ? Math.round((tarihNesne(bugun()) - tarihNesne(r.tarih)) / 864e5) : null, kayip = (r.kalemler || []).reduce((t, k) => t + (+k.eksik || 0), 0);
+      return '<tr class="tikla' + (emSecili === r.id ? " em-secili" : "") + '" data-emac="' + r.id + '"><td>' + (r.tarih ? goster(r.tarih) : "—") + '</td><td class="em-birim">' + esc(r.birim || "—") + "</td><td>" + emKalemMetin(r, disarida) + (kayip ? ' <span class="eksi">(' + sayi(kayip) + " kayıp)</span>" : "") + "</td><td>" +
+        (disarida ? (gun == null ? "—" : gun + " gün") + '</td><td class="sag"><button class="ana kucuk" data-emg="' + r.id + '">↩ Geri geldi</button>' : r.gelenTarih ? goster(r.gelenTarih) : "—") + "</td></tr>" +
+        (emSecili === r.id ? emAyrinti(r, disarida ? 5 : 4) : "");
+    }).join("") + '</tbody></table></div><div class="not" style="margin-top:6px">Ayrıntı, düzeltme ve silme için satıra tıkla.</div>';
+}
+function emAyrinti(r, sutun) {
+  const ack = r.aciklama && !/^Excel S\.NO/.test(r.aciklama) ? r.aciklama : "";
+  return '<tr class="em-ayrinti"><td colspan="' + sutun + '">' + (r.irtibat ? "<div><b>İrtibat:</b> " + esc(r.irtibat) + "</div>" : "") + (ack ? "<div><b>Açıklama:</b> " + esc(ack) + "</div>" : "") +
+    '<table class="tablo"><thead><tr><th>Malzeme</th><th>Giden</th><th>Gelen</th><th>Dışarıda</th><th>Kayıp</th></tr></thead><tbody>' +
+    (r.kalemler || []).map(k => "<tr><td>" + esc(k.ad) + "</td><td>" + sayi(k.giden) + "</td><td>" + sayi(k.gelen) + "</td><td><b>" + (emKalan(k) ? sayi(emKalan(k)) : "—") + '</b></td><td class="eksi">' + (+k.eksik ? sayi(k.eksik) : "") + "</td></tr>").join("") +
+    '</tbody></table><div style="display:flex;gap:6px;margin-top:8px"><button class="kucuk" data-emd="' + r.id + '">✎ Düzelt</button><button class="kucuk tehlike" data-emsil="' + r.id + '">🗑 Sil</button></div></td></tr>';
+}
+function emDepoCiz(durum, a) {
+  const l = V.emanet_urun.filter(u => !a || trKucuk(u.ad).includes(a)).map(u => durum[u.id]);
+  return '<div class="kutu" style="padding:0;overflow:auto"><table class="tablo em-tablo"><thead><tr><th>Malzeme</th><th style="width:110px">Toplam</th><th style="width:110px">Dışarıda</th><th style="width:110px">Kayıp</th><th style="width:110px">Depoda</th></tr></thead><tbody>' +
+    (l.map(d => '<tr><td class="em-birim">' + esc(d.u.ad) + "</td><td>" + (d.mevcut == null ? "—" : sayi(d.u.toplam)) + "</td><td>" + (d.disarida ? sayi(d.disarida) : "") + '</td><td class="eksi">' + (d.kayip ? sayi(d.kayip) : "") + "</td><td" + (d.mevcut < 0 ? ' class="eksi"' : "") + "><b>" + (d.mevcut == null ? "—" : sayi(d.mevcut)) + "</b></td></tr>").join("") || '<tr><td colspan="5" class="bos">Malzeme yok.</td></tr>') +
+    '</tbody></table></div><div style="margin-top:8px"><button id="emMalz">✎ Malzemeleri ve adetleri düzenle</button></div>';
+}
 
 /* ---- gönderim penceresi (yeni / düzelt) ---- */
 function emPencere(r) {

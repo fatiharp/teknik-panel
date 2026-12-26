@@ -76,6 +76,7 @@ function ortakTesisPencere(t) {
   const eski = SAYFALAR.tesisler;
   SAYFALAR.tesisler = function () {
     eski();
+    if (atolyeMi()) return;   // Atölye istemedi (2026-12-26): sayfada ortak liste yok, öneri kutuları çalışmaya devam eder
     const kap = document.createElement("div"); kap.id = "ortakTesisKap"; kap.style.marginTop = "16px";
     $("#icerik").appendChild(kap);
     kap.innerHTML = '<div class="kutu not">🌐 Ortak tesis listesi yükleniyor…</div>';
