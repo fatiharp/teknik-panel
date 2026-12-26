@@ -118,7 +118,15 @@
   function goster(html) { kapi.hidden = false; icerik.innerHTML = html; hataEl.textContent = ""; }
   function kapat() { kapi.hidden = true; }
 
+  // Kapanan yılın klasörü (2-KAYITLAR içinde ARSIV.txt varsa) açılmaz: program onu yeni kayıtlarla ezmesin
+  async function arsivMi(h) { try { await (await h.getDirectoryHandle("2-KAYITLAR")).getFileHandle("ARSIV.txt"); return true; } catch (e) { return false; } }
+  function ekranArsiv(h) {
+    goster("<p><b>" + h.name + "</b> klasörü 2026 arşivi oldu, program artık oraya yazmaz.</p><p>Yeni klasörü seç: <b>Belgeler › ATÖLYELER</b></p>" + '<button id="btnSec">📁 Yeni klasörü seç</button>');
+    document.getElementById("btnSec").onclick = klasorSec;
+  }
+
   async function basla(h) {
+    if (await arsivMi(h)) { ekranArsiv(h); return; }
     DK.handle = h; kapat();
     const du = document.getElementById("durum");
     du.innerHTML = ""; du.append("📁 " + (h.name || "klasör") + " ");
@@ -173,7 +181,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-26o";
+  const SURUM = "2026-12-26q";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

@@ -402,7 +402,7 @@ const XL_YAZ = {
   is_kaza: async () => {
     let say = 0;
     for (const k of V.is_kaza || []) {
-      const yol = await xlKazaYol(k), govde = kzGovde(k), an = "__tp_xl_" + yol, iz = xlIz(govde);
+      const yol = await xlKazaYol(k), govde = kzGovde(k), an = "__tp_xl_" + yol, iz = "2-" + xlIz(govde);
       if (await xlEski(yol) && localStorage.getItem(an) === iz) continue;
       await xlDosyaYaz(yol, await xlPdf(govde)); try { localStorage.setItem(an, iz); } catch (e) {}
       say++;
@@ -432,8 +432,9 @@ async function xlKazaYol(k) {
 /* Yazdırılan formun aynısı, tek sayfa dik A4 PDF; sığmazsa küçültülür */
 async function xlPdf(govde) {
   const G = 794, Y = 1123, P = 38, O = 2, ic = '<div xmlns="http://www.w3.org/1999/xhtml" class="xlp" style="width:' + (G - 2 * P) + 'px;font-family:Arial,sans-serif;color:#111"><style>.xlp th,.xlp td{font-size:9pt!important}.xlp table{border-spacing:0}</style>' + govde + "</div>";
-  const kap = document.createElement("div"); kap.style.cssText = "position:absolute;left:-9999px;top:0;background:#fff;line-height:normal;font-size:16px"; kap.innerHTML = ic; document.body.appendChild(kap);
-  const oran = Math.min(1, (Y - 2 * P) / kap.scrollHeight), xhtml = new XMLSerializer().serializeToString(kap.firstChild); kap.remove();
+  const kap = document.createElement("iframe"); kap.style.cssText = "position:absolute;left:-9999px;top:0;border:0;width:" + G + "px;height:" + Y + "px"; document.body.appendChild(kap);   // programın stili ölçüyü bozmasın diye ayrı çerçevede ölçülür
+  const kd = kap.contentDocument; kd.open(); kd.write("<!DOCTYPE html><body style=\"margin:0\">" + ic); kd.close();
+  const oran = Math.min(1, (Y - 2 * P) / (kd.body.firstElementChild.offsetHeight + 4)), xhtml = new XMLSerializer().serializeToString(kd.body.firstElementChild); kap.remove();
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + G * O + '" height="' + Y * O + '" viewBox="0 0 ' + G + " " + Y + '"><g transform="translate(' + (P + (G - 2 * P) * (1 - oran) / 2) + " " + P + ") scale(" + oran + ')"><foreignObject x="0" y="0" width="' + (G - 2 * P) + '" height="' + Math.ceil((Y - 2 * P) / oran) + '">' + xhtml + "</foreignObject></g></svg>");
   await img.decode();
