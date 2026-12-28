@@ -168,7 +168,7 @@ function dpHaritaEski(l) {
 async function dpStok() {
   const stok = await dpStokYerli();
   $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><input class="ara" id="dpAra" placeholder="Ara: malzeme, kod, raf…" value="' + esc(dpAra) + '"><label class="not"><input type="checkbox" id="dpSifir"> Stoğu biteni de göster</label><span class="not" id="dpSay"></span>' +
-    '<span class="sekmeler" style="margin:0"><button data-dpg="harita">🗺 Raf haritası</button><button data-dpg="liste">☰ Liste</button></span><button id="dpExcel" class="kucuk">📊 Excel</button></div>' +    '<div id="dpHaritaK"></div><div id="dpListeK" style="max-height:calc(100vh - 260px);overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Kod</th><th>Malzeme</th><th style="width:110px">Stok</th><th style="width:110px">Dolap / raf</th><th style="width:100px">Son hareket</th></tr></thead><tbody id="dpStokT"></tbody></table></div></div>';
+    '<span class="sekmeler" style="margin:0"><button data-dpg="harita">🗺 Raf haritası</button><button data-dpg="liste">☰ Liste</button></span><button id="dpExcel" class="kucuk">📊 Excel</button>' + (atolyeMi() ? ' <button class="kucuk" id="dpSayim">📂 Sayım dosyası</button>' : "") + '</div>' +    '<div id="dpHaritaK"></div><div id="dpListeK" style="max-height:calc(100vh - 260px);overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Kod</th><th>Malzeme</th><th style="width:110px">Stok</th><th style="width:110px">Dolap / raf</th><th style="width:100px">Son hareket</th></tr></thead><tbody id="dpStokT"></tbody></table></div></div>';
   const ciz = () => {
     const a = dpSade(dpAra), sifir = $("#dpSifir").checked;
     const l = stok.filter(s => (sifir || +s.stok !== 0) && (!a || dpSade([s.ad, s.urun_kodu, s.dolap_raf].join(" ")).includes(a)));
@@ -204,6 +204,7 @@ async function dpStok() {
   $("#dpAra").oninput = e => { dpAra = e.target.value; ciz(); };
   $("#dpSifir").onchange = ciz;
   $$("[data-dpg]").forEach(b => b.onclick = () => { dpGorunum = b.dataset.dpg; try { localStorage.setItem("__tp_dpgor", dpGorunum); } catch (e) {} ciz(); });
+  const sy = $("#dpSayim"); if (sy) sy.onclick = () => dpTopluKontrol().catch(e => bildir("Okunamadı: " + e.message, true));
   $("#dpExcel").onclick = async () => {
     const r = [[{ v: "DEPO STOK LİSTESİ - " + seflikAdi(), s: 1 }], [{ v: "Tarih: " + goster(bugun()) }], [],
       [{ v: "KOD", s: 2 }, { v: "MALZEME", s: 2 }, { v: "STOK", s: 2 }, { v: "BİRİM", s: 2 }, { v: "DOLAP / RAF", s: 2 }]]
@@ -365,8 +366,10 @@ async function dpTopluKontrol() {
       adlar.map(ad => dosyalar[ad].map((y, i) => "<tr><td>" + esc(ad) + (dosyalar[ad].length > 1 ? ' <span class="eksi">(' + (i + 1) + ". yükleme)</span>" : "") + "</td><td>" + esc(new Date(y.bas).toLocaleString("tr-TR")) +
         "</td><td><b>" + y.ids.length + '</b></td><td><button class="kucuk tehlike" data-tks="' + esc(ad) + "|" + i + '">🗑 Bu yüklemeyi sil</button></td></tr>').join("")).join("") + "</tbody></table>"
       : '<div class="kutu bos">Toplu yüklenmiş dosya yok.</div>') +
-    '<div class="pencere-alt"><button id="tkKapat">Kapat</button></div>');
+    '<div class="pencere-alt"><button id="tkKapat">Kapat</button><button class="ana" id="tkYukle">📂 Sayım dosyası yükle (CSV)</button><input type="file" id="tkDosya" accept=".csv,.txt" hidden></div>');
   $("#tkKapat").onclick = pencereKapat;
+  $("#tkYukle").onclick = () => $("#tkDosya").click();
+  $("#tkDosya").onchange = e => { const f = e.target.files[0]; if (f) { pencereKapat(); dpTopluStok(f); } };
   $$("[data-tks]").forEach(b => b.onclick = async () => {
     const [ad, i] = [b.dataset.tks.slice(0, b.dataset.tks.lastIndexOf("|")), +b.dataset.tks.split("|").pop()], y = dosyalar[ad][i];
     if (!confirm(ad + " — " + new Date(y.bas).toLocaleString("tr-TR") + " yüklemesinin " + y.ids.length + " satırı KALICI silinsin mi?\nStoktan bu kadar kayıt düşer, geri alınamaz.")) return;
