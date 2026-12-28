@@ -317,6 +317,28 @@ function xlTamir(l, c) {
   };
 }
 
+/* ---- MALZEME TESLİM TUTANAĞI ---- (2026-12-28) Malzeme ver fişi: yazdırılan formun aynısı PDF + Excel, ay klasöründe */
+function xlFisler(hareket) {   // depo hareketlerinden fişler (açıklamadaki "FİŞ Ç-…" etiketiyle)
+  const m = new Map();
+  hareket.forEach(x => {
+    const e = /FİŞ (Ç-\d{8}-\d{4,6})/.exec(x.aciklama || ""); if (!e || x.tur !== "SARF ÇIKIŞ") return;
+    if (!m.has(e[1])) { const p = x.aciklama.split(" · ").filter(s => !s.includes("FİŞ " + e[1])), a = p.findIndex(s => s.startsWith("Teslim alan: ")), alan = a < 0 ? "" : p.splice(a, 1)[0].slice(13).trim(); m.set(e[1], { no: e[1], tarih: String(x.tarih).slice(0, 10), yer: x.tesis || "", alan, veren: x.kisi || "", aciklama: p.join(" · "), kalemler: [] }); }
+    m.get(e[1]).kalemler.push({ ad: x.ad, miktar: -x.miktar, birim: x.birim });
+  });
+  return [...m.values()];
+}
+function xlFisYol(f) { return "12-DEPO\\TESLİM TUTANAKLARI\\" + f.tarih.slice(0, 4) + "\\" + f.tarih.slice(5, 7) + "-" + XL_AY[+f.tarih.slice(5, 7) - 1] + "\\" + f.tarih.replace(/-/g, ".") + " - " + (f.yer || "YERSİZ").replace(/[\\\/:*?"<>|]+/g, "-").trim() + " - " + f.no; }
+function xlFisForm(f, birim) {
+  const h = [], O = { kenar: "form", sar: 1, sz: 11 }, B = Object.assign({ b: 1, hiza: "center" }, O), ust = { b: 1, sz: 12, hiza: "center" }, n = Math.max(10, f.kalemler.length), yuk = { 1: 18, 2: 18, 3: 18, 4: 8, 5: 26, 6: 20, 7: 24 };
+  ["İSTANBUL BÜYÜKŞEHİR BELEDİYESİ BAŞKANLIĞI", "DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI", "İŞLETMELER MÜDÜRLÜĞÜ"].forEach((v, i) => h.push({ r: 1 + i, c: 0, c2: 4, v, o: ust }));
+  h.push({ r: 5, c: 0, c2: 4, v: "MALZEME TESLİM TUTANAĞI", o: { b: 1, sz: 14, hiza: "center" } }, { r: 6, c: 0, c2: 2, v: "Fiş: " + f.no, o: { sz: 11 } }, { r: 6, c: 3, v: "TARİH:", o: { b: 1, sz: 11, hiza: "right" } }, { r: 6, c: 4, v: xlTarih(f.tarih), o: { b: 1, sz: 11, nf: "tarih" } });
+  ["NO", "ÜRÜN ADI", "ADET / BİRİM", "GÖNDEREN", "ALICI"].forEach((v, c) => h.push({ r: 7, c, v, o: B }));
+  for (let i = 0; i < n; i++) { const k = f.kalemler[i]; yuk[8 + i] = k ? Math.max(24, 16 * Math.max(Math.ceil(k.ad.length / 34), Math.ceil(f.yer.length / 18))) : 24; [i + 1, k ? k.ad : "", k ? dpSayi(k.miktar) + " " + (k.birim || "ADET") : "", k ? birim : "", k ? f.yer : ""].forEach((v, c) => h.push({ r: 8 + i, c, v, o: c ? O : B })); }
+  const r = 9 + n, im = Object.assign({ dik: "top" }, O); yuk[r] = 90; yuk[r + 1] = 60;
+  h.push({ r, c: 0, c2: 1, v: "TESLİM EDEN\nADI SOYADI: " + f.veren + "\nTELEFON:\nİMZA:", o: im }, { r, c: 2, c2: 4, v: "TESLİM ALAN\nADI SOYADI: " + f.alan + "\nTELEFON:\nİMZA:", o: im }, { r: r + 1, c: 0, c2: 4, v: "AÇIKLAMALAR\n" + f.aciklama, o: im });
+  return { dosya: xlFisYol(f) + ".xlsx", renk: "1F4E78", sayfalar: [{ tip: "form", ad: "TUTANAK", gen: [6, 38, 16, 20, 22], hucreler: h, yuk }] };
+}
+
 /* ---- BİRİM İÇİ TALEP ---- form (talep başına bir dosya) + yıllık takip */
 function xlTalepForm(t, birim, imza1, imza2) {
   const h = [], O = { kenar: "form", sar: 1, sz: 11 }, ust = { b: 1, sz: 12, hiza: "center" }, n = Math.max(8, t.kalemler.length), yuk = { 1: 18, 2: 18, 3: 18, 4: 18, 5: 14, 6: 28, 7: 10, 8: 24, 9: 24, 10: 10, 11: 26 };
@@ -373,7 +395,7 @@ function xlTerzi(urunler, stok, cikis, c) {
 /* ---------------- PROGRAM BAĞLANTISI (2026-12-26o) ----------------
    Kayıt kaydedilince (kaydet → xlPlan) ve program açılınca (kayitYedekle → xlHepsi) ilgili Excel klasöre yazılır.
    Sadece Atölyeler Şefliği ve kayıt klasörü seçiliyken. Değişmeyen dosya yeniden yazılmaz; Excel'de elle değiştirilmişse önce kopyası alınır. */
-const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat" };
+const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat", tutanak: "tutanak" };
 const xlZaman = {}; let xlSira = Promise.resolve();
 function xlAcik() { return !!DK.handle && atolyeMi(); }
 function xlCtx() { const b = bugun(); return { yil: +b.slice(0, 4), bugun: b, sef: sef("sefAdi") }; }
@@ -419,6 +441,17 @@ const XL_YAZ = {
   cihaz: () => xlKaydet(xlCihaz(V.cihaz || [], xlCtx())),
   tamir: () => xlKaydet(xlTamir(xlTamirSatir(), xlCtx())),
   depo: async () => xlKaydet(xlDepo(await dpHepsi("depo_hareket", "id,urun_kodu,ad,birim,miktar,dolap_raf,tarih,tur,tesis,kisi,aciklama", "id", true), dpMin, xlCtx())),
+  tutanak: async () => {   // her fişin PDF'i ve Excel'i; eksik ya da değişmiş olan yazılır
+    let say = 0;
+    for (const f of xlFisler(await dpHepsi("depo_hareket", "id,tur,ad,birim,miktar,tarih,tesis,kisi,aciklama", "id", true))) {
+      say += await xlKaydet(xlFisForm(f, seflikAdi()));
+      const yol = xlFisYol(f) + ".pdf", govde = dpTutanakGovde(f), an = "__tp_xl_" + yol, iz = xlIz(govde);
+      if (await xlEski(yol) && localStorage.getItem(an) === iz) continue;
+      await xlDosyaYaz(yol, await xlPdf(govde)); try { localStorage.setItem(an, iz); } catch (e) {}
+      say++;
+    }
+    return say;
+  },
   imalat: async () => {
     const [im, ur, te, h] = [await dpHepsi("imalat", "*", "id", true), await dpHepsi("urun", "*", "id", true), await dpHepsi("teslim", "*", "id", true), await dpHepsi("depo_hareket", "id,imalat_id,ad,birim,miktar,tarih", "id", true)];
     return xlKaydet(xlImalat(im, ur, te, h.filter(x => x.imalat_id), xlCtx()));

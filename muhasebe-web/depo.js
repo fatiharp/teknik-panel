@@ -477,6 +477,7 @@ async function dpVerPencere(hazir) {
       await dpSorgu(sbClient().from("depo_hareket").insert(satir).select("id"));
       if (veren && V.ayarlar.depoKisi !== veren) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: veren }); try { await kaydet("ayarlar"); } catch (e) {} }
       pencereKapat(); bildir(k.length + " kalem verildi, stoktan düşüldü."); depoCiz();
+      if (typeof xlPlan === "function") xlPlan("tutanak");   // tutanak klasöre: PDF + Excel
       if (yaz) dpTutanakYazdir(fis);
     } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
   };
@@ -575,15 +576,15 @@ function dpToplamlar(stok) {   // yer yer stoktan malzeme başına toplam
 function dpAzalanlar(stok) { return dpToplamlar(stok).filter(u => { const m = dpMin(u); return m != null && u.stok <= m; }); }
 async function dpAzalan() {
   const stok = await dpStokYerli(), top = dpToplamlar(stok);
-  let ara = "";
+  let ara = "", azBul = "";
   // "Stoğu N ve altında olanlar" (2026-12-02, Fatih): yer yer, en azdan çoğa, depo seçilebilir, çıktı alınır
   const depolar = [...new Set(stok.map(s => dpRafBol(s.dolap_raf)[0]))].sort((a, b) => a.localeCompare(b, "tr"));
-  const azListe = () => stok.filter(s => +s.stok <= dpAzSayi && (dpAzDepo === "" || dpRafBol(s.dolap_raf)[0] === dpAzDepo)).sort((a, b) => (+a.stok) - (+b.stok) || a.ad.localeCompare(b.ad, "tr"));
+  const azListe = () => stok.filter(s => +s.stok <= dpAzSayi && (dpAzDepo === "" || dpRafBol(s.dolap_raf)[0] === dpAzDepo) && (!azBul || dpSade(s.ad + " " + (s.dolap_raf || "")).includes(azBul))).sort((a, b) => (+a.stok) - (+b.stok) || a.ad.localeCompare(b.ad, "tr"));
   const azBaslik = () => "STOĞU " + dpSayi(dpAzSayi) + " VE ALTINDA OLANLAR" + (dpAzDepo ? " - " + dpAzDepo : "");
   const azCiz = () => {
     const l = azListe();
     $("#azSonuc").innerHTML = '<div class="not">' + l.length + " kalem · en azdan çoğa</div>" + (l.length ? '<div class="dp-az-liste"><table class="ptablo" style="width:100%"><thead><tr><th>Malzeme</th><th style="width:260px">Depo / göz</th><th style="width:120px">Stok</th></tr></thead><tbody>' +
-      l.slice(0, 1000).map(s => "<tr><td>" + esc(s.ad) + '</td><td class="not">' + esc(s.dolap_raf || "—") + '</td><td style="font-weight:700;color:' + (+s.stok <= 0 ? "#c62828" : "#b26a00") + '">' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</td></tr>").join("") + "</tbody></table></div>" : "");
+      l.map(s => "<tr><td>" + esc(s.ad) + '</td><td class="not">' + esc(s.dolap_raf || "—") + '</td><td style="font-weight:700;color:' + (+s.stok <= 0 ? "#c62828" : "#b26a00") + '">' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</td></tr>").join("") + "</tbody></table></div>" : "");
   };
   const ciz = () => {
     const az = top.filter(u => { const m = dpMin(u); return m != null && u.stok <= m; }).sort((a, b) => (a.stok - dpMin(a)) - (b.stok - dpMin(b)));
@@ -592,7 +593,7 @@ async function dpAzalan() {
     const bul = a.length >= 2 ? top.filter(u => dpSade(u.ad + " " + (u.urun_kodu || "")).includes(a)).slice(0, 50) : [];
     $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 6px"><h2 style="margin:0;flex:1">📋 Az kalan listesi</h2><button class="kucuk ana" id="azYaz">🖨 Yazdır</button><button class="kucuk" id="azExcel">📊 Excel</button></div>' +
       '<div class="ust" style="margin:0 0 4px">Stoğu <input type="number" min="0" step="any" id="azSayi" value="' + esc(dpAzSayi) + '" style="width:90px"> ve altında olanlar · Depo <select id="azDepo" style="max-width:220px"><option value="">Tüm depolar</option>' +
-      depolar.map(d => "<option" + (d === dpAzDepo ? " selected" : "") + ' value="' + esc(d) + '">' + esc(d || "Rafı yazılmamış") + "</option>").join("") + '</select></div><div id="azSonuc"></div></div>' +
+      depolar.map(d => "<option" + (d === dpAzDepo ? " selected" : "") + ' value="' + esc(d) + '">' + esc(d || "Rafı yazılmamış") + "</option>").join("") + '</select><input id="azBul" placeholder="🔍 Listede ara (ör. silikon)" autocomplete="off" value="' + esc(azBul) + '" style="flex:1;min-width:200px"></div><div id="azSonuc"></div></div>' +
       '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">⚠ Azalan malzemeler <span class="not">(' + az.length + ")</span></h2>" +
       (az.length ? '<button class="ana" id="azTalep">📝 Seçilenlerden birim iç talep</button>' : "") + "</div>" +
       (az.length ? '<table class="ptablo" style="width:100%"><thead><tr><th style="width:34px"><input type="checkbox" id="azHepsi" checked></th><th>Malzeme</th><th style="width:110px">Depoda</th><th style="width:110px">Asgari</th><th style="width:110px">Eksik</th><th>Bulunduğu yer</th></tr></thead><tbody>' +
@@ -608,6 +609,7 @@ async function dpAzalan() {
     $("#azGenel").onchange = async e => { V.ayarlar = Object.assign({}, V.ayarlar, { depoAsgari: e.target.value === "" ? 0 : +e.target.value }); if (await kaydet("ayarlar")) { bildir("Genel asgari kaydedildi."); ciz(); } };
     azCiz();
     $("#azSayi").oninput = e => { dpAzSayi = +e.target.value || 0; azCiz(); };
+    $("#azBul").oninput = e => { azBul = dpSade(e.target.value.trim()); azCiz(); };
     $("#azDepo").onchange = e => { dpAzDepo = e.target.value; azCiz(); };
     $("#azYaz").onclick = () => dpListeCikti(azBaslik(), azListe(), false);
     $("#azExcel").onclick = () => dpListeCikti(azBaslik(), azListe(), true);
