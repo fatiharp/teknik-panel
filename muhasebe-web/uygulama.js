@@ -2033,6 +2033,7 @@ async function kayitYedekle(elle) {
       try { await DK.jsonYazYerel(ad, JSON.stringify(V[ad], null, 1), null); say++; } catch (e) { hata++; }
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
+    if (atolyeMi() && typeof dpHepsi === "function") for (const t of ["imalat", "urun", "teslim"]) { try { await DK.jsonYazYerel("imalat_" + t, JSON.stringify(await dpHepsi(t, "*", "id", true), null, 1), null); say++; } catch (e) { hata++; } }   // imalat kayıtları da klasöre
     try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (/^Yazılamadı/.test(e.message)) bildir("Terzihane: " + e.message, true); else if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
     let xs = 0; if (typeof xlHepsi === "function") xs = await xlHepsi();
     if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (xs ? ", " + xs + " Excel / PDF" : "") + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);

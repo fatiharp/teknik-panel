@@ -204,6 +204,31 @@ function xlDepo(hareket, minBul, c) {
   };
 }
 
+/* ---- İMALAT ---- (2026-12-28) imalat, üretilen ürün, teslim, kullanılan malzeme; hepsi baştan bugüne */
+function xlImalat(imalat, urun, teslim, girdi, c) {
+  const Y = String(c.yil), by = c.bugun.slice(0, 4), ay = +c.bugun.slice(5, 7), ib = new Map(imalat.map(x => [x.id, x])), ub = new Map(urun.map(x => [x.id, x])), t0 = (a, b) => (a.tarih || "") < (b.tarih || "") ? -1 : (a.tarih || "") > (b.tarih || "") ? 1 : a.id - b.id;
+  const im = imalat.slice().sort(t0), te = teslim.slice().sort(t0), ur = urun.map(x => Object.assign({}, x, { im: ib.get(x.imalat_id) || {}, tes: xlT(teslim.filter(t => t.urun_id === x.id).map(t => t.adet)) })).sort((a, b) => a.id - b.id);
+  const D = x => x.tes <= 0 ? "DEPODA" : x.tes < +x.adet ? "KISMEN TESLİM" : "TESLİM EDİLDİ", no = x => (ib.get(x.imalat_id) || {}).no || "", IM = "IMALAT[[#This Row],[İmalat No]]", U = "URUN[[#This Row],", TK = "TESLIM[[#This Row],[Ürün kodu]]";
+  const enc = xlEnCok(ur, x => x.ad, x => x.adet, 10), yer = xlEnCok(te, x => x.tesis, x => x.adet, 12);
+  return {
+    dosya: "19-İMALAT\\İMALAT TAKİP " + Y + ".xlsx", renk: "9C5700", yil: c.yil, baslik: "İMALAT TAKİP", alt: xlUstBilgi(c),
+    kilavuz: ["Yapılan işi İMALATLAR sayfasına, çıkan her ürünü ÜRÜNLER sayfasına aynı imalat numarasıyla yaz. Her ürüne ayrı bir kod ver.", "Birime verince TESLİMLER sayfasına ürün kodunu ve adedi yaz; depoda kalan kendiliğinden düşer.", "Kullanılan malzemeyi KULLANILAN MALZEME sayfasına yaz. Depodan düşmesi için DEPO TAKİP dosyasına da çıkış satırı yaz."],
+    sayfalar: [
+      { tip: "ozet", ad: "ÖZET", kartlar: [{ ad: "İmalat kaydı", v: im.length, f: "COUNTA(IMALAT[İmalat No])" }, { ad: "Yapılan ürün (adet)", v: xlT(ur.map(x => x.adet)), f: "SUM(URUN[Adet])" }, { ad: "Depoda hazır (adet)", v: xlT(ur.map(x => x.adet - x.tes)), f: "SUM(URUN[Depoda])", renk: "uyari" }, { ad: "Teslim edilen (adet)", v: xlT(te.map(x => x.adet)), f: "SUM(TESLIM[Adet])", renk: "iyi" }],
+        sol: [{ baslik: "EN ÇOK YAPILAN ÜRÜNLER", sutunlar: ["Ürün", "Adet"], cubuk: 1, satirlar: enc.map(([k, v], i) => [k, { v, f: "SUMIF(URUN[Ürün]," + xlOlcut("$B" + (11 + i)) + ",URUN[Adet])" }]) }, { baslik: "NEREYE TESLİM EDİLDİ", sutunlar: ["Birim", "Adet"], cubuk: 1, satirlar: yer.map(([k, v], i) => [k, { v, f: "SUMIF(TESLIM[Teslim edilen birim]," + xlOlcut("$B" + (14 + enc.length + i)) + ",TESLIM[Adet])" }]) }],
+        sag: [xlAyBlok("AYLARA GÖRE (ADET)", ["Yapılan", "Teslim"], a => [{ v: xlT(ur.filter(x => xlAyda(x.im.tarih, Y, a)).map(x => x.adet)), f: "SUMIFS(URUN[Adet]," + xlAyKosul("URUN[Tarih]", a) + ")" }, { v: xlT(te.filter(x => xlAyda(x.tarih, Y, a)).map(x => x.adet)), f: "SUMIFS(TESLIM[Adet]," + xlAyKosul("TESLIM[Tarih]", a) + ")" }])] },
+      { tip: "tablo", ad: "İMALATLAR", tablo: "IMALAT", baslik: "İMALAT KAYITLARI", alt: "Çeşit ve adet ÜRÜNLER sayfasından gelir.", dondur: 2, toplamYeri: 1, satirlar: im.map(x => { const r = ur.filter(q => q.imalat_id === x.id); return [x.no, xlTarih(x.tarih), x.yapan || "", x.atolye || "", r.length, xlT(r.map(q => q.adet)), x.aciklama || ""]; }), sutunlar: [
+        { ad: "İmalat No", g: 13, b: 1, hiza: "center", topla: "say" }, { ad: "Tarih", g: 12, t: "tarih" }, { ad: "Yapan", g: 28 }, { ad: "Atölye", g: 20 }, { ad: "Ürün çeşidi", g: 11, t: "sayi", f: "IF(" + IM + '="","",COUNTIF(URUN[İmalat No],' + IM + "))" }, { ad: "Yapılan adet", g: 12, t: "sayi", topla: "top", f: "IF(" + IM + '="","",SUMIF(URUN[İmalat No],' + IM + ",URUN[Adet]))" }, { ad: "Açıklama", g: 50, sar: 1 }] },
+      { tip: "tablo", ad: "ÜRÜNLER", tablo: "URUN", baslik: "YAPILAN ÜRÜNLER", alt: "Depoda = Adet - Teslim edilen. Hazır bekleyenleri görmek için Durum sütununu süz.", dondur: 2, toplamYeri: 1, satirlar: ur.map(x => [x.kod, x.ad, x.ozellik || "", no(x), xlTarih(x.im.tarih), +x.adet || 0, x.tes, x.adet - x.tes, D(x), x.dolap_raf || ""]), sutunlar: [
+        { ad: "Ürün kodu", g: 14, b: 1, hiza: "center" }, { ad: "Ürün", g: 34, b: 1, topla: "say" }, { ad: "Ölçü / özellik", g: 30 }, { ad: "İmalat No", g: 13, hiza: "center" }, { ad: "Tarih", g: 12, t: "tarih" }, { ad: "Adet", g: 10, t: "sayi", topla: "top" }, { ad: "Teslim edilen", g: 11, t: "sayi", topla: "top", f: "SUMIF(TESLIM[Ürün kodu]," + U + "[Ürün kodu]],TESLIM[Adet])" }, { ad: "Depoda", g: 10, t: "sayi", b: 1, topla: "top", eksiKirmizi: 1, f: U + "[Adet]]-" + U + "[Teslim edilen]]" },
+        { ad: "Durum", g: 17, hiza: "center", renkler: { "DEPODA": "uyari", "KISMEN TESLİM": "mavi", "TESLİM EDİLDİ": "iyi" }, f: "IF(" + U + '[Ürün kodu]]="","",IF(' + U + '[Teslim edilen]]<=0,"DEPODA",IF(' + U + '[Depoda]]>0,"KISMEN TESLİM","TESLİM EDİLDİ")))' }, { ad: "Dolap / raf", g: 20 }] },
+      { tip: "tablo", ad: "TESLİMLER", tablo: "TESLIM", baslik: "BİRİMLERE TESLİM", alt: "Ürün adı koddan kendiliğinden gelir.", dondur: 2, toplamYeri: 1, satirlar: te.map(x => { const q = ub.get(x.urun_id) || {}; return [x.tutanak_no || "", xlTarih(x.tarih), q.kod || "", q.ad || "", +x.adet || 0, x.tesis || "", x.teslim_eden || "", x.teslim_alan || "", x.aciklama || ""]; }), sutunlar: [
+        { ad: "Tutanak No", g: 13, b: 1, hiza: "center", topla: "say" }, { ad: "Tarih", g: 12, t: "tarih" }, { ad: "Ürün kodu", g: 14, hiza: "center" }, { ad: "Ürün", g: 34, f: "IF(" + TK + '="","",IFERROR(INDEX(URUN[Ürün],MATCH(' + TK + ',URUN[Ürün kodu],0)),"KOD YANLIŞ"))' }, { ad: "Adet", g: 10, t: "sayi", topla: "top" }, { ad: "Teslim edilen birim", g: 34 }, { ad: "Teslim eden", g: 26 }, { ad: "Teslim alan", g: 26 }, { ad: "Açıklama", g: 36, sar: 1 }] },
+      { tip: "tablo", ad: "KULLANILAN MALZEME", tablo: "IMALZEME", baslik: "İMALATTA KULLANILAN MALZEME", alt: "Depodan imalata çıkan malzemeler.", dondur: 2, toplamYeri: 1, satirlar: girdi.slice().sort(t0).map(x => [no(x), xlTarih(x.tarih), x.ad, Math.round(-x.miktar * 1000) / 1000, x.birim || ""]), sutunlar: [
+        { ad: "İmalat No", g: 13, hiza: "center" }, { ad: "Tarih", g: 12, t: "tarih" }, { ad: "Malzeme", g: 54, b: 1, topla: "say" }, { ad: "Miktar", g: 11, t: "sayi" }, { ad: "Birim", g: 10, hiza: "center" }] }]
+  };
+}
+
 /* ---- ZİMMET ---- satir: {no,tarih,alan,bolum,malzeme,adet,eden,aciklama} */
 function xlZimmet(l, c) {
   l = l.slice().sort((a, b) => (a.tarih || "") < (b.tarih || "") ? -1 : (a.tarih || "") > (b.tarih || "") ? 1 : a.no - b.no);
@@ -348,7 +373,7 @@ function xlTerzi(urunler, stok, cikis, c) {
 /* ---------------- PROGRAM BAĞLANTISI (2026-12-26o) ----------------
    Kayıt kaydedilince (kaydet → xlPlan) ve program açılınca (kayitYedekle → xlHepsi) ilgili Excel klasöre yazılır.
    Sadece Atölyeler Şefliği ve kayıt klasörü seçiliyken. Değişmeyen dosya yeniden yazılmaz; Excel'de elle değiştirilmişse önce kopyası alınır. */
-const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo" };
+const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat" };
 const xlZaman = {}; let xlSira = Promise.resolve();
 function xlAcik() { return !!DK.handle && atolyeMi(); }
 function xlCtx() { const b = bugun(); return { yil: +b.slice(0, 4), bugun: b, sef: sef("sefAdi") }; }
@@ -394,6 +419,10 @@ const XL_YAZ = {
   cihaz: () => xlKaydet(xlCihaz(V.cihaz || [], xlCtx())),
   tamir: () => xlKaydet(xlTamir(xlTamirSatir(), xlCtx())),
   depo: async () => xlKaydet(xlDepo(await dpHepsi("depo_hareket", "id,urun_kodu,ad,birim,miktar,dolap_raf,tarih,tur,tesis,kisi,aciklama", "id", true), dpMin, xlCtx())),
+  imalat: async () => {
+    const [im, ur, te, h] = [await dpHepsi("imalat", "*", "id", true), await dpHepsi("urun", "*", "id", true), await dpHepsi("teslim", "*", "id", true), await dpHepsi("depo_hareket", "id,imalat_id,ad,birim,miktar,tarih", "id", true)];
+    return xlKaydet(xlImalat(im, ur, te, h.filter(x => x.imalat_id), xlCtx()));
+  },
   ic_talep: async () => {   // takip dosyası + bu yılın ve son 60 günün formları (talep başına bir dosya, ay klasöründe)
     const c = xlCtx(), sinir = gunEkle(c.bugun, -60); let say = await xlKaydet(xlTalep(V.ic_talep || [], c));
     for (const t of V.ic_talep || []) if (t.tarih && (t.tarih >= c.yil + "-01-01" || t.tarih >= sinir)) say += await xlKaydet(xlTalepForm(t, itBirim(), itImza(1), itImza(2)));

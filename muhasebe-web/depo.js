@@ -652,7 +652,7 @@ async function dpImalat() {
     const m = imalatlar.find(x => x.id === +b.dataset.disil);
     if (!m || !confirm(m.no + " silinsin mi?\n\nKullanılan malzemeler depoya geri döner, üretilen ürünler ve teslim kayıtları da silinir. Geri alınamaz.")) return;
     const { error } = await sbClient().rpc("imalat_sil", { p_id: m.id });
-    if (error) bildir("Silinemedi: " + error.message, true); else { bildir(m.no + " silindi."); if (typeof xlPlan === "function") xlPlan("depo"); depoCiz(); }
+    if (error) bildir("Silinemedi: " + error.message, true); else { bildir(m.no + " silindi."); if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); } depoCiz(); }
   });
 }
 async function dpImalatPencere() {
@@ -697,7 +697,7 @@ async function dpImalatPencere() {
     $("#imKaydet").disabled = true;
     const { data, error } = await sbClient().rpc("imalat_kaydet", { p_tarih: f.tarih.value || bugun(), p_yapan: f.yapan.value.trim(), p_atolye: f.atolye.value.trim(), p_aciklama: f.ack.value.trim(), p_dolap: f.raf.value.trim(), p_teslim_alan: f.alan.value.trim(), p_girdiler: girdiler, p_urunler: urunler });
     if (error) { bildir("Kaydedilemedi: " + error.message, true); $("#imKaydet").disabled = false; return; }
-    if (typeof xlPlan === "function") xlPlan("depo");
+    if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); }
     if (f.yapan.value.trim() && V.ayarlar.depoKisi !== f.yapan.value.trim()) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: f.yapan.value.trim() }); try { await kaydet("ayarlar"); } catch (e) {} }
     $("#pencereKutu").style.maxWidth = "";
     pencereAc("<h2>✔ İmalat kaydedildi: " + esc(data.no) + '</h2><table class="ptablo" style="width:100%"><thead><tr><th>Kod</th><th>Ürün</th><th>Adet</th><th>Teslim</th></tr></thead><tbody>' +
@@ -755,6 +755,7 @@ function dpTeslimPencere(u) {
     const { data, error } = await sbClient().rpc("teslim_kaydet", { p_urun_id: u.id, p_tesis: f.tesis.value.trim(), p_adet: adet, p_tarih: f.tarih.value || bugun(), p_eden: f.eden.value.trim(), p_alan: f.alan.value.trim(), p_aciklama: f.ack.value.trim() });
     if (error) { bildir("Kaydedilemedi: " + error.message, true); return; }
     pencereKapat(); bildir("Teslim kaydedildi: " + data);
+    if (typeof xlPlan === "function") xlPlan("imalat");
     await dpTutanakExcel({ tutanak_no: data, tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u);
     depoCiz();
   };
