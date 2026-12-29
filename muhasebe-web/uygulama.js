@@ -641,9 +641,9 @@ async function izinOnizle(iz, kaydetF) {
     let ham;
     if (isperMi(p) || cirakMi(p)) {
       ham = (isperMi(p) ? isperFormu : cirakFormu)(iz, p, true).replace(/<script>[\s\S]*?<\/script>/, "").replace(/<div class="arac">[\s\S]*?<\/div>/, "");
-      if (!isperMi(p)) ham = ham.replace("</style>", "body{padding:18mm;box-sizing:border-box}.sayfa2{margin-top:40px;border-top:2px dashed #999;padding-top:18mm}</style>");
-    } else { const b = await bogaziciFormu(iz, p, true); if (!b) return; ham = await xlOnizleBelge([b]); }
-    formOnizle("", kaydetF, { ham, yaz: "Kaydet + İzin formu" });
+      if (!isperMi(p)) ham = ham.replace("</style>", "body{padding:18mm;box-sizing:border-box}.sayfa2{margin-top:40px;border-top:2px dashed #999;padding-top:18mm}@media print{body{padding:0}.sayfa2{margin-top:0;border:0;padding-top:0}}</style>");
+    } else { const b = await bogaziciFormu(iz, p, true); if (!b) return; ham = (await xlOnizleBelge([b])).replace("</style>", "@page{size:A4;margin:0}</style>"); }
+    formOnizle("", kaydetF, { ham, yaz: "Kaydet + İzin formu", yazdir: izinDosyaAdi(iz, p) });
   } catch (e) { bildir("Form gösterilemedi: " + e.message, true); }
 }
 
