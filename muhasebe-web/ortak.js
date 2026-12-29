@@ -521,14 +521,14 @@ async function xlOnizleBelge(bloblar) {
   const s = []; for (const b of bloblar) s.push(await xlSayfaHtml(b));
   return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;background:#fff;color:#000}.a4{padding:8mm;box-sizing:border-box;min-height:297mm}.a4+.a4{border-top:14px solid #44525f}table{border-collapse:collapse;table-layout:fixed}td{padding:0 3px;line-height:1.2}</style></head><body>' + s.join("") + "</body></html>";
 }
-// secenek: { ham: tam HTML belge, yaz: ana düğmenin yazısı ("" = düğme yok), kaydet: Kaydet düğmesinin yazısı, yazdir: dosya adı (verilirse "🖨 Yazdır" düğmesi çıkar; kaydetmeden, görünen formu yazdırır) }
+// secenek: { baslik, duzelt: soldaki düğmenin yazısı, ham: tam HTML belge, yaz: ana düğmenin yazısı ("" = düğme yok), kaydet: Kaydet düğmesinin yazısı ("" = düğme yok), yazdir: dosya adı (verilirse "🖨 Yazdır" düğmesi çıkar; kaydetmeden, görünen formu yazdırır) }
 const FO_BAS_STIL = "@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.a4{min-height:0!important;border:0!important}.a4+.a4{break-before:page}}";
 function formOnizle(govde, kaydetF, secenek) {
   if ($("#formOnizle")) return;
-  const o = Object.assign({ yaz: "Kaydet ve yazdır", kaydet: "Kaydet" }, secenek);
+  const o = Object.assign({ baslik: "👁 Form böyle çıkacak. Henüz kaydedilmedi.", duzelt: "← Düzelt", yaz: "Kaydet ve yazdır", kaydet: "Kaydet" }, secenek);
   const k = document.createElement("div"); k.id = "formOnizle";
   k.style.cssText = "position:fixed;inset:0;z-index:15;background:#44525f;display:flex;flex-direction:column";
-  k.innerHTML = '<div style="background:#fff;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:auto">👁 Form böyle çıkacak. Henüz kaydedilmedi.</b><button id="foDuzelt">← Düzelt</button>' + (o.yazdir ? '<button id="foBas">🖨 Yazdır</button>' : "") + '<button id="foKaydet"' + (o.yaz ? "" : ' class="ana"') + ">" + esc(o.kaydet) + "</button>" + (o.yaz ? '<button class="ana" id="foYaz">' + esc(o.yaz) + "</button>" : "") + "</div>" +
+  k.innerHTML = '<div style="background:#fff;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:auto">' + esc(o.baslik) + '</b><button id="foDuzelt">' + esc(o.duzelt) + "</button>" + (o.yazdir ? '<button id="foBas"' + (o.kaydet ? "" : ' class="ana"') + ">🖨 Yazdır</button>" : "") + (o.kaydet ? '<button id="foKaydet"' + (o.yaz ? "" : ' class="ana"') + ">" + esc(o.kaydet) + "</button>" : "") + (o.yaz ? '<button class="ana" id="foYaz">' + esc(o.yaz) + "</button>" : "") + "</div>" +
     '<div style="flex:1;overflow:auto;padding:18px;text-align:center"><iframe style="width:210mm;height:297mm;border:0;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,.4)"></iframe></div>';
   document.body.appendChild(k);
   const fr = k.querySelector("iframe"), d = fr.contentDocument;
@@ -542,9 +542,9 @@ function formOnizle(govde, kaydetF, secenek) {
     const w = fr.contentWindow, eb = document.title; document.title = o.yazdir;   // PDF kaydedilirse dosya adı bu olur
     w.onafterprint = () => { document.title = eb; }; w.focus(); w.print();
   };
-  k.querySelector("#foKaydet").onclick = () => { kapat(); kaydetF(false); };
+  if (o.kaydet) k.querySelector("#foKaydet").onclick = () => { kapat(); kaydetF(false); };
   if (o.yaz) k.querySelector("#foYaz").onclick = () => { kapat(); kaydetF(true); };
-  k.querySelector(o.yaz ? "#foYaz" : "#foKaydet").focus();
+  k.querySelector(o.yaz ? "#foYaz" : o.kaydet ? "#foKaydet" : "#foBas").focus();
 }
 /* Tam HTML belgeyi (xlOnizleBelge çıktısı) ekranda göstermeden yazdırır */
 function hamYazdir(ad, ham) {

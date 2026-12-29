@@ -515,7 +515,7 @@ SAYFALAR.izinler = function () {
         '<button class="kucuk" data-wp="' + i.id + '" title="Bu izni WhatsApp\'ta paylaş">📱 Paylaş</button>' + "</td></tr>";
     }).join("") : '<tr><td colspan="8" class="bos">Bu listede izin yok.</td></tr>';
     $$("#liste [data-izin]").forEach(t => t.onclick = e => { if (!e.target.dataset.form && !e.target.dataset.imza && !e.target.dataset.wp) izinPencere(+t.dataset.izin); });
-    $$("#liste [data-form]").forEach(t => t.onclick = () => izinFormu(+t.dataset.form));
+    $$("#liste [data-form]").forEach(t => t.onclick = () => atolyeMi() ? izinFormuBak(+t.dataset.form) : izinFormu(+t.dataset.form));
     $$("#liste [data-wp]").forEach(t => t.onclick = () => { const iz = V.izinler.find(x => x.id === +t.dataset.wp), p = personelBul(iz.personelId) || {}; formPaylasPrompt(iz, p, "📱 İzni WhatsApp'ta paylaş"); });
     $$("#liste [data-imza]").forEach(t => t.onclick = () => belgeAc(imzaliBelge(V.izinler.find(x => x.id === +t.dataset.imza)).yol));
   };
@@ -634,7 +634,7 @@ function izinPencere(id, pidVarsayilan, varsayilan) {
   else $("#izKaydetForm").onclick = () => kaydetIzin(true);
 }
 /* Kaydetmeden önce doldurulmuş izin formunu gösterir (atölye) */
-async function izinOnizle(iz, kaydetF) {
+async function izinOnizle(iz, kaydetF, kayitli) {
   const p = personelBul(iz.personelId);
   if (iz.tur === RAPOR) { bildir("Sağlık raporunun izin formu yok, Kaydet’e bas.", true); return; }
   try {
@@ -643,8 +643,16 @@ async function izinOnizle(iz, kaydetF) {
       ham = (isperMi(p) ? isperFormu : cirakFormu)(iz, p, true).replace(/<script>[\s\S]*?<\/script>/, "").replace(/<div class="arac">[\s\S]*?<\/div>/, "");
       if (!isperMi(p)) ham = ham.replace("</style>", "body{padding:18mm;box-sizing:border-box}.sayfa2{margin-top:40px;border-top:2px dashed #999;padding-top:18mm}@media print{body{padding:0}.sayfa2{margin-top:0;border:0;padding-top:0}}</style>");
     } else { const b = await bogaziciFormu(iz, p, true); if (!b) return; ham = await xlOnizleBelge([b]); }
-    formOnizle("", kaydetF, { ham, yaz: "Kaydet + İzin formu", yazdir: izinDosyaAdi(iz, p) });
+    const yazdir = izinDosyaAdi(iz, p);
+    formOnizle("", kaydetF, kayitli ? { ham, yazdir, baslik: "📄 " + yazdir, duzelt: "Kapat", yaz: "", kaydet: isperMi(p) || cirakMi(p) ? "" : "📁 Excel’i klasöre kaydet" } : { ham, yaz: "Kaydet + İzin formu", yazdir });
   } catch (e) { bildir("Form gösterilemedi: " + e.message, true); }
+}
+
+// Listedeki "İzin formu" düğmesi: kayıtlı iznin formunu gösterir (atölye); Yazdır ya da Excel buradan
+function izinFormuBak(id) {
+  const iz = V.izinler.find(i => i.id === id);
+  if (!iz || !personelBul(iz.personelId)) { bildir("İzin ya da personel bulunamadı.", true); return; }
+  return izinOnizle(iz, () => izinFormu(id), true);
 }
 
 /* ---------------- izin belgeleri (imzalı form taraması, Excel form) ---------------- */
