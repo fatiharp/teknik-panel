@@ -78,6 +78,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}nav button[aria-curre
   const bina = k => (k.bina || "").trim().toLocaleUpperCase("tr-TR") || "DİĞER";
   const grupla = (l, f) => { const m = new Map(); l.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((x, y) => x[0].localeCompare(y[0], "tr")); };
   const turAd = t => { t = String(t || "").toLocaleLowerCase("tr-TR"); return t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1); };
+  const har = x => (x.n < 0 ? "+" : "-") + say(Math.abs(x.n)) + (x.birim ? " " + x.birim : ""); // stoğa etkisi: çıkış ve azaltma -, artırma +
   const mik = x => say(x.n) + (x.birim ? " " + x.birim : "");
   const emYaz = e => e.l.map(k => say(k.n) + " " + k.ad).join(", ");
 
@@ -90,7 +91,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}nav button[aria-curre
       kutu("Bugün izinde olanlar", "izin", h.izinde.map(x => [x.k.ad, turAd(x.tur) + ", dönüş " + tr(x.don)]), "Bugün izinli yok.") +
       kutu("Yaklaşan izinler", "izin", h.gelecek.map(x => [x.k.ad, tr(x.bas) + ", " + say(x.gun) + " gün"]), "Yaklaşan izin yok.") +
       kutu("Hafta sonu mesaisi (" + tr(h.cmt).slice(0, 5) + " - " + tr(h.paz).slice(0, 5) + ")", "mesai", grupla([...new Map(h.hs.map(x => [x.p, x])).values()], x => bina(x.k)).map(x => [x[0], x[1] + " kişi"]), "Planlı mesai yok.") +
-      kutu("Depodan son çıkanlar", "cikis", h.v.cikis.map(x => [x.ad + ", " + mik(x), (x.tesis || "—") + ", " + tr(x.tarih).slice(0, 5)]), "Henüz çıkış yok.") +
+      kutu("Son depo hareketleri", "cikis", h.v.cikis.map(x => [x.ad + ", " + har(x), (x.duz ? "Stok düzeltme" : x.tesis || "—") + ", " + tr(x.tarih).slice(0, 5)]), "Henüz hareket yok.") +
       kutu("Azalan malzemeler", "azalan", h.azalan.map(x => [x.ad, mik(x) + " kaldı"]), "Azalan malzeme yok.") +
       kutu("Atölyede tamirde olanlar", "tamir", h.tamir.map(x => [x.et + " " + (x.cins || ""), turAd(x.durum) + (x.tarih ? ", " + gunFark(x.tarih, h.b) + " gün" : "")]), "Tamirde malzeme yok.") +
       kutu("Dışarıdaki emanetler", "emanet", h.emanet.map(x => [x.birim || "—", emYaz(x)]), "Hepsi depoda.") +
@@ -105,7 +106,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}nav button[aria-curre
     mesai: ["Puantaj", ["Tarih", "Ad soyad", "Atölye", "Durum", "Saat", "Gece"], h => h.mesai.slice().sort((x, y) => String(y.tarih).localeCompare(String(x.tarih)) || String(x.k.ad).localeCompare(String(y.k.ad), "tr")).map(x => [tr(x.tarih), x.k.ad, bina(x.k), ({ plan: "Planlı", geldi: "Geldi", gelmedi: "Gelmedi", gece: "Gece" })[x.durum] || x.durum, +x.saat ? say(x.saat) : "", +x.gece ? say(x.gece) : ""]), [4, 5]],
     stok: ["Depo stok", ["Malzeme", "Yeri", "Stok"], h => h.stok.map(x => [x.ad, x.yer, mik(x)]), [2]],
     azalan: ["Azalan malzemeler", ["Malzeme", "Yeri", "Asgari", "Kalan"], h => h.azalan.map(x => [x.ad, x.yer, say(x.min), mik(x)]), [2, 3]],
-    cikis: ["Depodan çıkanlar", ["Tarih", "Malzeme", "Gittiği yer", "Miktar"], h => h.v.cikis.map(x => [tr(x.tarih), x.ad, x.tesis, mik(x)]), [3]],
+    cikis: ["Depo hareketleri", ["Tarih", "Malzeme", "İşlem", "Gittiği yer", "Miktar"], h => h.v.cikis.map(x => [tr(x.tarih), x.ad, x.duz ? "Stok düzeltme" : "Çıkış", x.tesis, har(x)]), [4]],
     tamir: ["Tamir takip", ["Etiket", "Cihaz", "Tesis", "Arıza", "Durum", "Geliş", "Gün"], h => h.tamir.map(x => [x.et, [x.cins, x.marka].filter(Boolean).join(" "), x.tesis, x.ariza, turAd(x.durum), tr(x.tarih), x.tarih ? gunFark(x.tarih, h.b) : ""]), [6]],
     emanet: ["Emanet", ["Gittiği gün", "Nereye", "Dışarıda olan", "Gün"], h => h.emanet.map(x => [tr(x.tarih), x.birim, emYaz(x), x.tarih ? gunFark(x.tarih, h.b) : ""]), [3]],
     imalat: ["İmalat", ["Tarih", "No", "Atölye", "Ürün", "Üretilen", "Teslim edilen"], h => h.v.imalat.flatMap(i => i.urunler.map(u => [tr(i.tarih), i.no, i.atolye, u.ad, say(u.adet), say(u.teslim)])), [4, 5]],
