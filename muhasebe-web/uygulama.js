@@ -628,10 +628,67 @@ function izinPencere(id, pidVarsayilan, varsayilan) {
     if (eklenen < bekleyen.length) bildir("İzin kaydedildi ama " + (bekleyen.length - eklenen) + " dosya eklenemedi; izni açıp tekrar ekle.", true);
     else bildir("İzin kaydedildi" + (eklenen ? " ve " + eklenen + " dosya eklendi." : "."));
     if (formDa && yeni.tur !== RAPOR) izinFormu(yeni.id);
+    izinKlasoreYaz(yeni, iz, formDa);
   }
   $("#izKaydet").onclick = () => kaydetIzin(false);
   if ($("#izBak")) $("#izBak").onclick = () => kaydetIzin(true, true);
   else $("#izKaydetForm").onclick = () => kaydetIzin(true);
+}
+/* İzin kaydedilince formu kişinin İZİN klasörüne de yazılır (atölye): Boğaziçi Excel, İsper ve çırak PDF. Formu olan ve değişmeyen izinde yeni dosya yazmaz. */
+async function izinKlasoreYaz(iz, eski, formDa) {
+  const p = personelBul(iz.personelId);
+  if (!atolyeMi() || !DK.handle || !p || iz.tur === RAPOR) return;
+  const pdf = isperMi(p) || cirakMi(p), tur = pdf ? "PDF form" : "Excel form";
+  if (formDa && !pdf) return;   // Boğaziçi formunu izinFormu zaten yazıyor
+  const ayni = ["personelId", "tur", "yil", "baslangic", "gun", "isBasi", "adres", "yerineBakacak"].every(a => String(eski[a] || "") === String(iz[a] || ""));
+  if (ayni && (iz.belgeler || []).some(b => b.tur === tur)) return;
+  try {
+    const blob = pdf ? await izinFormPdf(iz, p) : await bogaziciFormu(iz, p, true);
+    if (!blob) return;
+    if (await izinFormTekYaz(iz, p, blob, tur)) bildir("İzin kaydedildi, formu klasöre yazıldı.");
+  } catch (e) { bildir("İzin kaydedildi ama formu klasöre yazılamadı: " + e.message, true); }
+}
+/* Bir iznin klasörde tek formu olur (atölye): programın yazdığı eski form yenisiyle değişir.
+   Excel'de elle değiştirilmiş forma dokunulmaz (Excel kaydedince inlineStr hücreler kalmaz); o zaman yanına yenisi yazılır. */
+async function izinFormTekYaz(iz, p, blob, tur) {
+  const programin = async b => {
+    if (b.tur !== tur) return false;
+    if (tur === "PDF form") return true;
+    try { return (await (await JSZip.loadAsync(await DK.dosyaBlob(b.yol))).file("xl/worksheets/sheet1.xml").async("string")).includes('<c r="D8" s="353" t="inlineStr">'); } catch (e) { return false; }
+  };
+  const hedef = izinKlasoru(iz, p) + "\\" + dosyaAdi(izinDosyaAdi(iz, p)) + (tur === "PDF form" ? ".pdf" : ".xlsx"), eski = [];
+  for (const b of iz.belgeler || []) if (await programin(b)) eski.push(b);
+  const baskasinin = V.izinler.some(i => i.id !== iz.id && (i.belgeler || []).some(b => b.yol && DK.ayniYol(b.yol, hedef)));
+  const r = await DK.dosyaYazResp(hedef, blob, !baskasinin && eski.some(b => DK.ayniYol(b.yol, hedef))), c = await r.json();
+  if (!r.ok) throw new Error(c.hata || "yazılamadı");
+  iz.belgeler = (iz.belgeler || []).filter(b => !eski.includes(b)).concat([{ tur, yol: c.dosya, tarih: bugun() }]);
+  if (!(await kaydet("izinler"))) return false;
+  for (const b of eski) if (!belgeKullaniliyor(b.yol)) { try { await DK.dosyaSil(b.yol); } catch (e) { bildir("Eski form silinemedi, açıksa kapat: " + e.message, true); } }
+  return true;
+}
+// İsper / çırak formunun PDF dosyası (yazdırılan formun aynısı)
+async function izinFormPdf(iz, p) {
+  const G = 794, Y = 1123, O = 2, isper = isperMi(p), d = new DOMParser().parseFromString((isper ? isperFormu : cirakFormu)(iz, p, true), "text/html");
+  let css = d.querySelector("style").textContent;
+  if (isper) {
+    const b = await (await fetch("formlar/isper_izin_formu.png")).blob();
+    const veri = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => no(f.error); f.readAsDataURL(b); });
+    css = css.replace(/url\([^)]*\)/, () => "url(" + veri + ")");
+  }
+  const sayfalar = isper ? [d.querySelector(".sayfa")] : [...d.body.children].filter(e => e.tagName === "DIV" && !e.classList.contains("arac")), resimler = [];
+  for (const s of sayfalar) {
+    const kap = document.createElement("div"), stil = document.createElement("style");
+    kap.style.cssText = "width:" + G + "px;height:" + Y + "px;box-sizing:border-box;background:#fff;color:#000;font:13px/1.5 Arial,sans-serif;" + (isper ? "" : "padding:18mm");
+    stil.textContent = css; kap.append(stil, document.importNode(s, true));
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + G * O + '" height="' + Y * O + '" viewBox="0 0 ' + G + " " + Y + '"><foreignObject x="0" y="0" width="' + G + '" height="' + Y + '">' + new XMLSerializer().serializeToString(kap) + "</foreignObject></svg>");
+    await img.decode();
+    const cv = document.createElement("canvas"); cv.width = G * O; cv.height = Y * O;
+    const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
+    const jb = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.9));
+    resimler.push({ bayt: new Uint8Array(await jb.arrayBuffer()), g: cv.width, y: cv.height });
+  }
+  return sahaPdfYaz(resimler, true);
 }
 /* Kaydetmeden önce doldurulmuş izin formunu gösterir (atölye) */
 async function izinOnizle(iz, kaydetF, kayitli) {
@@ -864,14 +921,18 @@ async function bogaziciFormu(iz, p, bak) {
     if (bak) return blob;
     const dad = dosyaAdi(izinDosyaAdi(iz, p)) + ".xlsx";
     const hedef = izinKlasoru(iz, p) + "\\" + dad;
-    const r = await DK.dosyaYazResp(hedef, blob);
-    const c = await r.json();
-    if (!r.ok) throw new Error(c.hata || "kaydedilemedi");
+    let c = null;
+    if (atolyeMi() && DK.handle) { if (!(await izinFormTekYaz(iz, p, blob, "Excel form"))) return; }
+    else {
+      const r = await DK.dosyaYazResp(hedef, blob);
+      c = await r.json();
+      if (!r.ok) throw new Error(c.hata || "kaydedilemedi");
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = dad;
     a.style.display = "none"; document.body.appendChild(a); a.click();
     setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
-    if (!(iz.belgeler || []).some(x => x.yol === c.dosya)) { iz.belgeler = (iz.belgeler || []).concat([{ tur: "Excel form", yol: c.dosya, tarih: bugun() }]); await kaydet("izinler"); }
+    if (c && !(iz.belgeler || []).some(x => x.yol === c.dosya)) { iz.belgeler = (iz.belgeler || []).concat([{ tur: "Excel form", yol: c.dosya, tarih: bugun() }]); await kaydet("izinler"); }
     bildir("İzin formu kişinin İZİN klasörüne kaydedildi ve indirildi.");
   } catch (e) { bildir("İzin formu hazırlanamadı: " + e.message, true); }
 }
