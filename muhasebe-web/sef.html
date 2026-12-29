@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Şef Özeti</title>
+<link rel="manifest" href="sef.webmanifest">
+<meta name="theme-color" content="#1F4E78">
+<link rel="icon" type="image/png" href="formlar/tp-favicon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3f8;color:#1c2b3a;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+header{background:#1F4E78;color:#fff;padding:14px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:21px;margin:0}header small{display:block;color:#d3e2f0;font-size:13px}
+header .sag{margin-left:auto;display:flex;gap:8px;align-items:center}
+.roz{background:#fff;color:#1F4E78;border-radius:6px;padding:4px 10px;font-size:13px;font-weight:600}
+button{font:inherit;cursor:pointer;border:1px solid #b9c8d8;background:#fff;color:#1F4E78;border-radius:7px;padding:7px 14px}
+button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline:3px solid #f0a030;outline-offset:1px}
+main{max-width:1280px;margin:0 auto;padding:18px 24px 40px}
+.sayilar{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+.sayi{text-align:left;padding:14px 16px;color:#1c2b3a}.sayi b{display:block;font-size:30px;line-height:1.2;color:#1F4E78}.sayi.uyar b{color:#b3261e}.sayi span{color:#4b5d70;font-size:14px}
+.kutular{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:14px}
+.kutu{background:#fff;border:1px solid #d5dfe9;border-radius:10px;padding:14px 16px}
+.kutu h2{font-size:17px;margin:0 0 6px;display:flex;align-items:center}.kutu h2 button{margin-left:auto;font-size:13px;font-weight:400;padding:3px 10px}
+.s{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid #e6edf4}.s span:last-child{color:#4b5d70;text-align:right}
+.bos{color:#5a6b7c;padding:8px 0;border-top:1px solid #e6edf4}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}nav button[aria-current]{background:#1F4E78;color:#fff}
+.tablo{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e6edf4;vertical-align:top}th{color:#4b5d70;font-size:13px}.n{text-align:right;white-space:nowrap}
+.arasi{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}input{font:inherit;padding:8px 10px;border:1px solid #9aa9b8;border-radius:7px;width:100%}.arasi input{max-width:340px}
+.hata{color:#b3261e}.uyari{background:#fdecea;border:1px solid #f0b8b3;color:#8c1d18;border-radius:8px;padding:9px 14px;margin-bottom:12px}
+.giris{max-width:380px;margin:60px auto}.giris label{display:block;margin:12px 0 4px}.giris button{width:100%;margin-top:16px;background:#1F4E78;color:#fff}
+@media(max-width:600px){header,main{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<!-- Şefin özet sayfası (2026-12-29): sadece görüntüleme. Veri tek yerden gelir: sef_ozet() (docs/SEF_KURULUM.sql). Yazan hiçbir kod yok; sunucu da yazmayı engeller. -->
+<header><div><h1>Atölyeler Şefliği özeti</h1><small id="zaman">&nbsp;</small></div><div class="sag" id="ust" hidden><span class="roz">Sadece görüntüleme</span><button id="yenile">Yenile</button><button id="cik">Çıkış</button></div></header>
+<main id="ic" aria-live="off"><p>Yükleniyor…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+"use strict";
+(function () {
+  const $ = s => document.querySelector(s), ic = $("#ic");
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+  const say = n => (+n || 0).toLocaleString("tr-TR", { maximumFractionDigits: 3 });
+  const kucuk = s => String(s || "").toLocaleLowerCase("tr-TR").replace(/[ıçğöşüâî]/g, c => ({ "ı": "i", "ç": "c", "ğ": "g", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i" })[c]);
+  const gn = t => new Date(+String(t).slice(0, 4), +String(t).slice(5, 7) - 1, +String(t).slice(8, 10));
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const ekle = (t, n) => { const d = gn(t); d.setDate(d.getDate() + n); return iso(d); };
+  const tr = t => /^\d{4}-\d\d-\d\d/.test(t || "") ? t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice(0, 4) : "—";
+  const uzun = t => gn(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+  const gunFark = (a, b) => Math.round((gn(b) - gn(a)) / 864e5);
+  // storageKey ayrı: aynı bilgisayarda programın kendi girişiyle karışmasın
+  const sb = window.supabase && window.supabase.createClient("https://zhxtojsjvmwozyggdscw.supabase.co", "sb_publishable_dfouaK3GykJsWHGxOBWKyQ_tPcPfe5b", { auth: { storageKey: "tp-sef-oturum", lock: async (ad, sure, fn) => await fn() } });
+  let H = null, sayfa = "ozet", ara = "", okunuyor = false;
+
+  /* ---------- hesaplar (programdaki kuralların aynısı) ---------- */
+  function hazirla(v) {
+    const b = v.bugun, P = new Map(v.personel.map(p => [p.id, p]));
+    const kisi = l => l.map(x => Object.assign({}, x, { k: P.get(x.p) })).filter(x => x.k);
+    const izin = kisi(v.izinler).sort((x, y) => String(x.bas).localeCompare(String(y.bas)));
+    const g = gn(b).getDay(), cmt = ekle(b, g === 0 ? -1 : 6 - g), paz = ekle(cmt, 1);
+    const mesai = kisi(v.mesai), hs = mesai.filter(x => (x.tarih === cmt || x.tarih === paz) && (x.durum === "plan" || x.durum === "geldi"));
+    const asg = v.depo_asgari == null || v.depo_asgari === "" ? 5 : +v.depo_asgari, ozel = v.depo_min || {};
+    const stok = v.stok.map(s => { const o = ozel[s.kod + "|" + s.ad]; return Object.assign({}, s, { min: o != null ? +o : asg > 0 && +s.tepe > asg ? asg : null }); });
+    const kalan = k => Math.max(0, (+k.giden || 0) - (+k.gelen || 0) - (+k.eksik || 0));
+    const terzi = v.terzi.urun.map(u => {
+      const adet = Object.values(u.stok).reduce((t, n) => t + (+n || 0), 0);
+      const eksik = (u.bedenler || []).reduce((t, x) => t + Math.max(0, Math.ceil((+(u.kisi || {})[x] || 0) * (+u.katsayi || 0) - 1e-9) - (+u.stok[x] || 0)), 0);
+      return { ad: u.ad, adet, eksik };
+    });
+    return { v, b, cmt, paz, izin, izinde: izin.filter(x => x.bas <= b && x.don > b), gelecek: izin.filter(x => x.bas > b), mesai, hs, stok,
+      azalan: stok.filter(s => s.min != null && s.n <= s.min).sort((x, y) => x.n - y.n || x.ad.localeCompare(y.ad, "tr")),
+      emanet: v.emanet.map(e => ({ birim: e.birim, tarih: e.tarih, l: e.kalemler.map(k => ({ ad: k.ad, n: kalan(k) })).filter(k => k.n > 0) })).filter(e => e.l.length).sort((x, y) => String(y.tarih || "").localeCompare(String(x.tarih || ""))),
+      tamir: v.tamir.map(t => Object.assign({}, t, { et: t.harf ? t.harf + "-" + String(t.no).padStart(3, "0") : "T-" + String(t.no).padStart(4, "0") })).sort((x, y) => String(x.tarih || "").localeCompare(String(y.tarih || ""))),
+      terzi, terziEksik: terzi.filter(u => u.eksik).sort((x, y) => y.eksik - x.eksik) };
+  }
+  const bina = k => (k.bina || "").trim().toLocaleUpperCase("tr-TR") || "DİĞER";
+  const grupla = (l, f) => { const m = new Map(); l.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((x, y) => x[0].localeCompare(y[0], "tr")); };
+  const turAd = t => { t = String(t || "").toLocaleLowerCase("tr-TR"); return t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1); };
+  const mik = x => say(x.n) + (x.birim ? " " + x.birim : "");
+  const emYaz = e => e.l.map(k => say(k.n) + " " + k.ad).join(", ");
+
+  /* ---------- özet ekranı ---------- */
+  function ozet() {
+    const h = H, sayi = (s, n, ad, uyar) => '<button class="sayi' + (uyar && n ? " uyar" : "") + '" data-s="' + s + '"><b>' + say(n) + "</b><span>" + ad + "</span></button>";
+    const kutu = (bas, s, l, bos) => '<section class="kutu"><h2>' + bas + '<button data-s="' + s + '" aria-label="' + bas + ', tümü">Tümü</button></h2>' + (l.length ? l.slice(0, 6).map(x => '<div class="s"><span>' + esc(x[0]) + "</span><span>" + esc(x[1]) + "</span></div>").join("") : '<div class="bos">' + bos + "</div>") + "</section>";
+    return '<div class="sayilar">' + sayi("personel", h.v.personel.length, "Personel") + sayi("izin", h.izinde.length, "Bugün izinde") + sayi("azalan", h.azalan.length, "Azalan malzeme", true) + sayi("tamir", h.tamir.length, "Atölyede tamirde") + sayi("emanet", h.emanet.length, "Dışarıdaki emanet") + "</div>" +
+      '<div class="kutular">' +
+      kutu("Bugün izinde olanlar", "izin", h.izinde.map(x => [x.k.ad, turAd(x.tur) + ", dönüş " + tr(x.don)]), "Bugün izinli yok.") +
+      kutu("Yaklaşan izinler", "izin", h.gelecek.map(x => [x.k.ad, tr(x.bas) + ", " + say(x.gun) + " gün"]), "Yaklaşan izin yok.") +
+      kutu("Hafta sonu mesaisi (" + tr(h.cmt).slice(0, 5) + " - " + tr(h.paz).slice(0, 5) + ")", "mesai", grupla([...new Map(h.hs.map(x => [x.p, x])).values()], x => bina(x.k)).map(x => [x[0], x[1] + " kişi"]), "Planlı mesai yok.") +
+      kutu("Depodan son çıkanlar", "cikis", h.v.cikis.map(x => [x.ad + ", " + mik(x), (x.tesis || "—") + ", " + tr(x.tarih).slice(0, 5)]), "Henüz çıkış yok.") +
+      kutu("Azalan malzemeler", "azalan", h.azalan.map(x => [x.ad, mik(x) + " kaldı"]), "Azalan malzeme yok.") +
+      kutu("Atölyede tamirde olanlar", "tamir", h.tamir.map(x => [x.et + " " + (x.cins || ""), turAd(x.durum) + (x.tarih ? ", " + gunFark(x.tarih, h.b) + " gün" : "")]), "Tamirde malzeme yok.") +
+      kutu("Dışarıdaki emanetler", "emanet", h.emanet.map(x => [x.birim || "—", emYaz(x)]), "Hepsi depoda.") +
+      kutu("Son imalatlar", "imalat", h.v.imalat.map(x => [x.urunler.map(u => u.ad + " (" + say(u.adet) + ")").join(", ") || x.no, tr(x.tarih)]), "Henüz imalat kaydı yok.") +
+      kutu("Terzihane", "terzi", [["Bu hafta verilen", say(h.v.terzi.hafta) + " adet"], ["Bu ay verilen", say(h.v.terzi.ay) + " adet"], ["Elde olan", say(h.terzi.reduce((t, u) => t + u.adet, 0)) + " adet"], ["Eksiği olan ürün", say(h.terziEksik.length)]], "") + "</div>";
+  }
+
+  /* ---------- ayrıntı listeleri: [başlık, sütunlar, satırlar, sağa yaslı sütunlar] ---------- */
+  const L = {
+    personel: ["Personel", ["Ad soyad", "Atölye", "Görev", "Kadro", "Bugün"], h => h.v.personel.slice().sort((x, y) => String(x.ad).localeCompare(String(y.ad), "tr")).map(p => { const i = h.izinde.find(x => x.p === p.id); return [p.ad, bina(p), p.gorev, p.sirket, i ? "İzinde (" + turAd(i.tur) + ")" : ""]; })],
+    izin: ["İzinler", ["Ad soyad", "Atölye", "İzin türü", "Başlangıç", "İşbaşı", "Gün", "Durum"], h => h.izinde.concat(h.gelecek, h.izin.filter(x => x.don <= h.b).reverse()).map(x => [x.k.ad, bina(x.k), turAd(x.tur), tr(x.bas), tr(x.don), say(x.gun), x.bas > h.b ? "Bekliyor" : x.don > h.b ? "İzinde" : "Döndü"]), [5]],
+    mesai: ["Puantaj", ["Tarih", "Ad soyad", "Atölye", "Durum", "Saat", "Gece"], h => h.mesai.slice().sort((x, y) => String(y.tarih).localeCompare(String(x.tarih)) || String(x.k.ad).localeCompare(String(y.k.ad), "tr")).map(x => [tr(x.tarih), x.k.ad, bina(x.k), ({ plan: "Planlı", geldi: "Geldi", gelmedi: "Gelmedi", gece: "Gece" })[x.durum] || x.durum, +x.saat ? say(x.saat) : "", +x.gece ? say(x.gece) : ""]), [4, 5]],
+    stok: ["Depo stok", ["Malzeme", "Yeri", "Stok"], h => h.stok.map(x => [x.ad, x.yer, mik(x)]), [2]],
+    azalan: ["Azalan malzemeler", ["Malzeme", "Yeri", "Asgari", "Kalan"], h => h.azalan.map(x => [x.ad, x.yer, say(x.min), mik(x)]), [2, 3]],
+    cikis: ["Depodan çıkanlar", ["Tarih", "Malzeme", "Gittiği yer", "Miktar"], h => h.v.cikis.map(x => [tr(x.tarih), x.ad, x.tesis, mik(x)]), [3]],
+    tamir: ["Tamir takip", ["Etiket", "Cihaz", "Tesis", "Arıza", "Durum", "Geliş", "Gün"], h => h.tamir.map(x => [x.et, [x.cins, x.marka].filter(Boolean).join(" "), x.tesis, x.ariza, turAd(x.durum), tr(x.tarih), x.tarih ? gunFark(x.tarih, h.b) : ""]), [6]],
+    emanet: ["Emanet", ["Gittiği gün", "Nereye", "Dışarıda olan", "Gün"], h => h.emanet.map(x => [tr(x.tarih), x.birim, emYaz(x), x.tarih ? gunFark(x.tarih, h.b) : ""]), [3]],
+    imalat: ["İmalat", ["Tarih", "No", "Atölye", "Ürün", "Üretilen", "Teslim edilen"], h => h.v.imalat.flatMap(i => i.urunler.map(u => [tr(i.tarih), i.no, i.atolye, u.ad, say(u.adet), say(u.teslim)])), [4, 5]],
+    terzi: ["Terzihane", ["Ürün", "Bu ay verilen", "Elde olan", "Eksik"], h => { const c = new Map(h.v.terzi.cok.map(x => [x.ad, x.n])); return h.terzi.map(u => [u.ad, say(c.get(u.ad)), say(u.adet), u.eksik ? say(u.eksik) : ""]); }, [1, 2, 3]]
+  };
+  function liste() {
+    const t = L[sayfa], a = kucuk(ara.trim()), l = t[2](H).filter(r => !a || kucuk(r.join(" ")).includes(a)), sag = t[3] || [];
+    const c = i => sag.includes(i) ? ' class="n"' : "";
+    return '<p style="margin:0 0 6px;color:#4b5d70">' + l.length + " satır</p>" + (l.length ? '<div class="tablo"><table><thead><tr>' + t[1].map((x, i) => "<th" + c(i) + ">" + x + "</th>").join("") + "</tr></thead><tbody>" + l.map(r => "<tr>" + r.map((x, i) => "<td" + c(i) + ">" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="bos">Kayıt yok.</div>');
+  }
+  function ciz() {
+    if (!H) return;
+    const y = window.scrollY;
+    ic.innerHTML = '<div id="uyari"></div><nav aria-label="Bölümler">' + [["ozet", "Özet"]].concat(Object.keys(L).map(k => [k, L[k][0]])).map(x => '<button data-s="' + x[0] + '"' + (x[0] === sayfa ? ' aria-current="page"' : "") + ">" + x[1] + "</button>").join("") + "</nav>" +
+      (sayfa === "ozet" ? ozet() : '<section class="kutu"><div class="arasi"><h2 style="margin:0">' + L[sayfa][0] + '</h2><input id="ara" type="search" placeholder="Listede ara" aria-label="Listede ara" value="' + esc(ara) + '"></div><div id="lis">' + liste() + "</div></section>");
+    ic.querySelectorAll("[data-s]").forEach(x => x.onclick = () => { sayfa = x.dataset.s; ara = ""; ciz(); window.scrollTo(0, 0); });
+    const i = $("#ara"); if (i) i.oninput = () => { ara = i.value; $("#lis").innerHTML = liste(); };
+    window.scrollTo(0, y);
+  }
+
+  /* ---------- giriş ve yenileme ---------- */
+  function giris(hata) {
+    H = null; $("#ust").hidden = true; $("#zaman").textContent = "";
+    ic.innerHTML = '<form class="kutu giris" id="gf"><h2>Giriş</h2><label for="gk">Kullanıcı adı</label><input id="gk" autocomplete="username" required><label for="gs">Şifre</label><input id="gs" type="password" autocomplete="current-password" required><p class="hata" id="gh" role="alert">' + esc(hata || "") + '</p><button type="submit">Giriş yap</button><p style="color:#4b5d70;font-size:13px">Bir kez girince bu bilgisayar hatırlar.</p></form>';
+    $("#gk").focus();
+    $("#gf").onsubmit = async e => {
+      e.preventDefault(); const b = $("#gf button"); b.disabled = true; $("#gh").textContent = "";
+      const ad = kucuk($("#gk").value.trim());
+      try {
+        const { error } = await sb.auth.signInWithPassword({ email: ad.includes("@") ? ad : ad + "@teknikpanel.app", password: $("#gs").value });
+        if (error) throw new Error(/invalid/i.test(error.message) ? "Kullanıcı adı ya da şifre yanlış." : error.message);
+        await oku();
+      } catch (x) { const g = $("#gh"); if (g) g.textContent = x.message; b.disabled = false; }
+    };
+  }
+  async function cikis(hata) { try { await sb.auth.signOut({ scope: "local" }); } catch (e) {} giris(hata); }
+  async function oku() {
+    if (okunuyor) return; okunuyor = true;
+    try {
+      const { data } = await sb.auth.getSession();
+      if (!data || !data.session) return giris();
+      const r = await sb.rpc("sef_ozet");
+      if (r.error && /SEF_YETKI_YOK/.test(r.error.message)) return cikis("Bu kullanıcı şef özetini göremez.");
+      if (r.error) throw new Error(r.error.message);
+      const yazi = document.activeElement && document.activeElement.id === "ara";
+      H = hazirla(r.data); $("#ust").hidden = false;
+      $("#zaman").textContent = uzun(H.b) + ", saat " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + " itibarıyla";
+      if (yazi && $("#lis")) { $("#lis").innerHTML = liste(); $("#uyari").innerHTML = ""; } else ciz();
+    } catch (e) {
+      if (H) $("#uyari").innerHTML = '<div class="uyari" role="alert">Yenilenemedi, ekrandaki bilgi eski olabilir. İnternet bağlantısını kontrol et.</div>';
+      else { ic.innerHTML = '<div class="uyari" role="alert">Bilgi alınamadı: ' + esc(e.message) + '</div><button id="tek">Tekrar dene</button>'; $("#tek").onclick = oku; }
+    } finally { okunuyor = false; }
+  }
+  $("#yenile").onclick = oku;
+  $("#cik").onclick = () => { if (confirm("Çıkış yapılsın mı? Tekrar girmek için şifre gerekir.")) cikis(); };
+  if (!sb) { ic.innerHTML = '<div class="uyari">İnternete bağlanılamadı. Sayfayı yenile.</div>'; return; }
+  oku();
+  setInterval(() => { if (H && !document.hidden) oku(); }, 300000);
+  document.addEventListener("visibilitychange", () => { if (H && !document.hidden) oku(); });
+
+  // Yeni sürüm yüklenince (surum.txt değişince) sayfa kendini yeniler
+  let ilk = null;
+  async function surum() { try { const t = (await (await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" })).text()).trim(); if (ilk === null) ilk = t; else if (t && t !== ilk && H) location.reload(); } catch (e) {} }
+  surum(); setInterval(surum, 120000);
+  if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+})();
+</script>
+</body>
+</html>
