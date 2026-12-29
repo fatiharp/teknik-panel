@@ -751,14 +751,16 @@ function dpTeslimPencere(u) {
     if (!f.tesis.value.trim()) { bildir("Birimi yaz.", true); return; }
     if (!(adet >= 1) || adet > u.kalan) { bildir("Adet 1 ile " + u.kalan + " arasında olmalı.", true); return; }
     if (bak) {
-      try { formOnizle("", teslimEt, { ham: await xlOnizleBelge([await dpTutanakBlob({ tutanak_no: "(kaydedince verilir)", tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u)]), yaz: "", kaydet: "Teslim et + tutanak" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
+      try { formOnizle("", teslimEt, { ham: await xlOnizleBelge([await dpTutanakBlob({ tutanak_no: "(kaydedince verilir)", tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u)]), yaz: "Teslim et ve yazdır", kaydet: "Teslim et + tutanak" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
       return;
     }
     const { data, error } = await sbClient().rpc("teslim_kaydet", { p_urun_id: u.id, p_tesis: f.tesis.value.trim(), p_adet: adet, p_tarih: f.tarih.value || bugun(), p_eden: f.eden.value.trim(), p_alan: f.alan.value.trim(), p_aciklama: f.ack.value.trim() });
     if (error) { bildir("Kaydedilemedi: " + error.message, true); return; }
     pencereKapat(); bildir("Teslim kaydedildi: " + data);
     if (typeof xlPlan === "function") xlPlan("imalat");
-    await dpTutanakExcel({ tutanak_no: data, tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u);
+    const tt = { tutanak_no: data, tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() };
+    await dpTutanakExcel(tt, u);
+    if (yaz) { try { hamYazdir("TESLİM TUTANAĞI " + data + " - " + tt.tesis, await xlOnizleBelge([await dpTutanakBlob(tt, u)])); } catch (e) { bildir("Teslim kaydedildi ama yazdırılamadı: " + e.message, true); } }
     depoCiz();
   };
   $("#dtTamam").onclick = () => teslimEt(false, true);

@@ -519,7 +519,7 @@ async function xlSayfaHtml(blob) {
 }
 async function xlOnizleBelge(bloblar) {
   const s = []; for (const b of bloblar) s.push(await xlSayfaHtml(b));
-  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>body{margin:0;background:#fff;color:#000}.a4{padding:8mm;box-sizing:border-box;min-height:297mm}.a4+.a4{border-top:14px solid #44525f}table{border-collapse:collapse;table-layout:fixed}td{padding:0 3px;line-height:1.2}</style></head><body>' + s.join("") + "</body></html>";
+  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;background:#fff;color:#000}.a4{padding:8mm;box-sizing:border-box;min-height:297mm}.a4+.a4{border-top:14px solid #44525f}table{border-collapse:collapse;table-layout:fixed}td{padding:0 3px;line-height:1.2}</style></head><body>' + s.join("") + "</body></html>";
 }
 // secenek: { ham: tam HTML belge, yaz: ana düğmenin yazısı ("" = düğme yok), kaydet: Kaydet düğmesinin yazısı, yazdir: dosya adı (verilirse "🖨 Yazdır" düğmesi çıkar; kaydetmeden, görünen formu yazdırır) }
 const FO_BAS_STIL = "@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.a4{min-height:0!important;border:0!important}.a4+.a4{break-before:page}}";
@@ -545,6 +545,13 @@ function formOnizle(govde, kaydetF, secenek) {
   k.querySelector("#foKaydet").onclick = () => { kapat(); kaydetF(false); };
   if (o.yaz) k.querySelector("#foYaz").onclick = () => { kapat(); kaydetF(true); };
   k.querySelector(o.yaz ? "#foYaz" : "#foKaydet").focus();
+}
+/* Tam HTML belgeyi (xlOnizleBelge çıktısı) ekranda göstermeden yazdırır */
+function hamYazdir(ad, ham) {
+  const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(fr);
+  const w = fr.contentWindow, eb = document.title; let bitti = false; const temizle = () => { if (bitti) return; bitti = true; document.title = eb; setTimeout(() => fr.remove(), 500); };
+  w.document.open(); w.document.write(ham.replace("</style>", () => FO_BAS_STIL + "</style>")); w.document.close();
+  document.title = ad; w.onafterprint = temizle; setTimeout(() => { w.focus(); w.print(); setTimeout(temizle, 60000); }, 300);
 }
 function tgYazdir(ad, govde, dikey) {
   const css = "@page{size:A4 " + (dikey ? "portrait" : "landscape") + ";margin:10mm}body{font-family:Arial,sans-serif;color:#111;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}table{page-break-inside:auto}tr{page-break-inside:avoid}thead{display:table-header-group}" +
