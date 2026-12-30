@@ -45,7 +45,7 @@ async function mrYaz(satirlar, mesaj) {
   $("#mrKaydet").disabled = true;
   try { await dpSorgu(sbClient().from("depo_hareket").insert(satirlar).select("id")); }
   catch (e) { bildir("Kaydedilemedi: " + e.message, true); $("#mrKaydet").disabled = false; return; }
-  pencereKapat(); bildir(mesaj); mrDepoCiz();
+  pencereKapat(); bildir(mesaj); if (typeof xlPlan === "function") xlPlan("marangoz"); mrDepoCiz();
 }
 const MR_SIL = '<button type="button" class="kucuk tehlike" data-sil title="Satırı çıkar">✕</button>';
 function mrGiris(l) {
@@ -111,7 +111,7 @@ async function mrKalem(s) {
     if (+s.stok - +x.miktar < -1e-9) return bildir("Silinemez: bu malzemenin bir kısmı kullanılmış. Kalanı yukarıdan düzelt.", true);
     if (!confirm(dpTarih(x.tarih) + " · " + dpTurAd(x.tur) + " · " + dpSayi(x.miktar) + " " + (x.birim || "") + "\n\nBu kayıt silinsin mi? Geri alınamaz.")) return;
     b.disabled = true;
-    try { if (!(await dpSorgu(sbClient().from("depo_hareket").delete().eq("id", x.id).select("id"))).length) throw new Error("kayıt bulunamadı"); pencereKapat(); bildir("Kayıt silindi."); mrDepoCiz(); }
+    try { if (!(await dpSorgu(sbClient().from("depo_hareket").delete().eq("id", x.id).select("id"))).length) throw new Error("kayıt bulunamadı"); pencereKapat(); bildir("Kayıt silindi."); if (typeof xlPlan === "function") xlPlan("marangoz"); mrDepoCiz(); }
     catch (e) { bildir("Silinemedi: " + e.message, true); b.disabled = false; }
   });
 }

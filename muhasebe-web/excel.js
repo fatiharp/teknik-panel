@@ -398,8 +398,9 @@ function xlTerzi(urunler, stok, cikis, c) {
 const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat", tutanak: "tutanak", marangoz: "marangoz" };
 const xlZaman = {}; let xlSira = Promise.resolve();
 function xlAcik() { return !!DK.handle && atolyeMi(); }
-function xlCtx() { const b = bugun(); return { yil: +b.slice(0, 4), bugun: b, sef: sef("sefAdi") }; }
+function xlCtx() { const b = bugun(); return { yil: +b.slice(0, 4), bugun: b, sef: window.mrPanel ? DP_ATOLYE : sef("sefAdi") }; }   // iki bilgisayar da aynı dosyayı aynı başlıkla yazsın
 function xlPlan(kol) {
+  if (window.mrPanel) { if (DK.handle) { clearTimeout(xlZaman.mr); xlZaman.mr = setTimeout(mrExcel, 3000); } return; }   // marangoz sadece kendi dosyalarını yazar
   const ad = XL_KOL[kol]; if (!ad || !xlAcik()) return;
   clearTimeout(xlZaman[ad]); xlZaman[ad] = setTimeout(() => xlSiraya(ad).catch(e => bildir("Excel: " + e.message, true)), 3000);
 }
@@ -456,8 +457,20 @@ const XL_YAZ = {
     const [im, ur, te, h] = [await dpHepsi("imalat", "*", "id", true), await dpHepsi("urun", "*", "id", true), await dpHepsi("teslim", "*", "id", true), await dpRpcHepsi("imalat_malzeme")];
     return xlKaydet(xlImalat(im, ur, te, h, xlCtx()));
   },
+  is_tutanak: async () => {   // birime teslim tutanağı (YAPILAN İŞ TUTANAĞI): marangozun kestikleri de klasöre; eksik ya da değişmiş olan yazılır
+    const te = await dpHepsi("teslim", "*", "id", true); if (!te.length) return 0;
+    const [ur, im, mal] = [await dpHepsi("urun", "*", "id", true), await dpHepsi("imalat", "*", "id", true), await dpRpcHepsi("imalat_malzeme")]; let say = 0;
+    for (const t of te) {
+      const u = ur.find(x => x.id === t.urun_id); if (!u) continue;
+      const yol = "12-DEPO\\TESLİM TUTANAKLARI\\" + dpTutanakAd(t, u) + ".pdf", an = "__tp_xl_" + yol, iz = xlIz(JSON.stringify([t, u, im.find(m => m.id === u.imalat_id), mal.filter(m => m.imalat_id === u.imalat_id)]));
+      if (localStorage.getItem(an) === iz && await xlEski(yol)) continue;
+      await xlDosyaYaz(yol, await xlPdf(await dpTutanakIs(t, u))); try { localStorage.setItem(an, iz); } catch (e) {}
+      say++;
+    }
+    return say;
+  },
   marangoz: async () => {   // Marangozhane kendi deposunu kendi girer; bizim klasöre de Excel'i yazılır
-    const h = await dpRpcHepsi("marangoz_hareket"); if (!h.length) return 0;
+    const h = window.mrPanel ? await dpHepsi("depo_hareket", "id,urun_kodu,ad,birim,miktar,dolap_raf,tarih,tur,tesis,kisi,aciklama", "id", true) : await dpRpcHepsi("marangoz_hareket"); if (!h.length) return 0;
     const c = xlCtx(); return xlKaydet(Object.assign(xlDepo(h, () => null, c), { dosya: "12-DEPO\\MARANGOZ DEPO TAKİP " + c.yil + ".xlsx", baslik: "MARANGOZ DEPO TAKİP" }));
   },
   ic_talep: async () => {   // takip dosyası + bu yılın ve son 60 günün formları (talep başına bir dosya, ay klasöründe)
@@ -481,6 +494,29 @@ async function xlHepsi() {
   let say = 0; const hata = [];
   for (const ad of Object.keys(XL_YAZ)) { try { say += await xlSiraya(ad); } catch (e) { hata.push(e.message); } }
   if (hata.length) bildir("Excel: " + hata.join(" · "), true);
+  return say;
+}
+/* Marangozhane paneli klasöre bağlıysa kendi kayıtlarını kendisi yazar: deposu, imalat ve teslim tutanakları (12-DEPO ve 19-İMALAT) */
+async function mrExcel() {
+  const hata = []; let say = 0;
+  for (const ad of ["marangoz", "imalat", "is_tutanak"]) { try { say += await xlSiraya(ad); } catch (e) { hata.push(e.message); } }
+  if (hata.length) bildir("Kayıt duruyor ama Excel’e yazılamadı: " + hata.join(" · "), true);
+  return say;
+}
+/* MARANGOZHANE KAYITLARI KLASÖRE (2026-12-30, Fatih): marangozun bilgisayarı klasöre bağlı olmasa da açık olan atölye paneli
+   3 dakikada bir bakar, değişiklik varsa Excel, tutanak ve json yedeğini yazar. Panel kapalıyken girilenler açılışta yazılır. */
+let mrSonIz = "", mrZaman = 0, mrHataSon = "";
+function mrTakip() { if (!mrZaman) mrZaman = setInterval(mrKlasoreYaz, 180000); }
+async function mrKlasoreYaz() {
+  if (!DK.bulut || !xlAcik()) return 0;
+  let say = 0;
+  try {
+    const { data, error } = await sbClient().rpc("marangoz_iz"); if (error) throw new Error(error.message);
+    if (!data || data === mrSonIz) return 0;
+    for (const ad of ["marangoz", "imalat", "is_tutanak", "depo"]) say += await xlSiraya(ad);
+    if ((await imalatYedek())[1]) throw new Error("imalat yedeği yazılamadı");
+    mrSonIz = data; mrHataSon = "";
+  } catch (e) { if (e.message !== mrHataSon) { mrHataSon = e.message; bildir("Marangozhane kayıtları klasöre yazılamadı, yeniden denenecek: " + e.message, true); } }   // aynı hatayı 3 dakikada bir söyleme
   return say;
 }
 // Kaydın adı/tarihi değişince ya da kayıt silinince eski dosya kaldırılır ("… No 12.xlsx" / "… No 12.pdf")

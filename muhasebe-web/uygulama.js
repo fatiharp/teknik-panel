@@ -2091,6 +2091,7 @@ window.baslat = async function () {
     try { history.replaceState(null, "", location.pathname + location.search + "#ana"); } catch (e) { location.hash = "#ana"; }
     if (V.ayarlar && V.ayarlar.kilit && !kilitAcikMi()) kilitEkrani(); else git();
     if (DK.bulut && DK.handle) DK.fotoYukle(V).then(n => { if (n && /^#(cihaz|tamir)$/.test(location.hash) && $("#pencere").hidden) git(); }).catch(() => {});
+    if (DK.bulut && typeof mrTakip === "function") mrTakip();
     if (DK.bulut) setTimeout(() => kayitYedekle(false), 3000);   // ortak verideki tüm kayıtlar klasöre de (2-KAYITLAR)
   } catch (e) {
     $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + ' <button id="bTekrar">Tekrar dene</button></div>';
@@ -2099,6 +2100,12 @@ window.baslat = async function () {
 };
 // Kayıt yedeği (2026-12-22, Fatih: ortak verideki tüm bilgiler klasörde de olsun): her koleksiyon + depo hareketleri 2-KAYITLAR'a json
 let yedekleniyor = false;
+async function imalatYedek() {   // imalat ve marangoz deposu kayıtları 2-KAYITLAR'a
+  let say = 0, hata = 0;
+  for (const t of ["imalat", "urun", "teslim"]) { try { await DK.jsonYazYerel("imalat_" + t, JSON.stringify(await dpHepsi(t, "*", "id", true), null, 1), null); say++; } catch (e) { hata++; } }
+  if (typeof dpRpcHepsi === "function") for (const [t, f] of [["imalat_malzeme", "imalat_malzeme"], ["marangoz_depo", "marangoz_hareket"]]) { try { await DK.jsonYazYerel(t, JSON.stringify(await dpRpcHepsi(f), null, 1), null); say++; } catch (e) { hata++; } }
+  return [say, hata];
+}
 async function kayitYedekle(elle) {
   if (yedekleniyor || !DK.bulut || !DK.handle) { if (elle && !DK.handle) bildir("Kayıt klasörü seçili değil.", true); return; }
   yedekleniyor = true;
@@ -2109,8 +2116,7 @@ async function kayitYedekle(elle) {
       try { await DK.jsonYazYerel(ad, JSON.stringify(V[ad], null, 1), null); say++; } catch (e) { hata++; }
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
-    if (atolyeMi() && typeof dpHepsi === "function") for (const t of ["imalat", "urun", "teslim"]) { try { await DK.jsonYazYerel("imalat_" + t, JSON.stringify(await dpHepsi(t, "*", "id", true), null, 1), null); say++; } catch (e) { hata++; } }   // imalat kayıtları da klasöre
-    if (atolyeMi() && typeof dpRpcHepsi === "function") for (const [t, f] of [["imalat_malzeme", "imalat_malzeme"], ["marangoz_depo", "marangoz_hareket"]]) { try { await DK.jsonYazYerel(t, JSON.stringify(await dpRpcHepsi(f), null, 1), null); say++; } catch (e) { hata++; } }
+    if (atolyeMi() && typeof dpHepsi === "function") { const [s, h] = await imalatYedek(); say += s; hata += h; }
     try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (/^Yazılamadı/.test(e.message)) bildir("Terzihane: " + e.message, true); else if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
     let xs = 0; if (typeof xlHepsi === "function") xs = await xlHepsi();
     if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (xs ? ", " + xs + " Excel / PDF" : "") + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);

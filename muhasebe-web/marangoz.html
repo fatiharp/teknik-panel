@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" href="formlar/tp-favicon.png">
 </head>
 <body class="yeni">
-<!-- Marangozhane'nin kendi giriş sayfası (2026-12-30): klasör seçtirmez. İmalat ana programla ortak (depo.js), kendi deposu ayrı (marangoz.js). -->
+<!-- Marangozhane'nin kendi giriş sayfası (2026-12-30): klasör bağlanırsa Excel ve tutanaklar oraya da yazılır. İmalat ana programla ortak (depo.js), kendi deposu ayrı (marangoz.js). -->
 <aside id="yan">
   <div class="logo"><img class="logo-ibb" src="formlar/logo_ibb.png" alt="İstanbul Büyükşehir Belediyesi"><span class="logo-m">🪚</span><div><b>MARANGOZHANE</b><small>İmalat ve depo</small></div></div>
   <nav id="menu">
@@ -18,7 +18,7 @@
     <a href="#depo" data-sayfa="depo">📦 Bizim depo</a>
     <a href="#atolye" data-sayfa="atolye">🏭 Atölye deposu</a>
   </nav>
-  <div id="durum"><a href="#" id="mrCikis" style="color:inherit">Çıkış yap</a></div>
+  <div id="durum"><a href="#" id="mrKlasor" style="color:inherit;display:block;margin-bottom:8px">📁 Klasör bağla</a><a href="#" id="mrCikis" style="color:inherit">Çıkış yap</a></div>
 </aside>
 <main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>
 <div id="pencere" hidden><div id="pencereKutu"></div></div>
@@ -64,6 +64,31 @@
     localStorage.removeItem("tp-marangoz-oturum"); SB_SEF = null; git();
   };
   git();
+  // ORTAK\ATÖLYELER klasörü: bir kez seçilir, sonraki açılışlarda hatırlanır (sadece 12-DEPO ve 19-İMALAT kullanılır)
+  const kb = document.getElementById("mrKlasor"), RW = { mode: "readwrite" }; let kayitli = null;
+  const depo = (kip, is) => new Promise((ok, red) => { const r = indexedDB.open("marangozFS", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onerror = () => red(r.error); r.onsuccess = () => { const q = is(r.result.transaction("h", kip).objectStore("h")); q.onsuccess = () => ok(q.result); q.onerror = () => red(q.error); }; });
+  const kbYaz = () => { kb.textContent = DK.handle ? "📁 Klasöre bağlı" : kayitli ? "⚠ Klasör izni ver" : "📁 Klasör bağla"; kb.style.fontWeight = DK.handle ? "" : "bold"; };
+  const bagla = h => { DK.handle = h; kbYaz(); const dene = () => SB_SEF ? mrExcel() : setTimeout(dene, 5000); dene(); };   // giriş yapılınca eksikler yazılır
+  async function kokBul(h) {   // ORTAK seçilirse içindeki ATÖLYELER alınır
+    try { h = await h.getDirectoryHandle("ATÖLYELER"); } catch (e) {}
+    await h.getDirectoryHandle("12-DEPO"); await h.getDirectoryHandle("19-İMALAT"); return h;
+  }
+  kb.onclick = async e => {
+    e.preventDefault();
+    if (!window.showDirectoryPicker) return bildir("Bu tarayıcı klasöre yazamaz. Chrome ile aç.", true);
+    try {
+      if (kayitli && !DK.handle) { if ((await kayitli.requestPermission(RW)) === "granted") { bagla(kayitli); bildir("Klasör bağlandı."); } return; }
+      if (DK.handle && !confirm("Klasör bağlı. Başka klasör seçilsin mi?")) return;
+      const s = await window.showDirectoryPicker({ mode: "readwrite", id: "marangoz" });
+      let h; try { h = await kokBul(s); } catch (x) { return bildir("Yanlış klasör. ORTAK içindeki ATÖLYELER klasörünü seç.", true); }
+      if ((await h.requestPermission(RW)) !== "granted") return;
+      await depo("readwrite", d => d.put(h, "kok")); kayitli = h; bagla(h); bildir("Klasör bağlandı.");
+    } catch (x) { if (x.name !== "AbortError") bildir("Klasör bağlanamadı: " + x.message, true); }
+  };
+  (async () => {
+    try { kayitli = await depo("readonly", d => d.get("kok")) || null; if (kayitli && (await kayitli.queryPermission(RW)) === "granted") bagla(kayitli); } catch (e) {}
+    kbYaz();
+  })();
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   // Yeni sürüm yüklenince (surum.txt değişince) sayfayı yenile; açık pencere varsa bekle
   let ilk = null;
