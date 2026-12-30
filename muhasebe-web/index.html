@@ -21,10 +21,11 @@
 </head>
 <body>
 <aside id="yan">
-  <div class="logo"><span class="logo-m">TP</span><div><b>TEKNİK PANEL</b><small>Avrupa Bakım Şefliği</small></div></div>
+  <div class="logo"><img class="logo-ibb" src="formlar/logo_ibb.png" alt="İstanbul Büyükşehir Belediyesi"><span class="logo-m">TP</span><div><b>TEKNİK PANEL</b><small>Avrupa Bakım Şefliği</small></div></div>
   <nav id="menu">
     <div class="mgrup">Genel</div>
     <a href="#ana" data-sayfa="ana">🏠 Ana Sayfa / İzinler</a>
+    <a href="#izinler" data-sayfa="izinler" id="menuIzin" hidden>🌴 İzinler</a>
     <div class="mgrup">Personel</div>
     <a href="#personel" data-sayfa="personel">👥 Personel</a>
     <a href="#mesai" data-sayfa="mesai">⏱ Mesai</a>
@@ -79,6 +80,7 @@
 <script src="terzi.js"></script>
 <script src="excel.js"></script>
 <script src="puantaj.js"></script>
+<script src="gorunum.js"></script>
 <script>
 (function () {
   const kapi = document.getElementById("kapi"), icerik = document.getElementById("kapiIcerik"), hataEl = document.getElementById("kapiHata");
@@ -182,7 +184,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-29f";
+  const SURUM = "2026-12-30a";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

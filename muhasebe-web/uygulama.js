@@ -72,6 +72,7 @@ function sefBaslikYaz() {
   const tm = document.getElementById("menuTamir"); if (tm) tm.hidden = !(atl || (V.tamir && V.tamir.length));
   const tz = document.getElementById("menuTerzi"); if (tz) tz.hidden = !atl;
   const un = document.getElementById("menuUniforma"); if (un) un.hidden = !(atl || (V.uniforma && V.uniforma.length));
+  if (typeof grUygula === "function") grUygula();   // atölyenin yeni görünümü (gorunum.js)
 }
 function tarihNesne(s) { if (!s) return null; const p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
 function tarihMetin(d) { return d.getFullYear() + "-" + iki(d.getMonth() + 1) + "-" + iki(d.getDate()); }
@@ -170,10 +171,11 @@ function git() {
   $$("#menu a").forEach(a => a.classList.toggle("secili", a.dataset.sayfa === ad));
   try { f(); } catch (e) { $("#icerik").innerHTML = '<div class="kutu eksi">Hata: ' + esc(e.message) + "</div>"; console.error(e); }
 }
-window.addEventListener("hashchange", git);
+window.addEventListener("hashchange", () => { if (typeof grGec === "function") grGec(git); else git(); });
 
 // Ana Sayfa + İzinler tek sayfada: üstteki özet kutular
 function izinKartlari() {
+  if (atolyeMi() && typeof grKartlar === "function") return grAnaMi() ? grKartlar() : "";   // İzinler sayfasında sadece liste
   const b = bugun(), hafta = gunEkle(b, 7), iki_hafta = gunEkle(b, 14);
   const aktif = V.personel.filter(p => p.aktif).length;
   const izinde = V.izinler.filter(i => i.baslangic <= b && i.isBasi > b).length;
@@ -478,7 +480,7 @@ function izinTablosu() {
 let izinSekme = "izinde", izinArama = "";
 // Ana sayfada emanet malzeme kutuları (26l, sadece atölye): dışarıda malzeme varsa görünür, tıklayınca Emanet açılır
 function anaEmanet() {
-  if (!atolyeMi() || typeof emKartlar !== "function") return "";
+  if (!atolyeMi() || typeof emKartlar !== "function" || (typeof grAnaMi === "function" && !grAnaMi())) return "";
   const k = emKartlar(emUrunDurum());
   return k ? '<a href="#emanet" class="ana-emanet" title="Emanet sayfasını aç"><h2>🎪 Emanet malzemeler</h2>' + k + "</a>" : "";
 }

@@ -81,7 +81,7 @@ async function tzAna() {
 /* ---------- programın ana sayfasında terzihane özeti (26n, sadece atölye): izin listesi çizilir, özet arkadan gelir ---------- */
 let anaTzHtml = "", anaTzZaman = 0, anaTzIs = null;
 function anaTerzi() {
-  if (!atolyeMi()) return "";
+  if (!atolyeMi() || (typeof grAnaMi === "function" && !grAnaMi())) return "";
   setTimeout(anaTerziDoldur, 0);
   return '<div id="anaTerzi" class="ana-terzi"><h2>🧵 Terzihane özeti</h2><div id="anaTzG">' + (anaTzHtml || '<div class="not">Yükleniyor…</div>') + "</div></div>";
 }

@@ -460,11 +460,11 @@ async function raporYazdir(r) {
   isler.forEach(i => { const f = i.fotolar[i.foto || 0]; if (f) gerekli.add(f); });
   // Fotoğraflar ve logolar küçültülüp sayfaya gömülür (PDF çizimi için şart)
   const url = {}; for (const y of gerekli) url[y] = await sahaGomuluFoto(y);
-  const logoVeri = {}; for (const l of ["logo_sosyal_tesisler.jpg", "logo_ibb.png"]) logoVeri[l] = await sahaGomuluLogo(l);
+  const logoVeri = {}; for (const l of ["logo_sosyal_tesisler_yeni.png", "logo_ibb.png"]) logoVeri[l] = await sahaGomuluLogo(l);
   const img = (y, st) => url[y] ? '<img src="' + url[y] + '"' + (st ? ' style="' + st + '"' : "") + ">" : '<div class="yok"></div>';
   const tr = d => { const p = (d || "").split("-"); return p.length === 3 ? p[2] + " / " + p[1] + " / " + p[0] : ""; };
   const logo = ad => logoVeri[ad] || new URL("formlar/" + ad, location.href).href;
-  const ust = '<div class="ust"><img src="' + logo("logo_sosyal_tesisler.jpg") + '"><div class="ortabaslik"><div class="b1">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ</div><div class="b2">İŞLETMELER MÜDÜRLÜĞÜ &nbsp;|&nbsp; ' + esc(trBuyuk(r.birim || sef("sefAdi"))) + '</div><div class="b3">HAFTALIK SAHA RAPORU</div></div><img src="' + logo("logo_ibb.png") + '" style="height:24mm"></div>';
+  const ust = '<div class="ust"><img src="' + logo("logo_sosyal_tesisler_yeni.png") + '"><div class="ortabaslik"><div class="b1">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ</div><div class="b2">İŞLETMELER MÜDÜRLÜĞÜ &nbsp;|&nbsp; ' + esc(trBuyuk(r.birim || sef("sefAdi"))) + '</div><div class="b3">HAFTALIK SAHA RAPORU</div></div><img src="' + logo("logo_ibb.png") + '" style="height:24mm"></div>';
   const alt = '<div class="alt">İstanbul Büyükşehir Belediyesi &nbsp;•&nbsp; İşletmeler Müdürlüğü &nbsp;•&nbsp; ' + esc(r.birim || sef("sefAdi")) + "</div>";
   const sayfa = ic => '<section class="sayfa">' + ust + '<div class="govde">' + ic + "</div>" + alt + "</section>";
   const bolum = b => '<div class="bolum">' + b + "</div>";
