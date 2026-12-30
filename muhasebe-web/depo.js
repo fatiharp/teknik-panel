@@ -655,8 +655,35 @@ async function dpHareket() {
 /* ---------- imalat ---------- */
 /* Tek liste (2026-12-30, Fatih: daha anlaşılır, daha basit): her ürün bir satır, durumu yanında; satıra tıklayınca ayrıntı. */
 let dpImAra = "", dpImBekleyen = false, dpImAcik = 0;
+/* İMALAT FOTOĞRAFLARI (2026-12-30, Fatih): sadece klasörde, 19-İMALAT\FOTOĞRAFLAR\"İML-0001 MASA - 1.jpg". Supabase'e gitmez;
+   hangi imalatın olduğu dosya adının başındaki numaradan bilinir. Klasöre bağlı olmayan bilgisayar göremez, ekleyemez. */
+const DI_FOTO = "19-İMALAT\\FOTOĞRAFLAR", diUrl = new Map();
+async function diFotoOku() {   // {imalat no: [dosya adları]}
+  const m = {}; if (!DK.handle) return m;
+  try { for await (const [ad, g] of (await DK.dizin(DI_FOTO)).entries()) { const n = /^(İML-\d+) .*\.jpg$/i.exec(ad); if (n && g.kind === "file") (m[n[1]] = m[n[1]] || []).push(ad); } } catch (e) {}
+  Object.values(m).forEach(l => l.sort((a, b) => a.localeCompare(b, "tr", { numeric: true })));
+  return m;
+}
+async function diFotoGoster(kap) {   // <img data-dif="dosya adı"> kutularını sırayla doldurur
+  for (const i of $$("img[data-dif]", kap)) {
+    const ad = i.dataset.dif;
+    try { if (!diUrl.has(ad)) diUrl.set(ad, URL.createObjectURL(await DK.dosyaBlob(DI_FOTO + "\\" + ad))); i.src = diUrl.get(ad); } catch (e) { i.remove(); }
+  }
+}
+async function diFotoYaz(no, urunAd, fotolar) {
+  const var_ = ((await diFotoOku())[no] || []).map(a => +(/ - (\d+)[^-]*\.jpg$/i.exec(a) || [])[1] || 0); let n = Math.max(0, ...var_);
+  for (const d of fotolar) {
+    const r = await DK.dosyaYazResp(DI_FOTO + "\\" + dosyaAdi(no + " " + urunAd).slice(0, 80).trim() + " - " + (++n) + ".jpg", await (await fetch(d)).blob(), false);
+    if (!r.ok) throw new Error((await r.json()).hata);
+  }
+}
+async function diFotoSec(dosyalar) {   // seçilen resimler → küçültülmüş JPEG
+  const l = [];
+  for (const f of dosyalar) { try { l.push(await sahaResimKucult(f, 1280, 0.8)); } catch (e) { bildir(f.name + ": resim açılamadı.", true); } }
+  return l;
+}
 async function dpImalat() {
-  const [imalatlar, urunler, teslimler] = await Promise.all([dpHepsi("imalat", "*", "id", false), dpHepsi("urun", "*", "id", false), dpHepsi("teslim", "*", "id", true)]);
+  const [imalatlar, urunler, teslimler, fotolar] = await Promise.all([dpHepsi("imalat", "*", "id", false), dpHepsi("urun", "*", "id", false), dpHepsi("teslim", "*", "id", true), diFotoOku()]);
   const l = urunler.map(u => { const t = teslimler.filter(x => x.urun_id === u.id); return Object.assign({}, u, { im: imalatlar.find(m => m.id === u.imalat_id) || {}, tes: t, kalan: u.adet - t.reduce((a, x) => a + +x.adet, 0) }); })
     .sort((a, b) => String(b.im.tarih || "").localeCompare(String(a.im.tarih || "")) || b.id - a.id);
   dpImUsta = [...new Set(imalatlar.map(m => (m.yapan || "").trim()).filter(Boolean))];
@@ -666,10 +693,10 @@ async function dpImalat() {
     : (u.kalan > 0 ? '<b style="color:#b45309">' + u.kalan + " adet depoda</b>" : '<b style="color:#1e7b34">✔ Teslim edildi</b>') + '<div class="not">' + esc([...new Set(u.tes.map(t => t.tesis))].join(", ")) + "</div>";
   const ciz = () => {
     const a = dpSade(dpImAra), g = l.filter(u => (!dpImBekleyen || u.kalan > 0) && (!a || dpSade([u.kod, u.ad, u.ozellik, u.im.no, u.im.yapan, u.im.atolye].concat(u.tes.map(t => t.tesis + " " + t.tutanak_no)).join(" ")).includes(a)));
-    $("#diT").innerHTML = g.map(u => '<tr data-di="' + u.id + '" style="cursor:pointer"><td>' + dpTarih(u.im.tarih) + "</td><td><b>" + esc(u.ad) + "</b>" + (u.ozellik ? " " + esc(u.ozellik) : "") + '<div class="not">' + esc([u.im.yapan, u.im.atolye].filter(Boolean).join(" · ")) + "</div></td><td>" + u.adet + "</td><td>" + durum(u) + '</td><td class="sag">' +
+    $("#diT").innerHTML = g.map(u => '<tr data-di="' + u.id + '" style="cursor:pointer"><td>' + dpTarih(u.im.tarih) + "</td><td>" + (fotolar[u.im.no] ? '<img data-dif="' + esc(fotolar[u.im.no][0]) + '" alt="" style="float:left;width:52px;height:52px;object-fit:cover;border-radius:8px;margin-right:10px;background:#e8eef5">' : "") + "<b>" + esc(u.ad) + "</b>" + (u.ozellik ? " " + esc(u.ozellik) : "") + '<div class="not">' + esc([u.im.yapan, u.im.atolye].filter(Boolean).join(" · ")) + "</div></td><td>" + u.adet + "</td><td>" + durum(u) + '</td><td class="sag">' +
       (u.kalan > 0 ? '<button class="ana" data-dut="' + u.id + '">Teslim et</button>' : u.tes.length === 1 ? '<button data-dtx="' + u.tes[0].id + '">📄 Tutanak</button>' : "") + "</td></tr>" + (dpImAcik === u.id ? '<tr><td colspan="5" id="diAyr" style="background:#f6f9fc">Yükleniyor…</td></tr>' : "")).join("") ||
       '<tr><td colspan="5" class="not">' + (l.length ? "Bulunamadı." : "Henüz imalat yok. “+ Yeni imalat” ile başla.") + "</td></tr>";
-    bagla($("#diT")); if ($("#diAyr")) ayrinti(l.find(u => u.id === dpImAcik));
+    bagla($("#diT")); diFotoGoster($("#diT")); if ($("#diAyr")) ayrinti(l.find(u => u.id === dpImAcik));
   };
   const bagla = k => {
     $$("[data-di]", k).forEach(r => r.onclick = e => { if (e.target.closest("button")) return; dpImAcik = dpImAcik === +r.dataset.di ? 0 : +r.dataset.di; ciz(); });
@@ -678,17 +705,30 @@ async function dpImalat() {
   };
   const ayrinti = async u => {
     let mal; try { mal = await dpRpcHepsi("imalat_malzeme", { p_imalat: u.imalat_id }); } catch (e) { mal = null; }
-    const k = $("#diAyr"); if (!k || dpImAcik !== u.id) return;
-    k.innerHTML = '<div style="padding:6px 4px;line-height:1.8"><div><b>Kullanılan malzeme:</b> ' + (mal ? mal.map(x => esc(x.ad) + " (" + dpSayi(-x.miktar) + " " + esc(x.birim || "") + (x.depo !== seflikAdi() ? ", " + dpDepoAd(x.depo).toLocaleLowerCase("tr-TR") : "") + ")").join(", ") || "yazılmamış" : "okunamadı") + "</div>" +
+    const k = $("#diAyr"), fl = fotolar[u.im.no] || []; if (!k || dpImAcik !== u.id) return;
+    k.innerHTML = '<div style="padding:6px 4px;line-height:1.8">' + (fl.length ? '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px">' + fl.map(a => '<div style="position:relative"><img data-dif="' + esc(a) + '" alt="" title="Büyük aç" style="width:170px;height:130px;object-fit:cover;border-radius:10px;cursor:pointer;background:#e8eef5"><button class="kucuk tehlike" data-difsil="' + esc(a) + '" title="Fotoğrafı sil" style="position:absolute;top:5px;right:5px">✕</button></div>').join("") + "</div>" : "") + '<div><b>Kullanılan malzeme:</b> ' + (mal ? mal.map(x => esc(x.ad) + " (" + dpSayi(-x.miktar) + " " + esc(x.birim || "") + (x.depo !== seflikAdi() ? ", " + dpDepoAd(x.depo).toLocaleLowerCase("tr-TR") : "") + ")").join(", ") || "yazılmamış" : "okunamadı") + "</div>" +
       u.tes.map(t => "<div><b>Teslim:</b> " + dpTarih(t.tarih) + " · " + t.adet + " adet · " + esc(t.tesis) + (t.teslim_alan ? " · alan " + esc(t.teslim_alan) : "") + ' <button class="kucuk" data-dtx="' + t.id + '">📄 Tutanak</button></div>').join("") +
-      (u.im.aciklama ? "<div><b>Not:</b> " + esc(u.im.aciklama) + "</div>" : "") + '<div class="not">' + esc(u.im.no || "") + " · " + esc(u.kod) + (u.dolap_raf ? " · " + esc(u.dolap_raf) : "") + '</div><div style="margin-top:6px"><button id="diDuz">✏️ Düzelt</button> <button class="tehlike" id="diSil">🗑 Sil</button></div></div>';
+      (u.im.aciklama ? "<div><b>Not:</b> " + esc(u.im.aciklama) + "</div>" : "") + '<div class="not">' + esc(u.im.no || "") + " · " + esc(u.kod) + (u.dolap_raf ? " · " + esc(u.dolap_raf) : "") + '</div><div style="margin-top:6px"><button id="diDuz">✏️ Düzelt</button> <button id="diFot">📷 Fotoğraf ekle</button><input type="file" id="diFotD" accept="image/*" multiple hidden> <button class="tehlike" id="diSil">🗑 Sil</button></div></div>';
     bagla(k);
+    diFotoGoster(k);
+    $$("img[data-dif]", k).forEach(i => i.onclick = () => DK.ac(DI_FOTO + "\\" + i.dataset.dif).catch(e => bildir(e.message, true)));
+    $$("[data-difsil]", k).forEach(b => b.onclick = async () => {
+      if (!confirm("Bu fotoğraf klasörden KALICI silinsin mi? Geri alınamaz.")) return;
+      if (await DK.dosyaSil(DI_FOTO + "\\" + b.dataset.difsil)) { diUrl.delete(b.dataset.difsil); bildir("Fotoğraf silindi."); } else bildir("Fotoğraf silinemedi.", true);
+      depoCiz();
+    });
+    $("#diFot").onclick = () => { if (!DK.handle) return bildir("Fotoğraf klasöre yazılır; önce klasörü bağla.", true); $("#diFotD").click(); };
+    $("#diFotD").onchange = async e => {
+      const b = $("#diFot"); b.disabled = true; b.textContent = "Kaydediliyor…";
+      try { const l = await diFotoSec(e.target.files); if (l.length) { await diFotoYaz(u.im.no, u.ad, l); bildir(l.length + " fotoğraf eklendi."); } } catch (x) { bildir("Fotoğraf yazılamadı: " + x.message, true); }
+      depoCiz();
+    };
     $("#diDuz").onclick = () => dpImalatDuzelt(u.im).catch(e => bildir("Kayıt açılamadı: " + e.message, true));
     $("#diSil").onclick = async () => {
       const m = u.im, ad = l.filter(x => x.imalat_id === m.id).map(x => x.ad).join(", ");
-      if (!confirm(ad + " (" + m.no + ") silinsin mi?\n\nKullanılan malzemeler alındığı depoya geri döner, üretilen ürünler ve teslim kayıtları da silinir. Geri alınamaz.")) return;
+      if (!confirm(ad + " (" + m.no + ") silinsin mi?\n\nKullanılan malzemeler alındığı depoya geri döner, üretilen ürünler, teslim kayıtları ve fotoğraflar da silinir. Geri alınamaz.")) return;
       const { error } = await sbClient().rpc("imalat_sil", { p_id: m.id });
-      if (error) bildir("Silinemedi: " + error.message, true); else { bildir(m.no + " silindi."); dpImExcel(); depoCiz(); }
+      if (error) bildir("Silinemedi: " + error.message, true); else { for (const a of fotolar[m.no] || []) await DK.dosyaSil(DI_FOTO + "\\" + a); bildir(m.no + " silindi."); dpImExcel(); depoCiz(); }
     };
   };
   $("#diYeni").onclick = () => dpImalatPencere().catch(e => bildir("Açılamadı: " + e.message, true));
@@ -782,12 +822,20 @@ async function dpImalatPencere() {
     '<form id="imf" onsubmit="return false">' + bas(3, "Kim yaptı?") + '<div class="form" style="grid-template-columns:2fr 2fr 1fr"><div><label>Usta</label><input name="yapan" list="dlImUsta" value="' + esc(V.ayarlar.depoKisi || "") + '"><datalist id="dlImUsta">' + ustalar.map(p => '<option value="' + esc(p) + '">').join("") + '</datalist></div><div><label>Atölye</label><input name="atolye" list="dlAtolye" value="' + (window.mrPanel ? "MARANGOZHANE" : "") + '"><datalist id="dlAtolye">' + atolyeAdlari().map(a => '<option value="' + esc(a) + '">').join("") + '</datalist></div><div><label>Tarih</label><input name="tarih" type="date" value="' + bugun() + '"></div></div>' +
     bas(4, "Şimdi nerede?") + '<div style="display:flex;gap:22px;margin-bottom:8px"><label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px"><input type="radio" style="width:auto;margin:0" name="yer" value="depo" checked> Depoda bekliyor</label><label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px"><input type="radio" style="width:auto;margin:0" name="yer" value="tesis"> Tesise teslim edildi</label></div>' + ortakTesisDatalist() +
     '<div class="form" id="imTes" style="grid-template-columns:1fr 1fr"><div><label>Tesis / birim</label><input name="tesis" list="dlOrtakTesis" placeholder="ör. FLORYA"></div><div><label>Teslim alan</label><input name="alan"></div></div>' +
-    '<div style="margin-top:12px"><label>Not (istersen)</label><input name="ack" style="width:100%"></div></form></div>' +
+    '<div style="margin-top:12px"><label>Not (istersen)</label><input name="ack" style="width:100%"></div></form>' +
+    bas(5, "Fotoğraf", "istersen") + (DK.handle ? '<div id="imF" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"></div><button type="button" id="imFEkle">📷 Fotoğraf seç</button><input type="file" id="imFD" accept="image/*" multiple hidden>' : '<div class="not">Fotoğraf klasöre yazılır; önce klasörü bağla.</div>') + "</div>" +
     '<div class="pencere-alt"><button id="imIptal">Vazgeç</button><button class="ana" id="imKaydet">Kaydet</button></div>');
   const f = $("#imf"), tesMi = () => f.yer.value === "tesis", yer = () => { $("#imTes").style.display = tesMi() ? "" : "none"; }, oku = dpImGirdiler($("#imG"), stok, []);
   yer(); f.onchange = yer;
   $("#imUEkle").onclick = () => $("#imU").insertAdjacentHTML("beforeend", urun());
   $("#imU").onclick = e => { const b = e.target.closest("[data-sil]"); if (b) b.parentElement.remove(); };
+  let foto = [];
+  const fCiz = () => { $("#imF").innerHTML = foto.map((d, i) => '<div style="position:relative"><img src="' + d + '" alt="" style="width:120px;height:90px;object-fit:cover;border-radius:8px"><button type="button" class="kucuk tehlike" data-i="' + i + '" title="Çıkar" style="position:absolute;top:4px;right:4px">✕</button></div>').join(""); };
+  if ($("#imFEkle")) {
+    $("#imFEkle").onclick = () => $("#imFD").click();
+    $("#imFD").onchange = async e => { const s = [...e.target.files]; e.target.value = ""; foto = foto.concat(await diFotoSec(s)); fCiz(); };
+    $("#imF").onclick = e => { const b = e.target.closest("[data-i]"); if (b) { foto.splice(+b.dataset.i, 1); fCiz(); } };
+  }
   $("#imIptal").onclick = pencereKapat;
   $("#imKaydet").onclick = async () => {
     const urunler = [], tesis = tesMi() ? f.tesis.value.trim() : "";
@@ -807,7 +855,8 @@ async function dpImalatPencere() {
     if (error) { bildir("Kaydedilemedi: " + error.message, true); $("#imKaydet").disabled = false; return; }
     dpImExcel();
     if (yapan && V.ayarlar.depoKisi !== yapan) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: yapan }); try { if (window.mrPanel) localStorage.setItem("__tp_mrKisi", yapan); else await kaydet("ayarlar"); } catch (e) {} }
-    pencereKapat(); bildir("İmalat kaydedildi: " + data.no); depoCiz();
+    let fHata = ""; if (foto.length) { try { await diFotoYaz(data.no, urunler[0].ad, foto); } catch (e) { fHata = e.message; } }
+    pencereKapat(); bildir("İmalat kaydedildi: " + data.no + (fHata ? ". Fotoğraf yazılamadı, listeden tekrar ekle: " + fHata : ""), !!fHata); depoCiz();
   };
 }
 

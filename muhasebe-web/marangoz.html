@@ -68,7 +68,7 @@
   const kb = document.getElementById("mrKlasor"), RW = { mode: "readwrite" }; let kayitli = null;
   const depo = (kip, is) => new Promise((ok, red) => { const r = indexedDB.open("marangozFS", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onerror = () => red(r.error); r.onsuccess = () => { const q = is(r.result.transaction("h", kip).objectStore("h")); q.onsuccess = () => ok(q.result); q.onerror = () => red(q.error); }; });
   const kbYaz = () => { kb.textContent = DK.handle ? "📁 Klasöre bağlı" : kayitli ? "⚠ Klasör izni ver" : "📁 Klasör bağla"; kb.style.fontWeight = DK.handle ? "" : "bold"; };
-  const bagla = h => { DK.handle = h; kbYaz(); const dene = () => SB_SEF ? mrExcel() : setTimeout(dene, 5000); dene(); };   // giriş yapılınca eksikler yazılır
+  const bagla = h => { DK.handle = h; kbYaz(); if (SB_SEF && document.getElementById("pencere").hidden) git(); const dene = () => SB_SEF ? mrExcel() : setTimeout(dene, 5000); dene(); };   // giriş yapılınca eksikler yazılır
   async function kokBul(h) {   // ORTAK seçilirse içindeki ATÖLYELER alınır
     try { h = await h.getDirectoryHandle("ATÖLYELER"); } catch (e) {}
     await h.getDirectoryHandle("12-DEPO"); await h.getDirectoryHandle("19-İMALAT"); return h;
