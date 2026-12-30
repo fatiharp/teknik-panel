@@ -97,6 +97,7 @@ async function kaydet(ad) {
     const z = new Date();
     $("#durum").textContent = "Kaydedildi " + iki(z.getHours()) + ":" + iki(z.getMinutes());
     if (typeof xlPlan === "function") xlPlan(ad);   // ilgili Excel dosyası da güncellenir (excel.js)
+    if (typeof grSayac === "function") grSayac();
     return true;
   } catch (e) { bildir("Kaydedilemedi: " + e.message, true); return false; }
 }
@@ -170,6 +171,7 @@ function git() {
   const f = SAYFALAR[ad] || SAYFALAR.ana;
   $$("#menu a").forEach(a => a.classList.toggle("secili", a.dataset.sayfa === ad));
   try { f(); } catch (e) { $("#icerik").innerHTML = '<div class="kutu eksi">Hata: ' + esc(e.message) + "</div>"; console.error(e); }
+  if (typeof grSayac === "function") grSayac();   // menüdeki sayaçlar (gorunum.js)
 }
 window.addEventListener("hashchange", () => { if (typeof grGec === "function") grGec(git); else git(); });
 

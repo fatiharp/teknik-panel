@@ -27,6 +27,51 @@ function grUygula() {
   const mi = document.getElementById("menuIzin"), ma = document.querySelector('#menu a[data-sayfa="ana"]');
   if (mi) mi.hidden = !a;
   if (ma) ma.textContent = a ? "🏠 Ana Sayfa" : "🏠 Ana Sayfa / İzinler";
+  grMenu(a);
+}
+
+/* ---------- menü: çizgi simgeler ve sayaçlar (Fatih 2 numaralı örneği seçti) ----------
+   Simgeler Tabler Icons (MIT lisansı), dosyaya gömülü; internet istemez. Öteki şefliklerde menü emojili kalır. */
+const GR_SIMGE = {
+  ana: "M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
+  izinler: "M17.553 16.75a7.5 7.5 0 0 0 -10.606 0 M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196z M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196 M15 9l-3 5.196 M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25",
+  personel: "M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85",
+  mesai: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3",
+  zimmet: "M7 12h3v4h-3z M10 6h-6a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1 -1v-12a1 1 0 0 0 -1 -1h-6 M10 3m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M14 16h2 M14 12h4",
+  kaza: "M8 8v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2 M4 8m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z M10 14h4 M12 12v4",
+  depo: "M3 21v-13l9 -4l9 4v13 M13 13h4v8h-10v-6h6 M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3",
+  emanet: "M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5 M12 12l8 -4.5 M12 12v9 M12 12l-8 -4.5 M15 18h7 M19 15l3 3l-3 3",
+  cihaz: "M9.785 6l8.215 8.215l-2.054 2.054a5.81 5.81 0 1 1 -8.215 -8.215l2.054 -2.054z M4 20l3.5 -3.5 M15 4l-3.5 3.5 M20 9l-3.5 3.5",
+  tamir: "M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5",
+  tesisler: "M3 21l18 0 M9 8l1 0 M9 12l1 0 M9 16l1 0 M14 8l1 0 M14 12l1 0 M14 16l1 0 M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16",
+  ictalep: "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z M9 9l1 0 M9 13l6 0 M9 17l6 0",
+  evrak: "M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2",
+  uniforma: "M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0",
+  terzi: "M3 21c-.667 -.667 3.262 -6.236 11.785 -16.709a3.5 3.5 0 1 1 5.078 4.791c-10.575 8.612 -16.196 12.585 -16.863 11.918z M17.5 6.5l-1 1 M17 7c-2.333 -2.667 -3.5 -4 -5 -4s-2 1 -2 2c0 4 8.161 8.406 6 11c-1.056 1.268 -3.363 1.285 -5.75 .808 M5.739 15.425c-1.393 -.565 -3.739 -1.925 -3.739 -3.425 M19.5 9.5l1.5 1.5",
+  ayarlar: "M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"
+};
+function grMenu(a) {
+  document.querySelectorAll("#menu a").forEach(x => {
+    const d = GR_SIMGE[x.dataset.sayfa]; if (!d) return;
+    if (a && !x.querySelector(".gr-simge")) {
+      x.dataset.eski = x.textContent;
+      x.innerHTML = '<svg class="gr-simge" viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg><span class="gr-yazi">' + esc(x.textContent.replace(/^[^\p{L}]+/u, "")) + '</span><span class="gr-say" hidden></span>';
+    } else if (!a && x.querySelector(".gr-simge")) x.textContent = x.dataset.eski;
+  });
+}
+function grSayacYaz(sayfa, n, ne) {
+  const x = document.querySelector('#menu a[data-sayfa="' + sayfa + '"]'), s = x && x.querySelector(".gr-say"); if (!s) return;
+  s.hidden = !n; s.textContent = n > 99 ? "99+" : n; x.title = n ? ne + ": " + n : "";
+}
+/* Sayfa değişince ve kayıt yapılınca çağrılır (uygulama.js git, kaydet). Sıfır olan sayaç görünmez. */
+function grSayac() {
+  if (!document.body.classList.contains("yeni")) return;
+  const b = bugun();
+  grSayacYaz("izinler", V.izinler.filter(i => i.baslangic <= b && i.isBasi > b).length, "Bugün izinde");
+  grSayacYaz("emanet", V.emanet.filter(emAcik).length, "Dışarıdaki emanet");
+  grSayacYaz("tamir", V.tamir.filter(tmAcik).length, "Atölyede tamirde");
+  grSayacYaz("depo", grAzalan ? grAzalan.length : 0, "Azalan malzeme");
+  grAzalanOku(3e5);   // menü için 5 dakikada bir yeter
 }
 
 /* ---------- ana sayfa kartları ---------- */
@@ -58,12 +103,13 @@ function grKartlar() {
     grKart("mesai", "⏱", "Hafta sonu mesaisi", new Set(mesai.map(m => m.personelId)).size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"]) +
     grKart("personel", "👥", "Aktif personel", V.personel.filter(p => p.aktif).length, ["14 günde izne çıkacak: " + yaklasan]) + "</div>";
 }
-async function grAzalanOku() {
-  if (grAzalan && Date.now() - grAzZaman < 6e4) return;
+async function grAzalanOku(omur) {
+  if (grAzalan && Date.now() - grAzZaman < (omur || 6e4)) return;
   let hata = "";
   try {
     if (!grAzIs) grAzIs = (async () => { if (!(await sbGiris())) throw new Error("Görmek için Depo sayfasını aç"); return dpAzalanlar(await dpStokYerli()).sort((a, b) => (a.stok - dpMin(a)) - (b.stok - dpMin(b))); })().finally(() => { grAzIs = null; });
     grAzalan = await grAzIs; grAzZaman = Date.now();
+    grSayacYaz("depo", grAzalan.length, "Azalan malzeme");
   } catch (e) { hata = "Depo okunamadı, açmak için tıkla"; }
   const k = document.querySelector('.gr-kart[data-gr="depo"]'); if (!k) return;
   k.outerHTML = grAzalan ? grAzalanKart() : grKart("depo", "🏭", "Azalan malzeme", "?", [hata]);

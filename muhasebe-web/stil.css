@@ -424,3 +424,12 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
 @media (prefers-reduced-motion: reduce) { #acilis { display: none; } .yeni #pencere, .yeni #pencereKutu { animation: none; } .gr-kart, .gr-kart:hover, .gr-kart:active { transition: none; transform: none; } }
 @media (max-width: 700px) { .gr-serit img { height: 44px; } .gr-baslik { font-size: 19px; } }
+/* menü simgeleri ve sayaçları (2026-12-30b) */
+.gr-simge { width: 19px; height: 19px; flex: none; fill: none; stroke: #a9cdf0; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
+.yeni #menu a { gap: 11px; }
+.yeni #menu a:hover .gr-simge { stroke: #fff; }
+.yeni #menu a.secili .gr-simge { stroke: var(--mavi); }
+.gr-yazi { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-say { min-width: 22px; padding: 0 6px; border-radius: 10px; background: #b5d4f4; color: #042c53; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.gr-say[hidden] { display: none; }
+#menu a[data-sayfa="depo"] .gr-say { background: #f7c1c1; color: #501313; }
