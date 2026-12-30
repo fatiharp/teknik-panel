@@ -50,7 +50,7 @@ async function mrYaz(satirlar, mesaj) {
 const MR_SIL = '<button type="button" class="kucuk tehlike" data-sil title="Satırı çıkar">✕</button>';
 function mrGiris(l) {
   pencereAc('<h2>+ Malzeme girişi</h2><datalist id="dlMrAd">' + l.map(s => '<option value="' + esc(s.ad) + '">kalan ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + '</datalist><datalist id="dlMrB">' + MR_BIRIM.map(b => '<option value="' + b + '">').join("") + "</datalist>" +
-    '<div class="not" style="margin-bottom:8px">Depoda olan malzemeyi seçersen üstüne eklenir. Yeni malzemenin adını yaz.</div><div id="mrS" style="max-height:50vh;overflow:auto"></div><button class="kucuk" id="mrEkle">+ başka malzeme</button>' +
+    '<div class="not" style="margin-bottom:8px">Depoda olan malzemeyi seçersen üstüne eklenir. Yeni malzemenin adını yaz.<br><b>Atölye deposundan aldığını yazma,</b> o kendiliğinden girer.</div><div id="mrS" style="max-height:50vh;overflow:auto"></div><button class="kucuk" id="mrEkle">+ başka malzeme</button>' +
     '<div class="form" style="grid-template-columns:1fr 2fr;margin-top:12px"><div><label>Tarih</label><input id="mrTarih" type="date" value="' + bugun() + '"></div><div><label>Not (istersen)</label><input id="mrNot"></div></div>' +
     '<div class="pencere-alt"><button id="mrIptal">Vazgeç</button><button class="ana" id="mrKaydet">Kaydet</button></div>');
   $("#mrEkle").onclick = mrSatirlar($("#mrS"), () => '<div class="form" style="grid-template-columns:4fr 1fr 1.2fr auto;gap:6px;margin-bottom:6px" data-r><input data-k="ad" list="dlMrAd" autocomplete="off" placeholder="ör. MDF 18 MM BEYAZ"><input data-k="m" type="number" min="0" step="any" placeholder="Miktar"><input data-k="b" list="dlMrB" value="ADET">' + MR_SIL + "</div>");

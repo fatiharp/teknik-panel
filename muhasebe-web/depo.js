@@ -112,7 +112,7 @@ function dpHareketTablo(l, silinebilir) {
   return '<table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Tarih</th><th style="width:130px">İşlem</th><th>Malzeme</th><th style="width:100px">Miktar</th><th>Nereye / nereden · açıklama</th>' + (silinebilir ? '<th style="width:50px"></th>' : "") + "</tr></thead><tbody>" +
     l.map(x => "<tr><td>" + dpTarih(x.tarih) + '</td><td style="font-weight:700;color:' + renk(x.tur) + '">' + esc(dpTurAd(x.tur)) + "</td><td>" + esc(x.ad) + (x.urun_kodu ? ' <span class="not">(' + esc(x.urun_kodu) + ")</span>" : "") + "</td>" +
       '<td style="font-weight:700">' + (+x.miktar > 0 ? "+" : "") + dpSayi(x.miktar) + " " + esc(x.birim || "") + '</td><td class="not">' + esc([x.tesis, x.dolap_raf ? "raf " + x.dolap_raf : "", x.aciklama, x.kisi].filter(Boolean).join(" · ")) + "</td>" +
-      (silinebilir ? '<td class="sag">' + (!x.imalat_id && !x.transfer_id ? '<button class="kucuk tehlike" data-dhsil="' + x.id + '">🗑</button>' : "") + "</td>" : "") + "</tr>").join("") + "</tbody></table>";
+      (silinebilir ? '<td class="sag">' + (!x.imalat_id && !x.transfer_id && !x.kaynak_id ? '<button class="kucuk tehlike" data-dhsil="' + x.id + '">🗑</button>' : "") + "</td>" : "") + "</tr>").join("") + "</tbody></table>";
 }
 
 /* ---------- stok ---------- */
@@ -443,7 +443,7 @@ async function dpVerPencere(hazir) {
   (hazir || []).forEach(h => { const s = stok.find(x => dpAnahtar(x) === dpAnahtar(h)); if (s) sepet.push({ s, m: 1 }); });
   pencereAc('<h2>📤 Malzeme ver</h2><div class="form">' +
     '<div><label>Tarih</label><input id="dvT" type="date" value="' + bugun() + '"></div>' +
-    '<div><label>Verilen yer (tesis / birim)</label><input id="dvY" list="dlOrtakTesis" placeholder="ör. HALİÇ SOSYAL TESİSİ">' + ortakTesisDatalist() + "</div>" +
+    '<div><label>Verilen yer (tesis / birim)</label><input id="dvY" list="dlOrtakTesis" placeholder="ör. HALİÇ SOSYAL TESİSİ">' + ortakTesisDatalist() + (atolyeMi() ? '<button type="button" class="kucuk" id="dvMr" style="margin-top:6px">🪚 Marangozhane’ye ver</button><div class="not" id="dvMrNot" hidden>Marangoz deposuna kendiliğinden girer.</div>' : "") + "</div>" +
     '<div><label>Teslim alan (ad soyad, telefon)</label><input id="dvA"></div>' +
     '<div><label>Teslim eden</label><input id="dvE" value="' + esc(V.ayarlar.depoKisi || "") + '"></div>' +
     '<div class="tam"><label>Açıklama</label><input id="dvC" placeholder="ör. mutfak dolabı onarımında kullanılacak"></div></div>' +
@@ -471,6 +471,9 @@ async function dpVerPencere(hazir) {
     });
   };
   $("#dvAra").oninput = ara;
+  // Yer MARANGOZHANE ise sunucu aynı malzemeyi marangoz deposuna da girer (docs/MARANGOZ_MALZEME_VER.sql)
+  const marangoza = () => atolyeMi() && trBuyuk($("#dvY").value.trim()) === "MARANGOZHANE";
+  if ($("#dvMr")) { $("#dvY").oninput = () => { $("#dvMrNot").hidden = !marangoza(); }; $("#dvMr").onclick = () => { $("#dvY").value = "MARANGOZHANE"; $("#dvY").oninput(); }; }
   sepetCiz();
   $("#dvIptal").onclick = pencereKapat;
   const kaydetF = async (yaz, bak) => {
@@ -483,11 +486,12 @@ async function dpVerPencere(hazir) {
     const fis = { no, tarih, yer, alan, veren, aciklama: ack, kalemler: k.map(x => ({ ad: x.s.ad, miktar: x.m, birim: x.s.birim })) };
     if (bak) return formOnizle(dpTutanakGovde(fis), kaydetF);
     const etiket = ["FİŞ " + no, alan ? "Teslim alan: " + alan : "", ack].filter(Boolean).join(" · ");
-    const satir = k.map(x => ({ tur: "SARF ÇIKIŞ", ad: x.s.ad, urun_kodu: x.s.urun_kodu || null, birim: x.s.birim || null, miktar: -x.m, tarih, tesis: yer, dolap_raf: x.s.dolap_raf || null, aciklama: etiket, kisi: veren || null }));
+    const mr = marangoza(), satir = k.map(x => ({ tur: "SARF ÇIKIŞ", ad: x.s.ad, urun_kodu: x.s.urun_kodu || null, birim: x.s.birim || null, miktar: -x.m, tarih, tesis: yer, dolap_raf: x.s.dolap_raf || null, aciklama: etiket, kisi: veren || null }));
     try {
       await dpSorgu(sbClient().from("depo_hareket").insert(satir).select("id"));
       if (veren && V.ayarlar.depoKisi !== veren) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: veren }); try { await kaydet("ayarlar"); } catch (e) {} }
-      pencereKapat(); bildir(k.length + " kalem verildi, stoktan düşüldü."); depoCiz();
+      pencereKapat(); bildir(k.length + " kalem verildi, stoktan düşüldü." + (mr ? " Marangoz deposuna girdi." : "")); depoCiz();
+      if (mr && typeof xlPlan === "function") xlPlan("marangoz");
       if (typeof xlPlan === "function") xlPlan("tutanak");   // tutanak klasöre: PDF + Excel
       if (yaz) dpTutanakYazdir(fis);
     } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
@@ -711,7 +715,7 @@ function dpImGirdiler(kap, stok, eski) {
       (cok ? '<select data-g="d"' + (kilit ? " disabled" : "") + ">" + depolar.filter(d => dpDuser(d) || d === d0).map(d => '<option value="' + esc(d) + '"' + (d === d0 ? " selected" : "") + ">" + dpDepoAd(d) + "</option>").join("") + "</select>" : "") +
       '<input data-g="ad" list="' + liste(d0) + '" placeholder="Malzeme ara" value="' + esc(g ? g.ad : "") + '"' + (kilit ? " readonly" : "") + '><input data-g="m" type="number" step="any" min="0" placeholder="Miktar" value="' + (g ? -g.miktar : "") + '"><button type="button" class="kucuk tehlike" data-sil title="Malzemeyi çıkar">✕</button></div>';
   };
-  kap.innerHTML = depolar.map(d => '<datalist id="' + liste(d) + '">' + stok.filter(s => s.depo === d).map(s => '<option value="' + esc(s.ad) + '">stok ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + "</datalist>").join("") +
+  kap.innerHTML = (seflikAdi() === DP_ATOLYE ? '<div class="not" style="margin-bottom:6px">Marangozhane’ye verilmiş malzemeyi “Marangoz deposu”ndan seç, yoksa bizden iki kez düşer.</div>' : "") + depolar.map(d => '<datalist id="' + liste(d) + '">' + stok.filter(s => s.depo === d).map(s => '<option value="' + esc(s.ad) + '">stok ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + "</datalist>").join("") +
     '<div data-satirlar>' + (eski.map(satir).join("") || satir()) + '</div><button type="button" class="kucuk" data-ekle>+ başka malzeme</button>';
   const govde = $("[data-satirlar]", kap);
   $("[data-ekle]", kap).onclick = () => govde.insertAdjacentHTML("beforeend", satir());
