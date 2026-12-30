@@ -105,7 +105,7 @@ function unPencere(b) {
 
 /* ---- sunum ---- */
 function unSlayt(b, no, top) {
-  const f = b.fotolar || [], kapak = unFoto(f[0]), digerleri = f.slice(1, 4).map(unFoto).filter(Boolean);
+  const f = b.fotolar || [], kapak = unFoto(f[0]), digerleri = f.slice(1, 5).map(unFoto).filter(Boolean);
   const is = unMaddeler(b.isTanimi), parca = (b.parcalar || []).filter(p => p.ad);
   return '<div class="un-slayt" style="--un-renk:' + esc(b.renk || "#0b4f8a") + '">' +
     '<div class="un-s-foto">' + (kapak ? '<img src="' + kapak + '">' : '<div class="un-s-bos">👔</div>') +
@@ -139,7 +139,7 @@ function unSunum(i) {
 }
 function unPdf() {
   const css = "<style>.un-slayt{width:277mm;height:190mm;display:flex;gap:8mm;page-break-after:always;font-family:Arial,sans-serif;color:#1d2733;overflow:hidden;box-sizing:border-box;padding:4mm;border-top:3mm solid var(--un-renk,#0b4f8a)}" +
-    ".un-s-foto{flex:0 0 46%;display:flex;flex-direction:column;gap:3mm}.un-s-foto>img{width:100%;height:140mm;object-fit:contain;background:#f3f5f8;border-radius:3mm}.un-s-kucukler{display:flex;gap:3mm}.un-s-kucukler img{flex:1;height:38mm;object-fit:cover;border-radius:2mm}" +
+    ".un-s-foto{flex:0 0 46%;display:flex;flex-direction:column;gap:3mm}.un-s-foto>img{width:100%;height:140mm;object-fit:contain;background:#f3f5f8;border-radius:3mm}.un-s-kucukler{display:flex;gap:3mm}.un-s-kucukler img{flex:1;min-width:0;height:38mm;object-fit:contain;border-radius:2mm}" +
     ".un-s-bos{height:140mm;display:flex;align-items:center;justify-content:center;font-size:60pt;background:#f3f5f8}.un-s-metin{flex:1;font-size:11pt}.un-s-ust{font-size:9pt;color:#66727f;letter-spacing:1px}" +
     ".un-s-metin h1{font-size:26pt;margin:2mm 0 5mm;color:var(--un-renk,#0b4f8a)}.un-s-metin h3{font-size:12pt;margin:4mm 0 2mm;border-bottom:1px solid #ddd;padding-bottom:1mm}.un-s-metin li{margin:1.2mm 0}.un-s-parca span{color:#555;margin-left:2mm}.un-s-parca span:before{content:'– '}" +
     ".un-s-not{margin-top:4mm;font-size:9.5pt;color:#555;font-style:italic}.un-s-no{display:none}.un-kapak{align-items:center;justify-content:center;text-align:center}.un-kapak h1{font-size:30pt;color:#0b4f8a}.un-k-liste span{display:inline-block;margin:1.5mm;padding:1.5mm 4mm;border:1.5pt solid;border-radius:10mm;font-weight:bold}</style>";

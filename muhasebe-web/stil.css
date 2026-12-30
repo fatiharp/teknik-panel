@@ -276,7 +276,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 #unSunum .un-s-foto { flex: 0 0 46%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 #unSunum .un-s-foto > img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #f3f5f8; border-radius: 12px; }
 #unSunum .un-s-kucukler { display: flex; gap: 10px; height: 22%; }
-#unSunum .un-s-kucukler img { flex: 1; min-width: 0; object-fit: cover; border-radius: 8px; }
+#unSunum .un-s-kucukler img { flex: 1; min-width: 0; object-fit: contain; border-radius: 8px; }
 #unSunum .un-s-bos { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 120px; background: #f3f5f8; border-radius: 12px; }
 #unSunum .un-s-metin { flex: 1; overflow: auto; font-size: clamp(15px, 1.5vw, 21px); line-height: 1.5; position: relative; }
 #unSunum .un-s-ust { font-size: .7em; letter-spacing: 2px; color: #66727f; text-transform: uppercase; }
