@@ -69,6 +69,7 @@ function sefBaslikYaz() {
   const e = document.getElementById("menuEmanet"); if (e) e.hidden = !(atl || (V.emanet && V.emanet.length));
   const cz = document.getElementById("menuCihaz"); if (cz) cz.hidden = !(atl || (V.cihaz && V.cihaz.length));
   const it = document.getElementById("menuIcTalep"); if (it) it.hidden = !(atl || (V.ic_talep && V.ic_talep.length));
+  const ml = document.getElementById("menuImalat"); if (ml) ml.hidden = !atl;
   const tm = document.getElementById("menuTamir"); if (tm) tm.hidden = !(atl || (V.tamir && V.tamir.length));
   const tz = document.getElementById("menuTerzi"); if (tz) tz.hidden = !atl;
   const un = document.getElementById("menuUniforma"); if (un) un.hidden = !(atl || (V.uniforma && V.uniforma.length));

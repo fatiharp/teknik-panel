@@ -55,18 +55,21 @@ async function dpHepsi(tablo, kolon, sirala, artan) {
   return l;
 }
 
-SAYFALAR.depo = function () { ortakSayfa(depoCiz); };
+SAYFALAR.depo = SAYFALAR.imalat = function () { ortakSayfa(depoCiz); };   // İmalat menüde ayrı sayfa (#imalat), çizimi aynı
 function depoCiz() {
-  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"],["cikis", "📤 Sarf / kullanım çıkışı"]]
-    .concat(dpImalatVar() ? [["imalat", "🔨 İmalat"], ["urun", "🏷 Ürünler ve teslim"]] : [])
-    .concat([["azalan", "⚠ Azalanlar"], ["hareket", "📜 Hareketler"]]);
-  if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = "ozet";
-  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo' + (dpImalatVar() ? " / İmalat" : "") + "</h1></div>" +
+  if (location.hash === "#imalat" && dpImalatVar()) {
+    $("#icerik").innerHTML = '<div class="ust"><h1>🔨 İmalat</h1></div><div id="dpGovde"><div class="kutu">Yükleniyor…</div></div>';
+    dpImalat().catch(e => { $("#dpGovde").innerHTML = '<div class="kutu eksi">Yüklenemedi: ' + esc(e.message) + "</div>"; });
+    return;
+  }
+  const sekmeler = [["ozet", "📊 Özet"], ["stok", "📦 Depo stok"], ["cikis", "📤 Sarf / kullanım çıkışı"], ["azalan", "⚠ Azalanlar"], ["hareket", "📜 Hareketler"]];
+  if (!sekmeler.some(s => s[0] === dpSekme)) dpSekme = sekmeler[0][0];
+  $("#icerik").innerHTML = '<div class="ust"><h1>🏭 Depo</h1></div>' +
     '<div class="not" style="margin:-6px 0 10px">Bu bölümdeki kayıtlar sadece <b>' + esc(seflikAdi()) + "</b> içindir; başka şeflik göremez. İnternet gerekir.</div>" +
     '<div class="sekmeler" style="margin-bottom:10px">' + sekmeler.map(s => '<button data-dps="' + s[0] + '"' + (s[0] === dpSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") + "</div>" +
     '<div id="dpGovde"><div class="kutu">Yükleniyor…</div></div>';
   $$("[data-dps]").forEach(b => b.onclick = () => { dpSekme = b.dataset.dps; depoCiz(); });
-  const f = { ozet: dpOzet, stok: dpStok, giris: dpGiris, cikis: dpCikis, imalat: dpImalat, urun: dpUrun, azalan: dpAzalan, hareket: dpHareket }[dpSekme];
+  const f = { ozet: dpOzet, stok: dpStok, giris: dpGiris, cikis: dpCikis, azalan: dpAzalan, hareket: dpHareket }[dpSekme];
   f().catch(e => { $("#dpGovde").innerHTML = '<div class="kutu eksi">Yüklenemedi: ' + esc(e.message) + "</div>"; });
 }
 
@@ -638,107 +641,165 @@ async function dpHareket() {
 }
 
 /* ---------- imalat ---------- */
+/* Tek liste (2026-12-30, Fatih: daha anlaşılır, daha basit): her ürün bir satır, durumu yanında; satıra tıklayınca ayrıntı. */
+let dpImAra = "", dpImBekleyen = false, dpImAcik = 0;
 async function dpImalat() {
   const sb = sbClient();
-  const [imalatlar, urunler] = await Promise.all([
-    dpSorgu(sb.from("imalat").select("*").order("created_at", { ascending: false }).limit(100)),
-    dpSorgu(sb.from("urun").select("imalat_id,kod,ad,adet"))
+  const [imalatlar, urunler, teslimler] = await Promise.all([dpHepsi("imalat", "*", "id", false), dpHepsi("urun", "*", "id", false), dpHepsi("teslim", "*", "id", true)]);
+  const l = urunler.map(u => { const t = teslimler.filter(x => x.urun_id === u.id); return Object.assign({}, u, { im: imalatlar.find(m => m.id === u.imalat_id) || {}, tes: t, kalan: u.adet - t.reduce((a, x) => a + +x.adet, 0) }); })
+    .sort((a, b) => String(b.im.tarih || "").localeCompare(String(a.im.tarih || "")) || b.id - a.id);
+  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 12px"><button class="ana" id="diYeni" style="font-size:16px;padding:11px 22px">+ Yeni imalat</button><input class="ara" id="diAra" placeholder="Ara: ürün, tesis, usta" value="' + esc(dpImAra) + '"><label style="cursor:pointer"><input type="checkbox" id="diBek"' + (dpImBekleyen ? " checked" : "") + '> Sadece teslim bekleyenler</label></div>' +
+    '<table class="ptablo" style="width:100%"><thead><tr><th style="width:100px">Tarih</th><th>Yapılan iş</th><th style="width:70px">Adet</th><th>Durum</th><th style="width:150px"></th></tr></thead><tbody id="diT"></tbody></table></div>';
+  const durum = u => u.kalan >= u.adet ? '<b style="color:#b45309">Depoda bekliyor</b>'
+    : (u.kalan > 0 ? '<b style="color:#b45309">' + u.kalan + " adet depoda</b>" : '<b style="color:#1e7b34">✔ Teslim edildi</b>') + '<div class="not">' + esc([...new Set(u.tes.map(t => t.tesis))].join(", ")) + "</div>";
+  const ciz = () => {
+    const a = dpSade(dpImAra), g = l.filter(u => (!dpImBekleyen || u.kalan > 0) && (!a || dpSade([u.kod, u.ad, u.ozellik, u.im.no, u.im.yapan, u.im.atolye].concat(u.tes.map(t => t.tesis + " " + t.tutanak_no)).join(" ")).includes(a)));
+    $("#diT").innerHTML = g.map(u => '<tr data-di="' + u.id + '" style="cursor:pointer"><td>' + dpTarih(u.im.tarih) + "</td><td><b>" + esc(u.ad) + "</b>" + (u.ozellik ? " " + esc(u.ozellik) : "") + '<div class="not">' + esc([u.im.yapan, u.im.atolye].filter(Boolean).join(" · ")) + "</div></td><td>" + u.adet + "</td><td>" + durum(u) + '</td><td class="sag">' +
+      (u.kalan > 0 ? '<button class="ana" data-dut="' + u.id + '">Teslim et</button>' : u.tes.length === 1 ? '<button data-dtx="' + u.tes[0].id + '">📄 Tutanak</button>' : "") + "</td></tr>" + (dpImAcik === u.id ? '<tr><td colspan="5" id="diAyr" style="background:#f6f9fc">Yükleniyor…</td></tr>' : "")).join("") ||
+      '<tr><td colspan="5" class="not">' + (l.length ? "Bulunamadı." : "Henüz imalat yok. “+ Yeni imalat” ile başla.") + "</td></tr>";
+    bagla($("#diT")); if ($("#diAyr")) ayrinti(l.find(u => u.id === dpImAcik));
+  };
+  const bagla = k => {
+    $$("[data-di]", k).forEach(r => r.onclick = e => { if (e.target.closest("button")) return; dpImAcik = dpImAcik === +r.dataset.di ? 0 : +r.dataset.di; ciz(); });
+    $$("[data-dut]", k).forEach(b => b.onclick = () => dpTeslimPencere(l.find(u => u.id === +b.dataset.dut)));
+    $$("[data-dtx]", k).forEach(b => b.onclick = () => { const t = teslimler.find(x => x.id === +b.dataset.dtx); dpTutanakBak(t, l.find(u => u.id === t.urun_id)).catch(e => bildir("Tutanak açılamadı: " + e.message, true)); });
+  };
+  const ayrinti = async u => {
+    let mal; try { mal = await dpSorgu(sb.from("depo_hareket").select("ad,birim,miktar").eq("imalat_id", u.imalat_id).order("id", { ascending: true })); } catch (e) { mal = null; }
+    const k = $("#diAyr"); if (!k || dpImAcik !== u.id) return;
+    k.innerHTML = '<div style="padding:6px 4px;line-height:1.8"><div><b>Kullanılan malzeme:</b> ' + (mal ? mal.map(x => esc(x.ad) + " (" + dpSayi(-x.miktar) + " " + esc(x.birim || "") + ")").join(", ") || "yazılmamış" : "okunamadı") + "</div>" +
+      u.tes.map(t => "<div><b>Teslim:</b> " + dpTarih(t.tarih) + " · " + t.adet + " adet · " + esc(t.tesis) + (t.teslim_alan ? " · alan " + esc(t.teslim_alan) : "") + ' <button class="kucuk" data-dtx="' + t.id + '">📄 Tutanak</button></div>').join("") +
+      (u.im.aciklama ? "<div><b>Not:</b> " + esc(u.im.aciklama) + "</div>" : "") + '<div class="not">' + esc(u.im.no || "") + " · " + esc(u.kod) + (u.dolap_raf ? " · " + esc(u.dolap_raf) : "") + '</div><div style="margin-top:6px"><button id="diDuz">✏️ Düzelt</button> <button class="tehlike" id="diSil">🗑 Sil</button></div></div>';
+    bagla(k);
+    $("#diDuz").onclick = () => dpImalatDuzelt(u.im).catch(e => bildir("Kayıt açılamadı: " + e.message, true));
+    $("#diSil").onclick = async () => {
+      const m = u.im, ad = l.filter(x => x.imalat_id === m.id).map(x => x.ad).join(", ");
+      if (!confirm(ad + " (" + m.no + ") silinsin mi?\n\nKullanılan malzemeler depoya geri döner, üretilen ürünler ve teslim kayıtları da silinir. Geri alınamaz.")) return;
+      const { error } = await sbClient().rpc("imalat_sil", { p_id: m.id });
+      if (error) bildir("Silinemedi: " + error.message, true); else { bildir(m.no + " silindi."); if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); } depoCiz(); }
+    };
+  };
+  $("#diYeni").onclick = () => dpImalatPencere().catch(e => bildir("Açılamadı: " + e.message, true));
+  $("#diAra").oninput = e => { dpImAra = e.target.value; ciz(); };
+  $("#diBek").onchange = e => { dpImBekleyen = e.target.checked; ciz(); };
+  ciz();
+}
+/* İmalat kaydını düzelt (2026-12-30, Fatih: girilen kayıt sonradan düzenlenebilmeli). Malzeme değişince depo stoğu da değişir.
+   Ürün kodu ve teslimler burada değişmez; teslim edilenden az adet yazılamaz. */
+async function dpImalatDuzelt(m) {
+  const sb = sbClient(), id = m.id;
+  const [eskiG, eskiU, tumStok] = await Promise.all([
+    dpSorgu(sb.from("depo_hareket").select("*").eq("imalat_id", id).order("id", { ascending: true })),
+    dpSorgu(sb.from("urun").select("*").eq("imalat_id", id).order("id", { ascending: true })),
+    dpHepsi("depo_stok_v", "*", "ad", true)
   ]);
-  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">🔨 İmalatlar</h2><button class="ana" id="diYeni">+ İmalat kaydı</button></div>' +
-    (imalatlar.length ? '<table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">No</th><th style="width:90px">Tarih</th><th>Üretilenler</th><th style="width:160px">Yapan / atölye</th><th style="width:60px"></th></tr></thead><tbody>' +
-      imalatlar.map(m => "<tr><td><b>" + esc(m.no) + "</b></td><td>" + dpTarih(m.tarih) + "</td><td>" + urunler.filter(u => u.imalat_id === m.id).map(u => esc(u.kod) + " " + esc(u.ad) + " ×" + u.adet).join(", ") +
-        '</td><td class="not">' + esc([m.yapan, m.atolye].filter(Boolean).join(" · ")) + '</td><td class="sag"><button class="kucuk tehlike" data-disil="' + m.id + '">🗑</button></td></tr>').join("") + "</tbody></table>"
-      : '<div class="not">Henüz imalat yok.</div>') + "</div>";
-  $("#diYeni").onclick = dpImalatPencere;
-  $$("#dpGovde [data-disil]").forEach(b => b.onclick = async () => {
-    const m = imalatlar.find(x => x.id === +b.dataset.disil);
-    if (!m || !confirm(m.no + " silinsin mi?\n\nKullanılan malzemeler depoya geri döner, üretilen ürünler ve teslim kayıtları da silinir. Geri alınamaz.")) return;
-    const { error } = await sbClient().rpc("imalat_sil", { p_id: m.id });
-    if (error) bildir("Silinemedi: " + error.message, true); else { bildir(m.no + " silindi."); if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); } depoCiz(); }
-  });
+  const tes = eskiU.length ? await dpSorgu(sb.from("teslim").select("urun_id,adet").in("urun_id", eskiU.map(u => u.id))) : [];
+  const verilen = u => tes.filter(t => t.urun_id === u.id).reduce((a, t) => a + +t.adet, 0);
+  const anah = x => (x.urun_kodu || "") + "|" + x.ad;
+  const girdi = g => '<div class="form" style="grid-template-columns:3fr 1fr auto;gap:6px;margin-bottom:4px" data-gr="' + (g ? g.id : "") + '"><input data-g="ad" list="dlImD" placeholder="Malzeme (depodan)" value="' + esc(g ? g.ad : "") + '"><input data-g="m" type="number" step="any" min="0" placeholder="Miktar" value="' + (g ? -g.miktar : "") + '"><button type="button" class="kucuk tehlike" data-gsil title="Malzemeyi çıkar">✕</button></div>';
+  pencereAc("<h2>✏️ " + esc(m.no) + ' düzelt</h2><div style="max-height:70vh;overflow:auto">' +
+    '<h3 style="margin:12px 0 6px">1) Ne yapıldı?</h3><div id="idU">' + eskiU.map(u => '<div class="form" style="grid-template-columns:1fr 2.6fr .8fr 2fr 1.4fr;gap:6px;margin-bottom:4px;align-items:end" data-ur="' + u.id + '"><div style="align-self:center"><b>' + esc(u.kod) + "</b>" + (verilen(u) ? '<div class="not">' + verilen(u) + " teslim edildi</div>" : "") + '</div><div><label>Ürün adı</label><input data-u="ad" value="' + esc(u.ad) + '"></div><div><label>Adet</label><input data-u="adet" type="number" min="1" value="' + u.adet + '"></div><div><label>Ölçü / özellik</label><input data-u="ozellik" value="' + esc(u.ozellik || "") + '"></div><div><label>Dolap / raf</label><input data-u="dolap_raf" value="' + esc(u.dolap_raf || "") + '"></div></div>').join("") + "</div>" +
+    '<h3 style="margin:6px 0">2) Hangi malzeme kullanıldı? <span class="not">(değişince depo stoğu da değişir)</span></h3><datalist id="dlImD">' + tumStok.filter(s => +s.stok > 0).map(s => '<option value="' + esc(s.ad) + '">stok ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + "</datalist>" +
+    '<div id="idG">' + (eskiG.map(girdi).join("") || girdi()) + '</div><button class="kucuk" id="idGEkle">+ malzeme ekle</button>' +
+    '<h3 style="margin:12px 0 6px">3) Kim yaptı?</h3><form id="idf" class="form" style="grid-template-columns:repeat(3,1fr)"><div><label>Yapan</label><input name="yapan" value="' + esc(m.yapan || "") + '"></div><div><label>Atölye</label><input name="atolye" value="' + esc(m.atolye || "") + '"></div><div><label>Tarih</label><input name="tarih" type="date" value="' + esc(String(m.tarih || "").slice(0, 10)) + '"></div><div class="tam"><label>Not</label><input name="ack" value="' + esc(m.aciklama || "") + '"></div></form></div>' +
+    '<div class="pencere-alt"><button id="idIptal">Vazgeç</button><button class="ana" id="idKaydet">Kaydet</button></div>');
+  $("#pencereKutu").style.maxWidth = "1100px";
+  const kapat = () => { $("#pencereKutu").style.maxWidth = ""; pencereKapat(); };
+  $("#idIptal").onclick = kapat;
+  $("#idGEkle").onclick = () => $("#idG").insertAdjacentHTML("beforeend", girdi());
+  $("#idG").onclick = e => { const b = e.target.closest("[data-gsil]"); if (b) b.closest("[data-gr]").remove(); };
+  $("#idKaydet").onclick = async () => {
+    const f = $("#idf"), tarih = f.tarih.value, yeniG = [], yeniU = [], top = {};
+    if (!tarih) { bildir("Tarihi yaz.", true); return; }
+    for (const r of $$("#idG [data-gr]")) {
+      const ad = $('[data-g="ad"]', r).value.trim(), mk = +$('[data-g="m"]', r).value; if (!ad) continue;
+      const eski = eskiG.find(x => String(x.id) === r.dataset.gr);
+      const s = eski && eski.ad === ad ? eski : tumStok.find(x => x.ad === ad && +x.stok > 0) || eskiG.find(x => x.ad === ad);
+      if (!s) { bildir(ad + ": depoda yok. Listeden seç.", true); return; }
+      if (!(mk > 0)) { bildir(ad + ": miktar gir.", true); return; }
+      top[anah(s)] = (top[anah(s)] || 0) + mk;
+      yeniG.push({ eski, s, mk });
+    }
+    for (const k in top) {
+      const once = eskiG.filter(x => anah(x) === k).reduce((a, x) => a - x.miktar, 0), v = (+(tumStok.find(x => anah(x) === k) || {}).stok || 0) + once;
+      if (top[k] > once && top[k] > v + 1e-9) { bildir(k.slice(k.indexOf("|") + 1) + ": en çok " + dpSayi(v) + " yazabilirsin.", true); return; }
+    }
+    for (const r of $$("#idU [data-ur]")) {
+      const u = eskiU.find(x => String(x.id) === r.dataset.ur), g = k => $('[data-u="' + k + '"]', r).value.trim(), adet = +g("adet");
+      if (!g("ad")) { bildir(u.kod + ": ürün adını yaz.", true); return; }
+      if (!Number.isInteger(adet) || adet < 1) { bildir(u.kod + ": adet gir.", true); return; }
+      if (adet < verilen(u)) { bildir(u.kod + ": " + verilen(u) + " adet teslim edilmiş, daha az yazılamaz.", true); return; }
+      const y = { ad: g("ad"), adet, ozellik: g("ozellik"), dolap_raf: g("dolap_raf") };
+      if (Object.keys(y).some(k => String(y[k]) !== String(u[k] == null ? "" : u[k]))) yeniU.push([u.id, y]);
+    }
+    if (!yeniG.length && eskiG.length && !confirm("Kullanılan malzeme kalmadı. Hepsi depoya geri dönsün mü?")) return;
+    const yaz = async p => { if (!(await dpSorgu(p.select("id"))).length) throw new Error("kayıt bulunamadı ya da yetki yok"); };
+    $("#idKaydet").disabled = true;
+    try {
+      await yaz(sb.from("imalat").update({ tarih, yapan: f.yapan.value.trim(), atolye: f.atolye.value.trim(), aciklama: f.ack.value.trim() }).eq("id", id));
+      for (const [uid, y] of yeniU) await yaz(sb.from("urun").update(y).eq("id", uid));
+      for (const x of eskiG) if (!yeniG.some(g => g.eski === x)) await yaz(sb.from("depo_hareket").delete().eq("id", x.id));
+      for (const { eski, s, mk } of yeniG) {
+        const y = { urun_kodu: s.urun_kodu, ad: s.ad, birim: s.birim, miktar: -mk, tarih };
+        if (!eski) await yaz(sb.from("depo_hareket").insert(Object.assign({ tur: "İMALATA ÇIKIŞ", imalat_id: id, kisi: f.yapan.value.trim(), aciklama: m.no }, y)));
+        else if (eski.ad !== s.ad || -eski.miktar !== mk || String(eski.tarih).slice(0, 10) !== tarih) await yaz(sb.from("depo_hareket").update(eski.ad !== s.ad ? Object.assign({ dolap_raf: null }, y) : y).eq("id", eski.id));
+      }
+      bildir(m.no + " düzeltildi.");
+    } catch (e) { bildir("Tamamı kaydedilemedi: " + e.message + ". Kaydı açıp kontrol et.", true); }
+    if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); }
+    kapat(); depoCiz();
+  };
 }
 async function dpImalatPencere() {
   const stok = (await dpHepsi("depo_stok_v", "*", "ad", true)).filter(s => +s.stok > 0);
-  const girdi = n => '<div class="form" style="grid-template-columns:3fr 1fr;gap:6px;margin-bottom:4px" data-gr="' + n + '"><input data-g="ad" list="dlImG" placeholder="Malzeme (depodan)"><input data-g="m" type="number" step="any" min="0" placeholder="Miktar"></div>';
-  const urun = n => '<div class="form" style="grid-template-columns:2.2fr .7fr .8fr 1.6fr 1.8fr .8fr;gap:6px;margin-bottom:4px" data-ur="' + n + '"><input data-u="ad" placeholder="Ürün adı (ör. Çekmece)"><input data-u="adet" type="number" min="1" placeholder="Adet"><input data-u="onek" placeholder="Kısa kod" title="Ürünlere kod verilir: ÇKM → ÇKM-0001"><input data-u="ozellik" placeholder="Ölçü / özellik"><input data-u="tesis" list="dlOrtakTesis" placeholder="Teslim birimi (boşsa depo)"><input data-u="tadet" type="number" min="0" placeholder="Teslim adet"></div>';
-  pencereAc('<h2>🔨 İmalat kaydı</h2><div style="max-height:70vh;overflow:auto">' +
-    '<h3 style="margin:6px 0">1) Kullanılan malzemeler <span class="not">(depodan düşer)</span></h3><datalist id="dlImG">' + stok.map(s => '<option value="' + esc(s.ad) + '">stok ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + "</datalist>" +
-    '<div id="imG">' + girdi(0) + '</div><button class="kucuk" id="imGEkle">+ malzeme ekle</button>' +
-    '<h3 style="margin:12px 0 6px">2) Üretilen ürünler <span class="not">(her satır bir çeşit; birime yazılan adet teslim edilir, kalanı depoya)</span></h3>' + ortakTesisDatalist() +
-    '<div id="imU">' + urun(0) + '</div><button class="kucuk" id="imUEkle">+ ürün ekle</button>' +
-    '<h3 style="margin:12px 0 6px">3) Üretimi yapan ve depo</h3><form id="imf" class="form" style="grid-template-columns:repeat(3,1fr)">' +
-    '<div><label>Yapan</label><input name="yapan" value="' + esc(V.ayarlar.depoKisi || "") + '"></div><div><label>Atölye</label><input name="atolye" list="dlAtolye" placeholder="Marangoz / Kaynak / Boya"><datalist id="dlAtolye"><option value="Marangoz"><option value="Kaynak"><option value="Boya"><option value="Döşeme"></datalist></div>' +
-    '<div><label>Tarih</label><input name="tarih" type="date" value="' + bugun() + '"></div><div><label>Depoda dolap / raf</label><input name="raf"></div>' +
-    '<div><label>Teslim alan (birime teslimde)</label><input name="alan"></div><div><label>Not</label><input name="ack"></div></form></div>' +
+  const sil = '<button type="button" class="kucuk tehlike" data-sil title="Satırı çıkar">✕</button>';
+  const urun = () => '<div class="form" style="grid-template-columns:3fr 1fr 2fr auto;gap:6px;margin-bottom:6px" data-ur><input data-u="ad" placeholder="Ne yapıldı? (ör. Dolap ayağı)"><input data-u="adet" type="number" min="1" placeholder="Kaç adet"><input data-u="ozellik" placeholder="Ölçü (istersen)">' + sil + "</div>";
+  const girdi = () => '<div class="form" style="grid-template-columns:4fr 1fr auto;gap:6px;margin-bottom:6px" data-gr><input data-g="ad" list="dlImG" placeholder="Malzeme ara"><input data-g="m" type="number" step="any" min="0" placeholder="Miktar">' + sil + "</div>";
+  const bas = (n, y, a) => '<h3 style="margin:16px 0 6px">' + n + ") " + y + (a ? ' <span class="not">' + a + "</span>" : "") + "</h3>";
+  pencereAc('<h2>🔨 Yeni imalat</h2><div style="max-height:70vh;overflow:auto;padding-right:4px">' +
+    bas(1, "Ne yapıldı?") + '<div id="imU">' + urun() + '</div><button class="kucuk" id="imUEkle">+ başka ürün</button>' +
+    bas(2, "Hangi malzeme kullanıldı?", "depodan düşer") + '<datalist id="dlImG">' + stok.map(s => '<option value="' + esc(s.ad) + '">stok ' + dpSayi(s.stok) + " " + esc(s.birim || "") + "</option>").join("") + '</datalist><div id="imG">' + girdi() + '</div><button class="kucuk" id="imGEkle">+ başka malzeme</button>' +
+    '<form id="imf" onsubmit="return false">' + bas(3, "Kim yaptı?") + '<div class="form" style="grid-template-columns:2fr 2fr 1fr"><div><label>Usta</label><input name="yapan" list="dlImUsta" value="' + esc(V.ayarlar.depoKisi || "") + '"><datalist id="dlImUsta">' + V.personel.filter(p => p.aktif).map(p => '<option value="' + esc(p.ad) + '">').join("") + '</datalist></div><div><label>Atölye</label><input name="atolye" list="dlAtolye"><datalist id="dlAtolye">' + atolyeAdlari().map(a => '<option value="' + esc(a) + '">').join("") + '</datalist></div><div><label>Tarih</label><input name="tarih" type="date" value="' + bugun() + '"></div></div>' +
+    bas(4, "Şimdi nerede?") + '<div style="display:flex;gap:22px;margin-bottom:8px"><label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px"><input type="radio" style="width:auto;margin:0" name="yer" value="depo" checked> Depoda bekliyor</label><label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px"><input type="radio" style="width:auto;margin:0" name="yer" value="tesis"> Tesise teslim edildi</label></div>' + ortakTesisDatalist() +
+    '<div class="form" id="imTes" style="grid-template-columns:1fr 1fr"><div><label>Tesis / birim</label><input name="tesis" list="dlOrtakTesis" placeholder="ör. FLORYA"></div><div><label>Teslim alan</label><input name="alan"></div></div>' +
+    '<div style="margin-top:12px"><label>Not (istersen)</label><input name="ack" style="width:100%"></div></form></div>' +
     '<div class="pencere-alt"><button id="imIptal">Vazgeç</button><button class="ana" id="imKaydet">Kaydet</button></div>');
-  $("#pencereKutu").style.maxWidth = "1100px";
-  let gn = 1, un = 1;
-  $("#imGEkle").onclick = () => $("#imG").insertAdjacentHTML("beforeend", girdi(gn++));
-  $("#imUEkle").onclick = () => $("#imU").insertAdjacentHTML("beforeend", urun(un++));
-  $("#imIptal").onclick = () => { $("#pencereKutu").style.maxWidth = ""; pencereKapat(); };
+  const f = $("#imf"), tesMi = () => f.yer.value === "tesis", yer = () => { $("#imTes").style.display = tesMi() ? "" : "none"; };
+  yer(); f.onchange = yer;
+  $("#imGEkle").onclick = () => $("#imG").insertAdjacentHTML("beforeend", girdi());
+  $("#imUEkle").onclick = () => $("#imU").insertAdjacentHTML("beforeend", urun());
+  $("#imG").onclick = $("#imU").onclick = e => { const b = e.target.closest("[data-sil]"); if (b) b.parentElement.remove(); };
+  $("#imIptal").onclick = pencereKapat;
   $("#imKaydet").onclick = async () => {
-    const girdiler = [], urunler = [];
+    const girdiler = [], urunler = [], top = {}, tesis = tesMi() ? f.tesis.value.trim() : "";
+    for (const r of $$("#imU [data-ur]")) {
+      const g = k => $('[data-u="' + k + '"]', r).value.trim(), adet = +g("adet"); if (!g("ad")) continue;
+      if (!Number.isInteger(adet) || adet < 1) { bildir(g("ad") + ": kaç adet olduğunu yaz.", true); return; }
+      // ürün kodunun harfi addan çıkar (DOLAP AYAĞI → DA-0001)
+      urunler.push({ ad: g("ad"), adet, onek: tmHarfi(g("ad")).replace(/[^\p{L}\d]/gu, "") || "UR", ozellik: g("ozellik"), tesis, teslim_adet: tesis ? adet : 0 });
+    }
+    if (!urunler.length) { bildir("Ne yapıldığını yaz.", true); return; }
     for (const r of $$("#imG [data-gr]")) {
       const ad = $('[data-g="ad"]', r).value.trim(), m = +$('[data-g="m"]', r).value; if (!ad) continue;
       const s = stok.find(x => x.ad === ad); if (!s) { bildir(ad + ": depoda yok. Listeden seç.", true); return; }
       if (!(m > 0)) { bildir(ad + ": miktar gir.", true); return; }
-      if (m > +s.stok) { bildir(ad + ": depoda " + dpSayi(s.stok) + " var.", true); return; }
+      top[ad] = (top[ad] || 0) + m;
+      if (top[ad] > +s.stok) { bildir(ad + ": depoda " + dpSayi(s.stok) + " var.", true); return; }
       girdiler.push({ urun_kodu: s.urun_kodu || "", ad: s.ad, birim: s.birim || "", miktar: m });
     }
-    for (const r of $$("#imU [data-ur]")) {
-      const g = k => $('[data-u="' + k + '"]', r).value.trim(); if (!g("ad")) continue;
-      if (!(+g("adet") >= 1)) { bildir(g("ad") + ": adet gir.", true); return; }
-      if (!g("onek") || /[\s']/.test(g("onek"))) { bildir(g("ad") + ": kısa kod gir (boşluksuz, ör. ÇKM).", true); return; }
-      if (+g("tadet") && !g("tesis")) { bildir(g("ad") + ": teslim adedi var ama birim yazılmamış.", true); return; }
-      if (+g("tadet") > +g("adet")) { bildir(g("ad") + ": teslim adedi yapılandan fazla.", true); return; }
-      urunler.push({ ad: g("ad"), adet: +g("adet"), onek: g("onek").toLocaleUpperCase("tr-TR"), ozellik: g("ozellik"), tesis: g("tesis"), teslim_adet: +g("tadet") || 0 });
-    }
-    if (!urunler.length) { bildir("En az bir ürün yaz (ad, adet, kısa kod).", true); return; }
-    if (!girdiler.length && !confirm("Kullanılan malzeme girmedin. Depodan hiçbir şey düşmeden kaydedilsin mi?")) return;
-    const f = $("#imf");
+    if (tesMi() && !tesis) { bildir("Hangi tesise teslim edildiğini yaz.", true); return; }
+    if (!girdiler.length && !confirm("Kullanılan malzeme yazmadın. Depodan hiçbir şey düşmeden kaydedilsin mi?")) return;
+    const yapan = f.yapan.value.trim();
     $("#imKaydet").disabled = true;
-    const { data, error } = await sbClient().rpc("imalat_kaydet", { p_tarih: f.tarih.value || bugun(), p_yapan: f.yapan.value.trim(), p_atolye: f.atolye.value.trim(), p_aciklama: f.ack.value.trim(), p_dolap: f.raf.value.trim(), p_teslim_alan: f.alan.value.trim(), p_girdiler: girdiler, p_urunler: urunler });
+    const { data, error } = await sbClient().rpc("imalat_kaydet", { p_tarih: f.tarih.value || bugun(), p_yapan: yapan, p_atolye: f.atolye.value.trim(), p_aciklama: f.ack.value.trim(), p_dolap: "", p_teslim_alan: tesis ? f.alan.value.trim() : "", p_girdiler: girdiler, p_urunler: urunler });
     if (error) { bildir("Kaydedilemedi: " + error.message, true); $("#imKaydet").disabled = false; return; }
     if (typeof xlPlan === "function") { xlPlan("depo"); xlPlan("imalat"); }
-    if (f.yapan.value.trim() && V.ayarlar.depoKisi !== f.yapan.value.trim()) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: f.yapan.value.trim() }); try { await kaydet("ayarlar"); } catch (e) {} }
-    $("#pencereKutu").style.maxWidth = "";
-    pencereAc("<h2>✔ İmalat kaydedildi: " + esc(data.no) + '</h2><table class="ptablo" style="width:100%"><thead><tr><th>Kod</th><th>Ürün</th><th>Adet</th><th>Teslim</th></tr></thead><tbody>' +
-      (data.urunler || []).map(u => "<tr><td><b>" + esc(u.kod) + "</b></td><td>" + esc(u.ad) + "</td><td>" + u.adet + "</td><td>" + (u.teslim ? u.teslim + " → " + esc(u.tesis) + " (" + esc(u.tutanak) + ")" + (u.adet > u.teslim ? ", " + (u.adet - u.teslim) + " depoya" : "") : "depoya") + "</td></tr>").join("") +
-      '</tbody></table><div class="pencere-alt"><button class="ana" id="imTamam">Tamam</button></div>');
-    $("#imTamam").onclick = () => { pencereKapat(); depoCiz(); };
+    if (yapan && V.ayarlar.depoKisi !== yapan) { V.ayarlar = Object.assign({}, V.ayarlar, { depoKisi: yapan }); try { await kaydet("ayarlar"); } catch (e) {} }
+    pencereKapat(); bildir("İmalat kaydedildi: " + data.no); depoCiz();
   };
 }
 
-/* ---------- ürünler ve teslim ---------- */
-let dpUrunAra = "";
-async function dpUrun() {
-  const sb = sbClient();
-  const [urunler, teslimler] = await Promise.all([
-    dpHepsi("urun_kalan_v", "*", "kod", true),
-    dpSorgu(sb.from("teslim").select("*").order("created_at", { ascending: false }).limit(300))
-  ]);
-  $("#dpGovde").innerHTML = '<div class="kutu"><div class="ust" style="margin:0 0 8px"><h2 style="margin:0;flex:1">🏷 Üretilen ürünler</h2><input class="ara" id="duAra" placeholder="Ara: kod, ürün, özellik" value="' + esc(dpUrunAra) + '"><label class="not"><input type="checkbox" id="duHepsi"> Teslim bitenleri de göster</label></div>' +
-    '<div style="max-height:45vh;overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:100px">Kod</th><th>Ürün</th><th style="width:90px">Yapılan</th><th style="width:90px">Depoda</th><th style="width:90px">Raf</th><th style="width:110px">İmalat</th><th style="width:180px"></th></tr></thead><tbody id="duT"></tbody></table></div></div>' +
-    '<div class="kutu"><h2 style="margin-top:0">📋 Son teslimler</h2>' + (teslimler.length ? '<div style="max-height:40vh;overflow:auto"><table class="ptablo" style="width:100%"><thead><tr><th style="width:90px">Tutanak</th><th style="width:90px">Tarih</th><th>Ürün</th><th style="width:70px">Adet</th><th>Birim</th><th>Teslim eden / alan</th><th style="width:60px"></th></tr></thead><tbody>' +
-      teslimler.map(t => { const u = urunler.find(x => x.id === t.urun_id) || {}; return "<tr><td><b>" + esc(t.tutanak_no) + "</b></td><td>" + dpTarih(t.tarih) + "</td><td>" + esc(u.kod || "") + " " + esc(u.ad || "") + "</td><td>" + t.adet + "</td><td>" + esc(t.tesis) + '</td><td class="not">' + esc([t.teslim_eden, t.teslim_alan].filter(Boolean).join(" → ")) + '</td><td class="sag"><button class="kucuk" data-dtx="' + t.id + '">📄</button></td></tr>'; }).join("") + "</tbody></table></div>"
-      : '<div class="not">Henüz teslim yok.</div>') + "</div>";
-  const ciz = () => {
-    const a = trKucuk(dpUrunAra), hepsi = $("#duHepsi").checked;
-    const l = urunler.filter(u => (hepsi || u.kalan > 0) && (!a || trKucuk([u.kod, u.ad, u.ozellik].join(" ")).includes(a)));
-    $("#duT").innerHTML = l.map(u => "<tr><td><b>" + esc(u.kod) + "</b></td><td>" + esc(u.ad) + (u.ozellik ? ' <span class="not">' + esc(u.ozellik) + "</span>" : "") + "</td><td>" + u.adet + '</td><td style="font-weight:700;color:' + (u.kalan > 0 ? "#1e7b34" : "#888") + '">' + u.kalan + '</td><td class="not">' + esc(u.dolap_raf || "-") +
-      '</td><td class="not">' + esc(u.imalat_no || "") + " " + dpTarih(u.imalat_tarihi) + '</td><td class="sag">' + (u.kalan > 0 ? '<button class="kucuk ana" data-dut="' + u.id + '">Birime teslim</button> ' : "") + '<button class="kucuk" data-dug="' + u.id + '">Geçmiş</button></td></tr>').join("") ||
-      '<tr><td colspan="7" class="not">Depoda ürün yok.</td></tr>';
-    $$("#duT [data-dut]").forEach(b => b.onclick = () => dpTeslimPencere(urunler.find(u => u.id === +b.dataset.dut)));
-    $$("#duT [data-dug]").forEach(b => b.onclick = () => { const u = urunler.find(x => x.id === +b.dataset.dug), tl = teslimler.filter(t => t.urun_id === u.id);
-      pencereAc("<h2>" + esc(u.kod) + " · " + esc(u.ad) + '</h2><div class="not" style="margin-bottom:8px">' + esc(u.imalat_no || "") + " (" + dpTarih(u.imalat_tarihi) + ") · yapan " + esc(u.yapan || "-") + " · " + u.adet + " adet yapıldı, depoda " + u.kalan + "</div>" +
-        (tl.length ? '<table class="ptablo" style="width:100%"><thead><tr><th>Tutanak</th><th>Tarih</th><th>Adet</th><th>Birim</th><th>Alan</th></tr></thead><tbody>' + tl.map(t => "<tr><td>" + esc(t.tutanak_no) + "</td><td>" + dpTarih(t.tarih) + "</td><td>" + t.adet + "</td><td>" + esc(t.tesis) + "</td><td>" + esc(t.teslim_alan || "") + "</td></tr>").join("") + "</tbody></table>" : '<div class="not">Teslim yok, hepsi depoda.</div>') +
-        '<div class="pencere-alt"><button id="dugK">Kapat</button></div>'); $("#dugK").onclick = pencereKapat; });
-  };
-  $("#duAra").oninput = e => { dpUrunAra = e.target.value; ciz(); };
-  $("#duHepsi").onchange = ciz;
-  $$("#dpGovde [data-dtx]").forEach(b => b.onclick = () => { const t = teslimler.find(x => x.id === +b.dataset.dtx); dpTutanakExcel(t, urunler.find(u => u.id === t.urun_id) || {}); });
-  ciz();
-}
+/* ---------- teslim ---------- */
 function dpTeslimPencere(u) {
   pencereAc("<h2>Birime teslim</h2><div class=\"not\" style=\"margin-bottom:8px\"><b>" + esc(u.kod) + " " + esc(u.ad) + "</b> — depoda " + u.kalan + " adet</div>" + ortakTesisDatalist() +
     '<form id="dtf" class="form"><div class="tam"><label>Teslim edilen birim</label><input name="tesis" list="dlOrtakTesis" placeholder="ör. FLORYA"></div>' +
@@ -751,7 +812,7 @@ function dpTeslimPencere(u) {
     if (!f.tesis.value.trim()) { bildir("Birimi yaz.", true); return; }
     if (!(adet >= 1) || adet > u.kalan) { bildir("Adet 1 ile " + u.kalan + " arasında olmalı.", true); return; }
     if (bak) {
-      try { formOnizle("", teslimEt, { ham: await xlOnizleBelge([await dpTutanakBlob({ tutanak_no: "(kaydedince verilir)", tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u)]), yaz: "Teslim et ve yazdır", kaydet: "Teslim et + tutanak" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
+      try { formOnizle("", teslimEt, { ham: dpTutanakHam(await dpTutanakIs({ tutanak_no: "(kaydedince verilir)", tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() }, u)), yaz: "Teslim et ve yazdır", kaydet: "Teslim et + tutanak" }); } catch (e) { bildir("Tutanak gösterilemedi: " + e.message, true); }
       return;
     }
     const { data, error } = await sbClient().rpc("teslim_kaydet", { p_urun_id: u.id, p_tesis: f.tesis.value.trim(), p_adet: adet, p_tarih: f.tarih.value || bugun(), p_eden: f.eden.value.trim(), p_alan: f.alan.value.trim(), p_aciklama: f.ack.value.trim() });
@@ -759,23 +820,40 @@ function dpTeslimPencere(u) {
     pencereKapat(); bildir("Teslim kaydedildi: " + data);
     if (typeof xlPlan === "function") xlPlan("imalat");
     const tt = { tutanak_no: data, tarih: f.tarih.value || bugun(), tesis: f.tesis.value.trim(), adet, teslim_eden: f.eden.value.trim(), teslim_alan: f.alan.value.trim(), aciklama: f.ack.value.trim() };
-    await dpTutanakExcel(tt, u);
-    if (yaz) { try { hamYazdir("TESLİM TUTANAĞI " + data + " - " + tt.tesis, await xlOnizleBelge([await dpTutanakBlob(tt, u)])); } catch (e) { bildir("Teslim kaydedildi ama yazdırılamadı: " + e.message, true); } }
+    try {
+      const govde = await dpTutanakIs(tt, u);
+      await dpTutanakPdf(tt, u, govde);
+      if (yaz) hamYazdir(dpTutanakAd(tt, u), dpTutanakHam(govde));
+    } catch (e) { bildir("Teslim kaydedildi ama tutanak çıkarılamadı: " + e.message, true); }
     depoCiz();
   };
   $("#dtTamam").onclick = () => teslimEt(false, true);
 }
-async function dpTutanakExcel(t, u) {
-  dpIndir(await dpTutanakBlob(t, u), dosyaAdi((t.tutanak_no || "TUTANAK") + " - " + (u.kod || "") + " - " + (t.tesis || "")) + ".xlsx", "12-DEPO\\TESLİM TUTANAKLARI");
+/* YAPILAN İŞ TUTANAĞI (2026-12-30, Fatih'in taslağı: Yapilan_Is_Tutanagi_Bos_Form.pdf). Birime teslimde çıkar; bilgiler imalat kaydından gelir. */
+async function dpTutanakIs(t, u) {
+  const sb = sbClient(), ur = (await dpSorgu(sb.from("urun").select("*").eq("id", u.id)))[0] || {};
+  const [im, mal] = await Promise.all([dpSorgu(sb.from("imalat").select("*").eq("id", ur.imalat_id)), dpSorgu(sb.from("depo_hareket").select("ad,birim,miktar").eq("imalat_id", ur.imalat_id).order("id", { ascending: true }))]);
+  const m = im[0] || {}, logo = await sahaGomuluLogo("logo_ibb.png"), g = String(t.tarih || ""), n = Math.max(8, mal.length);
+  const h = (ic, stil, ek) => "<td" + (ek || "") + ' style="border:1px solid #000;padding:3px 6px;' + (stil || "") + '"><div style="font-size:13px;line-height:1.35">' + ic + "</div></td>";
+  const gri = "background:#e6e6e6;font-weight:bold;", orta = "text-align:center;", tablo = '<table style="border-collapse:collapse;table-layout:fixed;width:100%;', L = '<img src="' + logo + '" style="width:104px;height:104px">';
+  const acik = [t.adet + " adet yapıldı ve teslim edildi.", u.ozellik ? "Ölçü / özellik: " + u.ozellik : "", "Ürün kodu: " + (u.kod || ""), "Tutanak No: " + (t.tutanak_no || ""), t.aciklama ? "Not: " + t.aciklama : ""].filter(Boolean);
+  return '<div style="width:682px;margin:0 auto;font-family:Calibri,Carlito,Arial,sans-serif;color:#000">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;padding:0 10px">' + L + '<div style="text-align:center;font-size:14.5px;line-height:1.45;font-weight:bold">İSTANBUL BÜYÜKŞEHİR BELEDİYESİ BAŞKANLIĞI<br>DESTEK HİZMETLERİ DAİRE BAŞKANLIĞI<br>İŞLETMELER ŞUBE MÜDÜRLÜĞÜ<br><span style="font-weight:normal">Lojistik Destek Merkezi Atölyeler Şefliği</span></div>' + L + "</div>" +
+    '<div style="text-align:center;font-size:20px;font-weight:bold;margin:12px 0 14px">YAPILAN İŞ TUTANAĞI</div>' +
+    tablo + '"><colgroup><col style="width:113px"><col><col style="width:113px"><col style="width:151px"></colgroup><tbody><tr style="height:28px">' + h("Tesis / Birim", gri) + h(esc(t.tesis || "")) + h("Dönem", gri) + h(g ? XL_AY[+g.slice(5, 7) - 1] + " " + g.slice(0, 4) : "") + '</tr><tr style="height:28px">' + h("Branş", gri) + h(esc(m.atolye || "")) + h("Tutanak Tarihi", gri) + h(dpTarih(t.tarih)) + "</tr></tbody></table>" +
+    '<div style="font-size:14px;line-height:1.45;margin:10px 0 12px">Yukarıda yazılı dönemde, adı yazılı tesis / birim için Atölyeler Şefliği personeli tarafından aşağıdaki işler yapılmıştır. İşbu tutanak, yapılan işler taraflarca kontrol edilerek birlikte imza altına alınmıştır.</div>' +
+    tablo + '"><colgroup><col style="width:310px"><col></colgroup><tbody><tr style="height:22px">' + h("İşin Tanımı", gri + orta) + h("Açıklama (Yapılan İş)", gri + orta) + '</tr><tr style="height:' + Math.max(110, 303 - (n - 8) * 24) + 'px">' + h(esc(u.ad || ""), "vertical-align:top;overflow-wrap:anywhere;") + h(acik.map(esc).join("<br>"), "vertical-align:top;overflow-wrap:anywhere;") + "</tr></tbody></table>" +
+    '<div style="font-size:14px;font-weight:bold;margin:12px 0 6px">KULLANILAN MALZEME</div>' +
+    tablo + '"><colgroup><col style="width:106px"><col><col style="width:102px"><col style="width:102px"></colgroup><tbody><tr style="height:22px">' + ["Madde No", "Malzemenin Adı", "Miktar", "Birim"].map(x => h(x, gri + orta)).join("") + "</tr>" +
+    Array.from({ length: n }, (_, k) => { const x = mal[k]; return '<tr style="height:24px">' + h(x ? k + 1 : "", orta) + h(x ? esc(x.ad) : "") + h(x ? dpSayi(-x.miktar) : "", orta) + h(x ? esc(x.birim || "") : "", orta) + "</tr>"; }).join("") + "</tbody></table>" +
+    tablo + 'margin-top:30px"><colgroup><col style="width:98px"><col style="width:243px"><col style="width:98px"><col></colgroup><tbody><tr style="height:26px">' + h("İŞİ YAPAN PERSONEL", gri + orta, ' colspan="2"') + h("TESİS AMİRİ / BİRİM YETKİLİSİ", gri + orta, ' colspan="2"') + '</tr><tr style="height:34px">' + h("Adı Soyadı") + h(esc(m.yapan || t.teslim_eden || "")) + h("Adı Soyadı") + h(esc(t.teslim_alan || "")) + '</tr><tr style="height:72px">' + h("İmza") + h("") + h("İmza") + h("") + "</tr></tbody></table></div>";
 }
-function dpTutanakBlob(t, u) {
-  const r = [[{ v: "T.C.", s: 1 }], [{ v: "İSTANBUL BÜYÜKŞEHİR BELEDİYESİ", s: 1 }], [{ v: "İşletmeler Şube Müdürlüğü - " + seflikAdi(), s: 1 }], [],
-    [{ v: "TESLİM TUTANAĞI", s: 1 }], [{ v: "Tutanak No: " + (t.tutanak_no || "") }], [{ v: "Tarih: " + dpTarih(t.tarih) }], [{ v: "Teslim edilen birim: " + (t.tesis || "") }], [],
-    [{ v: "ÜRÜN KODU", s: 2 }, { v: "ÜRÜN", s: 2 }, { v: "ÖZELLİK", s: 2 }, { v: "ADET", s: 2 }],
-    [{ v: u.kod || "", s: 3 }, { v: u.ad || "", s: 3 }, { v: u.ozellik || "", s: 3 }, { v: +t.adet, s: 3, sayi: true }], [],
-    [{ v: t.aciklama ? "Not: " + t.aciklama : "" }], [],
-    [{ v: "TESLİM EDEN", s: 2 }, { v: "" }, { v: "TESLİM ALAN", s: 2 }], [{ v: t.teslim_eden || "" }, { v: "" }, { v: t.teslim_alan || "" }], [{ v: "İmza:" }, { v: "" }, { v: "İmza:" }]];
-  return xlsxBlob("Tutanak", r);
+function dpTutanakHam(govde) { return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>@page{size:A4;margin:0}body{margin:0;background:#fff}.a4{padding:10mm;box-sizing:border-box;min-height:296mm}</style></head><body><div class="a4">' + govde + "</div></body></html>"; }
+function dpTutanakAd(t, u) { return dosyaAdi((t.tutanak_no || "TUTANAK") + " - " + (u.kod || "") + " - " + (t.tesis || "")); }
+async function dpTutanakPdf(t, u, govde) { dpIndir(await xlPdf(govde), dpTutanakAd(t, u) + ".pdf", "12-DEPO\\TESLİM TUTANAKLARI"); }
+async function dpTutanakBak(t, u) {
+  const govde = await dpTutanakIs(t, u);
+  formOnizle("", () => dpTutanakPdf(t, u, govde).catch(e => bildir("Tutanak kaydedilemedi: " + e.message, true)), { ham: dpTutanakHam(govde), yazdir: dpTutanakAd(t, u), baslik: "📄 " + dpTutanakAd(t, u), duzelt: "Kapat", yaz: "", kaydet: "📁 PDF olarak kaydet" });
 }
 async function dpIndir(blob, ad, klasor) {
   try { if (!DK.demo && DK.handle) await DK.dosyaYazResp(klasor + "\\" + ad, blob, true); } catch (e) {}
