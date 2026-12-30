@@ -2090,6 +2090,7 @@ window.baslat = async function () {
     // Program her açılışta Mesai sayfasında başlasın (adres çubuğunda kalan eski iz önemsenmesin)
     try { history.replaceState(null, "", location.pathname + location.search + "#ana"); } catch (e) { location.hash = "#ana"; }
     if (V.ayarlar && V.ayarlar.kilit && !kilitAcikMi()) kilitEkrani(); else git();
+    if (DK.bulut && DK.handle) DK.fotoYukle(V).then(n => { if (n && /^#(cihaz|tamir)$/.test(location.hash) && $("#pencere").hidden) git(); }).catch(() => {});
     if (DK.bulut) setTimeout(() => kayitYedekle(false), 3000);   // ortak verideki tüm kayıtlar klasöre de (2-KAYITLAR)
   } catch (e) {
     $("#icerik").innerHTML = '<div class="kutu eksi">Program başlatılamadı: ' + esc(e.message) + ' <button id="bTekrar">Tekrar dene</button></div>';
@@ -2104,7 +2105,7 @@ async function kayitYedekle(elle) {
   let say = 0, hata = 0;
   try {
     for (const ad of Object.keys(DK.KOKLER)) {
-      if (ad === "ayarlar" || V[ad] == null) continue;
+      if (ad === "ayarlar" || DK.FOTO[ad] || V[ad] == null) continue;   // cihaz/tamir fotoğrafları zaten klasörde JPG
       try { await DK.jsonYazYerel(ad, JSON.stringify(V[ad], null, 1), null); say++; } catch (e) { hata++; }
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }

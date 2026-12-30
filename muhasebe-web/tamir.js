@@ -3,7 +3,7 @@
    Parçalar sadece yazılır, depodan düşülmez.)
    Veri: tamir [{id, no, cins, marka, model, seriNo, tesis, aciklama, foto, gelisler:[{id, tarih, tesis, getiren, ariza,
                  islem, parcalar, usta, durum, teslimTarih, teslimAlan, fotolar:[]}]}]
-         tamir_foto {fotoId: dataURL} (640 px küçültülmüş; ortak veride hepsi tek kayıt olduğundan küçük tutulur) */
+         tamir_foto {fotoId: dataURL} (640 px küçültülmüş; ortak veride Supabase'e gitmez, 17-TAMİR TAKİP/FOTOĞRAFLAR içine JPG: DK.FOTO) */
 "use strict";
 
 const TM_DURUM = ["GELDİ", "TAMİRDE", "PARÇA BEKLİYOR", "HAZIR", "TESLİM EDİLDİ", "DEPOYA ALINDI", "HURDA"];

@@ -1,6 +1,6 @@
 /* TEKNİK PANEL — CİHAZ LİSTESİ (2026-12-02, Fatih: Atölye'nin Tuzla depo / klima / jeneratör listeleri)
    Veri: cihaz [{id, grup, no, kod, ad, marka, model, guc, seriNo, konum, durum, aciklama, foto}] ve
-         cihaz_foto {fotoId: "data:image/jpeg;base64,..."} (küçültülmüş fotoğraflar; ortak veri açıksa 4 bilgisayar aynı fotoğrafı görür). */
+         cihaz_foto {fotoId: "data:image/jpeg;base64,..."} (küçültülmüş; ortak veride Supabase'e gitmez, 16-CİHAZLAR/FOTOĞRAFLAR içine JPG: DK.FOTO). */
 "use strict";
 
 const CZ_DURUM = ["SAĞLAM", "ARIZALI", "SERVİSTE", "HURDA"];

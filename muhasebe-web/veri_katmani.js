@@ -70,7 +70,36 @@ const DK = {
     sonuc._surum = surum;
     return sonuc;
   },
+  /* ---- FOTOĞRAFLAR SADECE KLASÖRDE (2026-12-30, Fatih: Supabase dolmasın). Ortak veride cihaz ve tamir fotoğrafları
+     panel_veri'ye gitmez; her fotoğraf kayıt klasörüne ayrı JPG yazılır. Üniforma ayrı: şefin sayfası Supabase'den okur. ---- */
+  FOTO: { cihaz_foto: "16-CİHAZLAR\\FOTOĞRAFLAR", tamir_foto: "17-TAMİR TAKİP\\FOTOĞRAFLAR" },
+  fotoBilinen: {},   // {koleksiyon: Map(fotoId → ekrandaki adres)}: neyin yeni, neyin silinmiş olduğunu bilmek için
+  async fotoYaz(ad, veri) {
+    if (!DK.handle) throw new Error("Fotoğraf klasöre yazılır; önce kayıt klasörünü seç.");
+    const b = DK.fotoBilinen[ad] = DK.fotoBilinen[ad] || new Map(), kl = DK.FOTO[ad];
+    for (const id of Object.keys(veri)) {
+      if (!/^data:/.test(veri[id]) || b.get(id) === veri[id]) continue;
+      const r = await DK.dosyaYazResp(kl + "\\" + id + ".jpg", await (await fetch(veri[id])).blob(), true);
+      if (!r.ok) throw new Error("Fotoğraf klasöre yazılamadı: " + (await r.json()).hata);
+      b.set(id, veri[id]);
+    }
+    for (const id of [...b.keys()]) if (!(id in veri)) { await DK.dosyaSil(kl + "\\" + id + ".jpg"); b.delete(id); }
+  },
+  async fotoYukle(V) {   // açılışta arkadan: klasördeki fotoğrafları ekrana hazırlar, kaç tane bulduğunu döner
+    let say = 0;
+    for (const ad of Object.keys(DK.FOTO)) {
+      let h; try { h = await DK.dizin(DK.FOTO[ad]); } catch (e) { continue; }
+      if (!V[ad] || Array.isArray(V[ad])) V[ad] = {};
+      const b = DK.fotoBilinen[ad] = DK.fotoBilinen[ad] || new Map();
+      for await (const [isim, g] of h.entries()) {
+        const id = isim.replace(/\.jpg$/i, ""); if (g.kind !== "file" || id === isim || b.has(id)) continue;
+        try { const u = URL.createObjectURL(await g.getFile()); if (b.has(id)) continue; V[ad][id] = u; b.set(id, u); say++; } catch (e) {}
+      }
+    }
+    return say;
+  },
   async bulutYaz(ad, metin, surum) {
+    if (DK.FOTO[ad]) { await DK.fotoYaz(ad, JSON.parse(metin)); return { surum: String(surum || "") }; }
     const s = String(surum || "");
     const p = /^b\d+$/.test(s) ? +s.slice(1) : 0;
     let veri = JSON.parse(metin);
@@ -95,7 +124,7 @@ const DK = {
     if (error) throw new Error(error.message);
     const var_ = new Set((data || []).map(r => r.koleksiyon)), yuklenen = [];
     for (const ad of Object.keys(DK.KOKLER)) {
-      if (var_.has(ad)) continue;
+      if (var_.has(ad) || DK.FOTO[ad]) continue;
       const r = await DK.jsonOku(ad); let v = r.veri;
       if (ad === "ayarlar") { v = Object.assign({}, v); delete v.bulutVeri; }
       if (Array.isArray(v) ? !v.length : !Object.keys(v).length) continue;
