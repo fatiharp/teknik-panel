@@ -70,6 +70,7 @@ function sefBaslikYaz() {
   const cz = document.getElementById("menuCihaz"); if (cz) cz.hidden = !(atl || (V.cihaz && V.cihaz.length));
   const it = document.getElementById("menuIcTalep"); if (it) it.hidden = !(atl || (V.ic_talep && V.ic_talep.length));
   const ml = document.getElementById("menuImalat"); if (ml) ml.hidden = !atl;
+  const mr = document.getElementById("menuMarangoz"); if (mr) mr.hidden = !atl;
   const tm = document.getElementById("menuTamir"); if (tm) tm.hidden = !(atl || (V.tamir && V.tamir.length));
   const tz = document.getElementById("menuTerzi"); if (tz) tz.hidden = !atl;
   const un = document.getElementById("menuUniforma"); if (un) un.hidden = !(atl || (V.uniforma && V.uniforma.length));
@@ -2108,6 +2109,7 @@ async function kayitYedekle(elle) {
     }
     try { if (typeof dpHepsi === "function") { const h = await dpHepsi("depo_hareket", "*", "id", true); await DK.jsonYazYerel("depo_hareket", JSON.stringify(h, null, 1), null); say++; } } catch (e) { hata++; }
     if (atolyeMi() && typeof dpHepsi === "function") for (const t of ["imalat", "urun", "teslim"]) { try { await DK.jsonYazYerel("imalat_" + t, JSON.stringify(await dpHepsi(t, "*", "id", true), null, 1), null); say++; } catch (e) { hata++; } }   // imalat kayıtları da klasöre
+    if (atolyeMi() && typeof dpRpcHepsi === "function") for (const [t, f] of [["imalat_malzeme", "imalat_malzeme"], ["marangoz_depo", "marangoz_hareket"]]) { try { await DK.jsonYazYerel(t, JSON.stringify(await dpRpcHepsi(f), null, 1), null); say++; } catch (e) { hata++; } }
     try { if (typeof tzYedekle === "function") say += await tzYedekle(elle); } catch (e) { if (/^Yazılamadı/.test(e.message)) bildir("Terzihane: " + e.message, true); else if (elle) hata++; }   // terzihane tabloları kurulmadıysa açılışta uyarma
     let xs = 0; if (typeof xlHepsi === "function") xs = await xlHepsi();
     if (elle || hata) bildir("Klasöre yedeklendi: " + say + " kayıt dosyası (2-KAYITLAR)" + (xs ? ", " + xs + " Excel / PDF" : "") + (hata ? " · " + hata + " dosyada hata" : "") + ".", !!hata);

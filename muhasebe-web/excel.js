@@ -395,7 +395,7 @@ function xlTerzi(urunler, stok, cikis, c) {
 /* ---------------- PROGRAM BAĞLANTISI (2026-12-26o) ----------------
    Kayıt kaydedilince (kaydet → xlPlan) ve program açılınca (kayitYedekle → xlHepsi) ilgili Excel klasöre yazılır.
    Sadece Atölyeler Şefliği ve kayıt klasörü seçiliyken. Değişmeyen dosya yeniden yazılmaz; Excel'de elle değiştirilmişse önce kopyası alınır. */
-const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat", tutanak: "tutanak" };
+const XL_KOL = { zimmet: "zimmet", emanet: "emanet", emanet_urun: "emanet", cihaz: "cihaz", tamir: "tamir", ic_talep: "ic_talep", is_kaza: "is_kaza", depo_min: "depo", depo: "depo", imalat: "imalat", tutanak: "tutanak", marangoz: "marangoz" };
 const xlZaman = {}; let xlSira = Promise.resolve();
 function xlAcik() { return !!DK.handle && atolyeMi(); }
 function xlCtx() { const b = bugun(); return { yil: +b.slice(0, 4), bugun: b, sef: sef("sefAdi") }; }
@@ -453,8 +453,12 @@ const XL_YAZ = {
     return say;
   },
   imalat: async () => {
-    const [im, ur, te, h] = [await dpHepsi("imalat", "*", "id", true), await dpHepsi("urun", "*", "id", true), await dpHepsi("teslim", "*", "id", true), await dpHepsi("depo_hareket", "id,imalat_id,ad,birim,miktar,tarih", "id", true)];
-    return xlKaydet(xlImalat(im, ur, te, h.filter(x => x.imalat_id), xlCtx()));
+    const [im, ur, te, h] = [await dpHepsi("imalat", "*", "id", true), await dpHepsi("urun", "*", "id", true), await dpHepsi("teslim", "*", "id", true), await dpRpcHepsi("imalat_malzeme")];
+    return xlKaydet(xlImalat(im, ur, te, h, xlCtx()));
+  },
+  marangoz: async () => {   // Marangozhane kendi deposunu kendi girer; bizim klasöre de Excel'i yazılır
+    const h = await dpRpcHepsi("marangoz_hareket"); if (!h.length) return 0;
+    const c = xlCtx(); return xlKaydet(Object.assign(xlDepo(h, () => null, c), { dosya: "12-DEPO\\MARANGOZ DEPO TAKİP " + c.yil + ".xlsx", baslik: "MARANGOZ DEPO TAKİP" }));
   },
   ic_talep: async () => {   // takip dosyası + bu yılın ve son 60 günün formları (talep başına bir dosya, ay klasöründe)
     const c = xlCtx(), sinir = gunEkle(c.bugun, -60); let say = await xlKaydet(xlTalep(V.ic_talep || [], c));

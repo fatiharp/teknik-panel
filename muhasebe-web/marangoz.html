@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marangozhane</title>
+<link rel="manifest" href="marangoz.webmanifest">
+<meta name="theme-color" content="#1F4E78">
+<link rel="stylesheet" href="stil.css">
+<link rel="icon" type="image/png" href="formlar/tp-favicon.png">
+</head>
+<body class="yeni">
+<!-- Marangozhane'nin kendi giriş sayfası (2026-12-30): klasör seçtirmez. İmalat ana programla ortak (depo.js), kendi deposu ayrı (marangoz.js). -->
+<aside id="yan">
+  <div class="logo"><img class="logo-ibb" src="formlar/logo_ibb.png" alt="İstanbul Büyükşehir Belediyesi"><span class="logo-m">🪚</span><div><b>MARANGOZHANE</b><small>İmalat ve depo</small></div></div>
+  <nav id="menu">
+    <a href="#imalat" data-sayfa="imalat">🔨 İmalat</a>
+    <a href="#depo" data-sayfa="depo">📦 Bizim depo</a>
+    <a href="#atolye" data-sayfa="atolye">🏭 Atölye deposu</a>
+  </nav>
+  <div id="durum"><a href="#" id="mrCikis" style="color:inherit">Çıkış yap</a></div>
+</aside>
+<main id="icerik"><div class="yukleniyor">Yükleniyor…</div></main>
+<div id="pencere" hidden><div id="pencereKutu"></div></div>
+<div id="bildirim" hidden></div>
+<script src="jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="veri_katmani.js"></script>
+<script src="uygulama.js"></script>
+<script src="saha.js"></script>
+<script src="ortak.js"></script>
+<script src="depo.js"></script>
+<script src="marangoz.js"></script>
+<script src="tamir.js"></script>
+<script src="excel.js"></script>
+<script>
+(function () {
+  V.ayarlar = { sefAdi: "Marangozhane" };          // başka şeflik kullanıcısı bu sayfadan giremez (sbGiris karşılaştırır)
+  try { V.ayarlar.depoKisi = localStorage.getItem("__tp_mrKisi") || ""; } catch (e) {}
+  window.mrPanel = true;
+  // Kendi oturum anahtarı: aynı bilgisayarda açılırsa ana programın girişi kapanmasın
+  if (window.supabase) SB = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: "tp-marangoz-oturum", lock: async (ad, sure, fn) => await fn() } });
+  SAYFALAR.depo = () => ortakSayfa(mrDepoCiz);
+  SAYFALAR.atolye = () => ortakSayfa(() => mrBak(DP_ATOLYE, "🏭 Atölye deposu", "Atölye deposu boş."));
+  const SIMGE = {
+    imalat: "M11.414 10l-7.383 7.418a2.091 2.091 0 0 0 0 2.967a2.11 2.11 0 0 0 2.976 0l7.407 -7.385 M18.121 15.293l2.586 -2.586a1 1 0 0 0 0 -1.414l-7.586 -7.586a1 1 0 0 0 -1.414 0l-2.586 2.586a1 1 0 0 0 0 1.414l7.586 7.586a1 1 0 0 0 1.414 0z",
+    depo: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1 M4 9h16 M4 15h16 M9 4v5 M15 9v6 M9 15v5",
+    atolye: "M3 21v-13l9 -4l9 4v13 M13 13h4v8h-10v-6h6 M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3"
+  };
+  document.querySelectorAll("#menu a").forEach(x => { x.innerHTML = '<svg class="gr-simge" viewBox="0 0 24 24" aria-hidden="true"><path d="' + SIMGE[x.dataset.sayfa] + '"/></svg><span class="gr-yazi">' + x.textContent.replace(/^[^\p{L}]+/u, "") + "</span>"; });
+  if (!SIMGE[location.hash.slice(1)]) history.replaceState(null, "", "#imalat");
+  SAYFALAR.ana = () => { location.hash = "#imalat"; };
+  const eskiGiris = window.sbGirisEkrani;
+  window.sbGirisEkrani = function (sonra) {
+    eskiGiris(sonra);
+    const k = document.querySelector("#gf [name=k]"), b = document.querySelector(".og-bilgi"), h = document.querySelector(".og-ust h1");
+    if (h) h.textContent = "Marangozhane girişi";
+    if (k) k.placeholder = "marangoz";
+    if (b) b.textContent = "Bir kez girince bu bilgisayar hatırlar. Girdiğin kayıtları Atölyeler Şefliği de görür.";
+  };
+  document.getElementById("mrCikis").onclick = async e => {
+    e.preventDefault(); if (!confirm("Çıkış yapılsın mı? Tekrar girmek için şifre gerekir.")) return;
+    try { await sbClient().auth.signOut({ scope: "local" }); } catch (x) {}
+    localStorage.removeItem("tp-marangoz-oturum"); SB_SEF = null; git();
+  };
+  git();
+  if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // Yeni sürüm yüklenince (surum.txt değişince) sayfayı yenile; açık pencere varsa bekle
+  let ilk = null;
+  async function surum() {
+    try {
+      const t = (await (await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" })).text()).trim();
+      if (ilk === null) ilk = t; else if (t && t !== ilk && document.getElementById("pencere").hidden) location.reload();
+    } catch (e) {}
+  }
+  surum(); setInterval(surum, 120000);
+})();
+</script>
+</body>
+</html>

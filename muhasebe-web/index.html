@@ -35,6 +35,7 @@
     <div class="mgrup">Depo</div>
     <a href="#depo" data-sayfa="depo" id="menuDepo">🏭 Depo</a>
     <a href="#imalat" data-sayfa="imalat" id="menuImalat" hidden>🔨 İmalat</a>
+    <a href="#marangoz" data-sayfa="marangoz" id="menuMarangoz" hidden>🪚 Marangoz deposu</a>
     <a href="#emanet" data-sayfa="emanet" id="menuEmanet" hidden>🎪 Emanet</a>
     <a href="#cihaz" data-sayfa="cihaz" id="menuCihaz" hidden>🔌 Cihazlar</a>
     <a href="#tamir" data-sayfa="tamir" id="menuTamir" hidden>🔧 Tamir Takip</a>
@@ -72,6 +73,7 @@
 <script src="saha.js"></script>
 <script src="ortak.js"></script>
 <script src="depo.js"></script>
+<script src="marangoz.js"></script>
 <script src="evrak.js"></script>
 <script src="emanet.js"></script>
 <script src="cihaz.js"></script>
@@ -186,7 +188,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2026-12-30f";
+  const SURUM = "2026-12-30g";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}
