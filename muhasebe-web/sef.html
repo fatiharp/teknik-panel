@@ -38,7 +38,7 @@ button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline
 .kutu h2{font-size:17px;margin:0 0 6px;display:flex;align-items:center}.kutu h2 button{margin-left:auto;font-size:13px;font-weight:400;padding:3px 10px}
 .s{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid #e6edf4}.s span:last-child{color:#4b5d70;text-align:right}
 .bos{color:#5a6b7c;padding:8px 0;border-top:1px solid #e6edf4}
-.tablo{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e6edf4;vertical-align:top}th{color:#4b5d70;font-size:13px}.n{text-align:right;white-space:nowrap}
+.tablo{overflow:auto}table{border-collapse:collapse;width:100%}td{white-space:pre-line}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e6edf4;vertical-align:top}th{color:#4b5d70;font-size:13px}.n{text-align:right;white-space:nowrap}
 .arasi{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}input{font:inherit;padding:8px 10px;border:1px solid #9aa9b8;border-radius:7px;width:100%}.arasi input{max-width:340px}
 .hata{color:#b3261e}.uyari{background:#fdecea;border:1px solid #f0b8b3;color:#8c1d18;border-radius:8px;padding:9px 14px;margin-bottom:12px}
 .giris{max-width:380px;margin:60px auto}.giris label{display:block;margin:12px 0 4px}.giris button{width:100%;margin-top:16px;background:#1F4E78;color:#fff}.giris img{display:block;height:120px;margin:4px auto 12px}
@@ -113,6 +113,9 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   const turAd = t => { t = String(t || "").toLocaleLowerCase("tr-TR"); return t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1); };
   const har = x => (x.n < 0 ? "+" : "-") + say(Math.abs(x.n)) + (x.birim ? " " + x.birim : ""); // stoğa etkisi: çıkış ve azaltma -, artırma +
   const mik = x => say(x.n) + (x.birim ? " " + x.birim : "");
+  // Teslim edilen birimler: her teslim kendi satırında; sunucu eski sürümse (teslimler yoksa) boş kalır
+  const tesYaz = u => (u.teslimler || []).map(t => (t.tesis || "Yer yazılmamış") + ": " + [say(t.adet) + " adet", tr(t.tarih), t.alan ? "teslim alan " + t.alan : "", t.no].filter(Boolean).join(", ")).join("\n");
+  const tesYer = i => [...new Set(i.urunler.flatMap(u => (u.teslimler || []).map(t => t.tesis)).filter(Boolean))].join(", ");
   const emYaz = e => e.l.map(k => say(k.n) + " " + k.ad).join(", ");
 
   /* ---------- özet ekranı ---------- */
@@ -139,7 +142,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       kutu("Dışarıdaki emanetler", "emanet", h.emanet.map(x => [x.birim || "—", emYaz(x)]), "dışarıda emanet yok") +
       kutu("Atölyede tamirde olanlar", "tamir", h.tamir.map(x => [x.et + " " + (x.cins || ""), turAd(x.durum) + (x.tarih ? ", " + gunFark(x.tarih, h.b) + " gün" : "")]), "tamirde malzeme yok") +
       kutu("Hafta sonu mesaisi (" + tr(h.cmt).slice(0, 5) + " - " + tr(h.paz).slice(0, 5) + ")", "mesai", grupla(hsKisi, x => bina(x.k)).map(x => [x[0], x[1] + " kişi"]), "hafta sonu planlı mesai yok") +
-      kutu("Son imalatlar", "imalat", h.v.imalat.map(x => [x.urunler.map(u => u.ad + " (" + say(u.adet) + ")").join(", ") || x.no, tr(x.tarih)]), "imalat kaydı yok") +
+      kutu("Son imalatlar", "imalat", h.v.imalat.map(x => [x.urunler.map(u => u.ad + " (" + say(u.adet) + ")").join(", ") || x.no, [tesYer(x), tr(x.tarih)].filter(Boolean).join(", ")]), "imalat kaydı yok") +
       cerceve("Terzihane", "terzi", [["Bu hafta verilen", say(t.hafta) + " adet"], ["Bu ay verilen", say(t.ay) + " adet"], ["Elde olan", say(elde) + " adet"], ["Eksiği olan ürün", say(h.terziEksik.length)]].map(x => '<div class="s"><span>' + x[0] + "</span><span>" + x[1] + "</span></div>").join("") + (t.cok.length ? "<h3>Bu ay en çok verilen</h3>" + cubuk(t.cok.slice(0, 5).map(x => [x.ad, +x.n])) : ""));
     return '<div class="sayilar">' +
       sayi("personel", h.v.personel.length, "Personel", [new Set(h.v.personel.map(bina)).size + " bölümde", "Bugün izinde: " + h.izinde.length]) +
@@ -161,7 +164,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     cikis: ["Depo hareketleri", ["Tarih", "Malzeme", "İşlem", "Gittiği yer", "Miktar"], h => h.v.cikis.map(x => [tr(x.tarih), x.ad, x.duz ? "Stok düzeltme" : "Çıkış", x.tesis, har(x)]), [4]],
     tamir: ["Tamir takip", ["Etiket", "Cihaz", "Tesis", "Arıza", "Durum", "Geliş", "Gün"], h => h.tamir.map(x => [x.et, [x.cins, x.marka].filter(Boolean).join(" "), x.tesis, x.ariza, turAd(x.durum), tr(x.tarih), x.tarih ? gunFark(x.tarih, h.b) : ""]), [6]],
     emanet: ["Emanet", ["Gittiği gün", "Nereye", "Dışarıda olan", "Gün"], h => h.emanet.map(x => [tr(x.tarih), x.birim, emYaz(x), x.tarih ? gunFark(x.tarih, h.b) : ""]), [3]],
-    imalat: ["İmalat", ["Tarih", "No", "Atölye", "Ürün", "Üretilen", "Teslim edilen"], h => h.v.imalat.flatMap(i => i.urunler.map(u => [tr(i.tarih), i.no, i.atolye, u.ad, say(u.adet), say(u.teslim)])), [4, 5]],
+    imalat: ["İmalat", ["Tarih", "No", "Atölye", "Ürün", "Üretilen", "Teslim edilen", "Kalan", "Teslim edilen birim"], h => h.v.imalat.flatMap(i => i.urunler.map(u => [tr(i.tarih), i.no, i.atolye, u.ad, say(u.adet), say(u.teslim), say(u.adet - u.teslim), tesYaz(u) || (+u.teslim ? "" : "Henüz teslim edilmedi")])), [4, 5, 6]],
     terzi: ["Terzihane", ["Ürün", "Bu ay verilen", "Elde olan", "Eksik"], h => { const c = new Map(h.v.terzi.cok.map(x => [x.ad, x.n])); return h.terzi.map(u => [u.ad, say(c.get(u.ad)), say(u.adet), u.eksik ? say(u.eksik) : ""]); }, [1, 2, 3]]
   };
   /* ---------- üniformalar: fotoğraflar büyük olduğu için özetle birlikte değil, sayfa açılınca gelir (sef_uniforma) ---------- */
