@@ -30,6 +30,7 @@ button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline
 .sayi{display:flex;flex-direction:column;justify-content:flex-start;min-width:0;text-align:left;padding:14px 18px;color:#1c2b3a;transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s}.sayi:hover{background:#fff;transform:translateY(-4px);box-shadow:0 2px 4px rgba(16,40,70,.06),0 16px 36px rgba(16,40,70,.16)}
 .sayi b{display:block;font-size:40px;line-height:1.2;color:#1F4E78}.sayi.uyar b{color:#b3261e}.sayi span{color:#4b5d70;font-size:14px;font-weight:600}
 .sayi em{display:block;font-style:normal;color:#4d6175;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sayi .tatil{white-space:normal;color:#b3261e;font-weight:600}
 .kutular{columns:3 310px;column-gap:16px}.kutular .kutu{break-inside:avoid;margin-bottom:16px}.kutu h3{font-size:14px;margin:12px 0 4px;color:#4d6175}
 .cb{display:grid;grid-template-columns:minmax(0,130px) 1fr 34px;gap:10px;align-items:center;padding:4px 0;font-size:13.5px}.cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cb div{background:#e6eef6;border-radius:5px}.cb i{display:block;height:12px;min-width:3px;border-radius:5px;background:#2f7bbf}.cb b{text-align:right}
 .gun{display:flex;align-items:flex-end;gap:5px;height:138px;padding-top:6px}.gun div{flex:1;min-width:0;text-align:center;font-size:12px;color:#4d6175}.gun b{color:#1F4E78}.gun i{display:block;background:#2f7bbf;border-radius:4px 4px 0 0;margin:2px 0 3px}
@@ -118,10 +119,23 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   const tesYer = i => [...new Set(i.urunler.flatMap(u => (u.teslimler || []).map(t => t.tesis)).filter(Boolean))].join(", ");
   const emYaz = e => e.l.map(k => say(k.n) + " " + k.ad).join(", ");
 
+  // Bu ayın (ve gelecek hafta sonunun ayının) resmi tatilleri; programdaki grTatil ile aynı. Sunucu eski sürümse boş kalır
+  function tatil(h) {
+    const g = [], yaz = (t, gun) => gn(t).toLocaleDateString("tr-TR", gun ? { day: "numeric", month: "long", weekday: "long" } : { day: "numeric", month: "long" });
+    (h.v.tatiller || []).filter(t => [h.b.slice(0, 7), h.cmt.slice(0, 7)].includes(t.tarih.slice(0, 7))).forEach(t => {
+      const s = g[g.length - 1];
+      if (s && s.ad === t.ad && ekle(s.son, 1) === t.tarih) s.son = t.tarih; else g.push({ ad: t.ad, bas: t.tarih, son: t.tarih });
+    });
+    return g.map(x => {
+      const n = new Set(h.mesai.filter(m => m.tarih >= x.bas && m.tarih <= x.son && (m.durum === "plan" || m.durum === "geldi")).map(m => m.p)).size;
+      return '<em class="tatil">Resmi tatil: ' + esc((x.bas === x.son ? yaz(x.bas, true) : yaz(x.bas) + " - " + yaz(x.son)) + ", " + x.ad + (n ? ", " + n + " kişi" : "")) + "</em>";
+    }).join("");
+  }
+
   /* ---------- özet ekranı ---------- */
   function ozet() {
     const h = H, bos = [];
-    const sayi = (s, n, ad, satir, uyar) => '<button class="sayi' + (uyar && n ? " uyar" : "") + '" data-s="' + s + '"><span>' + ad + "</span><b>" + say(n) + "</b>" + satir.filter(Boolean).slice(0, 2).map(x => "<em>" + esc(x) + "</em>").join("") + "</button>";
+    const sayi = (s, n, ad, satir, uyar, ek) => '<button class="sayi' + (uyar && n ? " uyar" : "") + '" data-s="' + s + '"><span>' + ad + "</span><b>" + say(n) + "</b>" + satir.filter(Boolean).slice(0, 2).map(x => "<em>" + esc(x) + "</em>").join("") + (ek || "") + "</button>";
     const cerceve = (bas, s, ic_) => '<section class="kutu"><h2>' + bas + '<button data-s="' + s + '" aria-label="' + bas + ', tümü">Tümü</button></h2>' + ic_ + "</section>";
     // Boş bölüm kutu olarak yer kaplamaz, en alttaki tek satırda yazar
     const kutu = (bas, s, l, yok) => l.length ? cerceve(bas, s, l.slice(0, 6).map(x => '<div class="s"><span>' + esc(x[0]) + "</span><span>" + esc(x[1]) + "</span></div>").join("")) : (bos.push(yok), "");
@@ -150,7 +164,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       sayi("azalan", h.azalan.length, "Azalan malzeme", h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true) +
       sayi("tamir", h.tamir.length, "Atölyede tamirde", h.tamir.length ? h.tamir.map(x => x.et + " " + (x.cins || "")) : ["Tamirde malzeme yok"]) +
       sayi("emanet", h.emanet.length, "Dışarıdaki emanet", h.emanet.length ? h.emanet.map(x => x.birim) : ["Hepsi depoda"]) +
-      sayi("mesai", hsKisi.length, "Hafta sonu mesaisi", ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"]) + "</div>" +
+      sayi("mesai", hsKisi.length, "Hafta sonu mesaisi", ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"], false, tatil(h)) + "</div>" +
       '<div class="kutular">' + kutular + "</div>" + (bos.length ? '<p class="yok">Şu an boş olanlar: ' + bos.map(x => x.charAt(0).toLocaleLowerCase("tr-TR") + x.slice(1)).join(", ") + ".</p>" : "");
   }
 
