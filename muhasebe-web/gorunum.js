@@ -79,9 +79,22 @@ function grSayac() {
 /* ---------- ana sayfa kartları ---------- */
 let grAzalan = null, grAzZaman = 0, grAzIs = null;   // depo internetten okunur: arkadan gelir, 1 dakika bellekte kalır
 function grAnaMi() { return (location.hash || "#ana") !== "#izinler"; }
-function grKart(sayfa, simge, ad, sayi_, satirlar, uyar) {
+function grKart(sayfa, simge, ad, sayi_, satirlar, uyar, ek) {
   return '<a class="gr-kart' + (uyar ? " gr-uyar" : "") + '" href="#' + sayfa + '" data-gr="' + sayfa + '"><span class="gr-ad">' + simge + " " + ad + '</span><span class="gr-sayi">' + sayi_ + '</span><span class="gr-alt">' +
-    satirlar.filter(Boolean).slice(0, 2).map(x => "<span>" + esc(x) + "</span>").join("") + "</span></a>";
+    satirlar.filter(Boolean).slice(0, 2).map(x => "<span>" + esc(x) + "</span>").join("") + (ek || "") + "</span></a>";
+}
+// Bu ayın (ve gelecek hafta sonunun ayının) resmi tatilleri; art arda gelen aynı bayram tek satır, o gün gelecek kişi varsa sayısı da yazar
+function grTatil(b, cmt) {
+  const g = [];
+  V.tatiller.filter(t => [b.slice(0, 7), cmt.slice(0, 7)].includes(t.tarih.slice(0, 7))).sort((x, y) => x.tarih < y.tarih ? -1 : 1).forEach(t => {
+    const s = g[g.length - 1];
+    if (s && s.ad === t.ad && gunEkle(s.son, 1) === t.tarih) s.son = t.tarih; else g.push({ ad: t.ad, bas: t.tarih, son: t.tarih });
+  });
+  const yaz = (t, gun) => tarihNesne(t).toLocaleDateString("tr-TR", gun ? { day: "numeric", month: "long", weekday: "long" } : { day: "numeric", month: "long" });
+  return g.map(x => {
+    const n = new Set(V.mesai.filter(m => m.tarih >= x.bas && m.tarih <= x.son && (m.durum === "plan" || m.durum === "geldi") && personelBul(m.personelId)).map(m => m.personelId)).size;
+    return '<span class="gr-tatil">Resmi tatil: ' + esc((x.bas === x.son ? yaz(x.bas, true) : yaz(x.bas) + " - " + yaz(x.son)) + ", " + x.ad + (n ? ", " + n + " kişi" : "")) + "</span>";
+  }).join("");
 }
 function grAzalanKart() {
   const l = grAzalan;
@@ -102,7 +115,7 @@ function grKartlar() {
     grAzalanKart() +
     grKart("tamir", "🔧", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]) +
     grKart("emanet", "🎪", "Dışarıdaki emanet", emanet.length, emanet.length ? emanet.slice(0, 2).map(r => r.birim || "") : ["Dışarıda malzeme yok"]) +
-    grKart("mesai", "⏱", "Hafta sonu mesaisi", new Set(mesai.map(m => m.personelId)).size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"]) +
+    grKart("mesai", "⏱", "Hafta sonu mesaisi", new Set(mesai.map(m => m.personelId)).size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"], false, grTatil(b, cmt)) +
     grKart("personel", "👥", "Aktif personel", V.personel.filter(p => p.aktif).length, ["14 günde izne çıkacak: " + yaklasan]) + "</div>";
 }
 async function grAzalanOku(omur) {
