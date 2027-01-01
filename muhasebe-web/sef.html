@@ -294,6 +294,8 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   setInterval(() => { if (H && (!document.hidden || H.b !== bugun())) oku(); }, 300000);   // gün değişince simge durumundayken de okur, doğum günü bildirimi kaçmasın
   document.addEventListener("visibilitychange", () => { if (H && !document.hidden) oku(); });
 
+  krKoruyucu(1, () => H && !uPdf);   // televizyon: 1 dakika dokunulmayınca atölye sahnesi ekranı kaplar (kroki.js)
+
   // Yeni sürüm yüklenince (surum.txt değişince) sayfa kendini yeniler
   let ilk = null;
   async function surum() { try { const t = (await (await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" })).text()).trim(); if (ilk === null) ilk = t; else if (t && t !== ilk && H) location.reload(); } catch (e) {} }

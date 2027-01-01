@@ -2,8 +2,11 @@
    Atölye (gorunum.js) ve şefin sayfası (sef.html) kullanır: krHtml(kisiler, pano). Kütüphane yok, WebGL2.
    Yerleşim Fatih'in el çiziminden; Marangozhane, Cilahane, Döşemehane, Terzihane'nin yeri tahmin.
    Ekran kartı 3 boyutu açamazsa maket.js'teki eski maket çizilir. Yavaş bilgisayarda ve 2 dakika dokunulmayınca resim durur.
-   İzindekiler sahnede çizilmez; bir odada en çok 4-5 işçi çizilir (asıl sayı etikette). Veri okumaz, kaydetmez. */
+   İzindekiler sahnede çizilmez; bir odada en çok 4-5 işçi çizilir (asıl sayı etikette). Veri okumaz, kaydetmez.
+   EKRAN KORUYUCU (sadece şefin sayfası, televizyon): krKoruyucu(dakika, uygunMu). Fare ve klavye o kadar süre durunca sahne
+   bütün pencereyi kaplar, atölyeleri sırayla gezer; kıpırdayınca kapanır. Ad yazmaz, sadece sayı. */
 "use strict";
+let krKoruyucu;
 const krHtml = (() => {
 let kota = Infinity, dolu = true; const od = i => { kota = i < 0 ? Infinity : VAR[i]; dolu = kota > 0; };   // odada çizilecek işçi
 const AT = [
@@ -283,13 +286,13 @@ function hareketli() {
 
 
 /* ---------- kart ---------- */
-let kutuEl = null, tak = null, bozuk = null;   // bozuk: null denenmedi, true 3 boyut yok
+let kutuEl = null, tak = null, etiketle = null, bozuk = null, kor = null, sonIc = [], hareket = performance.now();   // bozuk: null denenmedi, true 3 boyut yok
 const AZ = matchMedia("(prefers-reduced-motion: reduce)");
 function kur() {
   kutuEl = document.createElement("div"); kutuEl.className = "kr"; kutuEl.innerHTML = '<div class="kr-gok"><canvas></canvas></div>';
   const cv = kutuEl.querySelector("canvas"), gl = cv.getContext("webgl2", { antialias: true, alpha: true, failIfMajorPerformanceCaveat: true });
   if (!gl) throw new Error("WebGL2 yok");
-  cv.addEventListener("webglcontextlost", () => { bozuk = true; const k = kutuEl.closest(".mk-sahne"); if (k) k.outerHTML = mkHtml(Object.assign({ anahtar: MK_KISI }, MK.v)); });
+  cv.addEventListener("webglcontextlost", () => { korKapat(); bozuk = true; const k = kutuEl.closest(".mk-sahne"); if (k) k.outerHTML = mkHtml(Object.assign({ anahtar: MK_KISI }, MK.v)); });
   const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n" + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); return p; };
   const GP = prog("layout(location=0) in vec3 p;uniform mat4 L;void main(){gl_Position=L*vec4(p,1.);}", "void main(){}");
   const AP = prog("layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec4 c;uniform mat4 K,L;out vec3 P,N;out vec4 C,S;out float W;void main(){P=p;N=n;C=c;S=L*vec4(p+n*.035,1.);gl_Position=K*vec4(p,1.);W=gl_Position.w;}",
@@ -320,9 +323,9 @@ function kur() {
     if (!kutuEl.isConnected || bozuk) { doner = false; return; }
     requestAnimationFrame(kare); if (ms - son < 30) return;   // saniyede en çok 30 kare
     const r = cv.getBoundingClientRect(), cw = cv.clientWidth, ch = cv.clientHeight; if (document.hidden || !cw || r.bottom < 0 || r.top > innerHeight) { son = ms; return; }
-    const duz = agir || AZ.matches || ms - etkin > 120000, an = MK.sec + "|" + cw + "x" + ch + "|" + VAR; if (duz && an === anahtar) { son = ms; return; } anahtar = an;
+    const sec = kor ? korOda() : MK.sec, duz = agir || AZ.matches || (!kor && ms - etkin > 120000), an = sec + "|" + cw + "x" + ch + "|" + VAR; if (duz && an === anahtar) { son = ms; return; } anahtar = an;
     const dt = Math.min(.1, (ms - son) / 1000); son = ms; zaman += dt; window.__krKare = (window.__krKare || 0) + 1;
-    const oda = AT.findIndex(a => a.ad === MK.sec), or = cw / ch, kk = oda < 0 ? [15.7, 7, .3, 10.4, .8, 0, .13] : AT[oda].k, hd = { x: kk[0], z: kk[1], y: kk[2], h: oda < 0 ? Math.max(kk[3], 17.3 / or) : Math.max(kk[3], kk[3] * 1.5 / or), p: kk[4], w: kk[5], t: kk[6] }, yum = duz || !oturdu ? 1 : 1 - Math.exp(-dt * 3.5); oturdu = true;
+    const oda = AT.findIndex(a => a.ad === sec), or = cw / ch, kk = oda < 0 ? [15.7, 7, .3, 10.4, .8, 0, .13] : AT[oda].k, hd = { x: kk[0], z: kk[1], y: kk[2], h: oda < 0 ? Math.max(kk[3], 17.3 / or) : Math.max(kk[3], kk[3] * 1.5 / or), p: kk[4], w: kk[5], t: kk[6] }, yum = duz || !oturdu ? 1 : 1 - Math.exp(-dt * (kor ? 1.6 : 3.5)); oturdu = true;
     for (const k in hd) kam[k] += (hd[k] - kam[k]) * yum;
     ort += (dt - ort) * .05; if (ort > .05 && zaman - kalT > 3) { if (kal > .6) kal -= .15; else if (ort > .08) agir = true; kalT = zaman; }
     const px = Math.min(devicePixelRatio || 1, 1.5) * kal, gw = Math.round(cw * px), gh = Math.round(ch * px); if (cv.width !== gw || cv.height !== gh) { cv.width = gw; cv.height = gh; }
@@ -334,17 +337,49 @@ function kur() {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, zt); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gt); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gw, gh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(AP); gl.uniform1i(U.G, 0); gl.uniform1i(U.Z, 1); gl.uniform3f(U.B, 1 / gw, 1 / gh, gh / 2 / kam.h); gl.uniform2f(U.Q, K.a, K.b); gl.uniform3fv(U.E, K.e); gl.uniformMatrix4fv(U.K, false, K.m); gl.uniformMatrix4fv(U.L, false, ISIK.m); gl.uniform3fv(U.I, ISIK.d); gl.uniform4fv(U.A, isik); ciz();
     AT.forEach((a, i) => { const m = K.m, [x, y, z] = a.e, w = m[3] * x + m[7] * y + m[11] * z + m[15], X = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, Y = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w; et[i].style.transform = "translate(" + ((X + 1) / 2 * cw).toFixed(1) + "px," + Math.max(ch * .05, (1 - Y) / 2 * ch).toFixed(1) + "px) translate(-50%,-50%)"; et[i].style.visibility = oda < 0 || oda === i ? "" : "hidden"; });
   }
-  tak = bloklar => {
-    AT.forEach((a, i) => { const b = bloklar.find(x => x.ad === a.ad); VAR[i] = b ? b.n - b.izinde : 0; et[i].hidden = !b; if (b) et[i].innerHTML = esc(a.ad) + " <b>" + b.n + "</b>"; });
-    oturdu = false; anahtar = ""; son = performance.now() - 40; etkin = performance.now(); ort = .033; if (!doner) { doner = true; kare(performance.now()); }
+  etiketle = bloklar => AT.forEach((a, i) => { const b = bloklar.find(x => x.ad === a.ad); VAR[i] = b ? b.n - b.izinde : 0; et[i].hidden = !b; if (b) et[i].innerHTML = esc(a.ad) + " <b>" + b.n + "</b>"; });
+  // Tam ekran yavaş gelirse çözünürlük düşer; karta dönünce eski ayar geri gelir
+  let eski = null; tak = bloklar => {
+    if (kor) { eski = [kal, agir]; } else if (eski) { [kal, agir] = eski; eski = null; }
+    etiketle(bloklar); oturdu = false; anahtar = ""; son = performance.now() - 40; etkin = performance.now(); ort = .033; if (!doner) { doner = true; kare(performance.now()); }
   };
 }
 // Sahne her çizimde yeniden kurulmaz: aynı tuval yeni sayfanın yerine takılır
 function yerlestir(bloklar) {
+  sonIc = bloklar; if (kor) { etiketle(bloklar); korYaz(); return; }   // koruyucu açıkken bilgi yenilendi
   const y = document.querySelector(".kr-yer"); if (!y) return;
   try { if (!kutuEl) kur(); y.replaceWith(kutuEl); tak(bloklar); bozuk = false; }
   catch (e) { console.warn(e); bozuk = true; kutuEl = null; const k = y.closest(".mk-sahne"); if (k) k.outerHTML = mkHtml(Object.assign({ anahtar: MK_KISI }, MK.v)); }
 }
+/* ---------- ekran koruyucu ---------- */
+const GEZI = ["Ofis", "Elektrikhane", "Marangozhane", "Döşemehane", "Terzihane", "Cilahane (Boyahane)", "Acil Durum ve AFAD Tırları", "Demirhane"], GENEL = 20, YER = 10;   // saniye
+function korOda() {
+  const l = GEZI.filter(a => !ODA.some(o => o[0] === a) || sonIc.some(b => b.ad === a)), t = (performance.now() - kor.bas) / 1000 % (GENEL + l.length * YER);
+  return t < GENEL ? "" : l[Math.floor((t - GENEL) / YER)];
+}
+function korYaz() {
+  const d = new Date(), p = MK.v && MK.v.pano; kor.el.querySelector(".kr-saat").innerHTML = "<b>" + d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + "</b>" + d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+  kor.el.querySelector(".kr-sayi").innerHTML = p ? "<b>" + esc(p.buyuk) + "</b> " + esc(p.baslik) : "";
+}
+function korAc() {
+  if (kor || bozuk || !kutuEl || !sonIc.length) return;
+  const el = document.createElement("div"); el.className = "kr-tam"; el.innerHTML = '<div class="kr-ust"><img src="formlar/logo_ibb.png" alt=""><span>Atölyeler Şefliği</span></div><div class="kr-saat"></div><div class="kr-sayi"></div>';
+  if (kutuEl.isConnected) { const y = document.createElement("div"); y.className = "kr kr-yer"; kutuEl.replaceWith(y); }
+  kor = { el, bas: performance.now(), kilit: null }; el.prepend(kutuEl); document.body.append(el); korYaz(); kor.saat = setInterval(korYaz, 5000); tak(sonIc);
+  const k = kor; if (navigator.wakeLock) navigator.wakeLock.request("screen").then(w => { if (kor === k) k.kilit = w; else w.release(); }).catch(() => {});   // televizyon uykuya geçmesin
+}
+function korKapat() {
+  if (!kor) return; const k = kor; kor = null; clearInterval(k.saat); if (k.kilit) k.kilit.release().catch(() => {});
+  const y = document.querySelector(".kr-yer"); if (y) { y.replaceWith(kutuEl); tak(sonIc); } k.el.remove();
+}
+krKoruyucu = (dakika, uygun) => {
+  let fx = null, fy = null; const kipir = e => {
+    if (e.type === "pointermove") { const ilk = fx === null, d = Math.abs(e.screenX - fx) + Math.abs(e.screenY - fy); if (!ilk && d < 4) return; fx = e.screenX; fy = e.screenY; if (ilk) return; }   // ekran değişince tarayıcı sahte fare olayı yollar
+    hareket = performance.now(); if (kor) { if (e.type === "keydown") { e.preventDefault(); e.stopPropagation(); } korKapat(); }
+  };
+  for (const a of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(a, kipir, { capture: true, passive: a !== "keydown" });
+  setInterval(() => { if (!kor && !document.hidden && performance.now() - hareket > dakika * 60000 && !document.querySelector("#unSunum") && uygun()) korAc(); }, 1000);
+};
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-kr]"); if (b) mkSec(MK.sec === b.dataset.kr ? "" : b.dataset.kr); });
 return function (kisiler, pano) {
   if (bozuk || !kisiler.length) return mkHtml({ bloklar: mkBinalar(kisiler), anahtar: MK_KISI, bos: "Personel kaydı yok.", pano });
