@@ -14,6 +14,7 @@ self.addEventListener("fetch", e => {
   // İnternet yoksa kendi önbelleğimizden ver (çevrimdışı çalışsın).
   // 2026-11-29l: başka PC'de ilk açılışta "Bu sayfa şu anda çalışmıyor" (ağ henüz hazır değil + önbellekte eşleşme yok → boş yanıt).
   // Artık: ağ hatası / hatalı yanıt → önbellek (adres sorgusu yok sayılır; sayfa açılışında index.html), o da yoksa 1,5 sn sonra ağı bir kez daha dene.
+  if (u.pathname.endsWith(".mp4")) return;                                           // sahne kaydı (8 MB) her açılışta yeniden inmesin: tarayıcının kendi önbelleği
   const sayfa = e.request.mode === "navigate";
   const onbellek = () => caches.match(e.request, { ignoreSearch: true }).then(c => c || (sayfa ? caches.match("index.html").then(x => x || caches.match("./")) : undefined));
   const ag = () => fetch(new Request(e.request.url, { cache: "reload" }));

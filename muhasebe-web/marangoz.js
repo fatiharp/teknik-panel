@@ -27,7 +27,7 @@ function mrTablo(l, dugmeler, bos, tikla) {
   ciz();
 }
 
-/* ---------- marangoz panelinin ana sayfası: 3 boyutlu özet (maket.js) ---------- */
+/* ---------- marangoz panelinin ana sayfası: tam sayfa marangozhane (kroki.js); 3 boyut açılamazsa eski kutular (maket.js) ---------- */
 function mrAna() {
   $("#icerik").innerHTML = '<div class="ust"><h1>Marangozhane</h1></div><div id="mrGovde"><div class="kutu">Yükleniyor…</div></div>';
   Promise.all([dpHepsi("imalat", "*", "id", false), dpHepsi("urun", "*", "id", false), dpHepsi("teslim", "*", "id", false), dpHepsi("depo_stok_v", "urun_kodu,ad,birim,stok", "ad", true), dpRpcHepsi("depo_stok_seflik", { p_seflik: DP_ATOLYE })]).then(([im, ur, te, bizim, atolye]) => {
@@ -37,13 +37,23 @@ function mrAna() {
     const sira = bek.concat(l.filter(x => x.ver >= x.u.adet)).slice(0, 10), buAy = l.filter(x => ayda(x.im)), tes = te.filter(ayda), biten = bizim.filter(s => !(+s.stok > 0));
     const ad = new Map(), tek = a => { const n = (ad.get(a) || 0) + 1; ad.set(a, n); return n > 1 ? a + " (" + n + ")" : a; };   // aynı adlı işler karışmasın
     MK.sec = "";
+    const kartlar = [
+      { href: "#imalat", simge: "takvim", ad: "Bu ay yapılan iş", sayi: buAy.length, alt: buAy.length ? buAy.map(x => x.u.ad) : ["Bu ay kayıt yok"] },
+      { href: "#imalat", simge: "arac", ad: "Bu ay teslim edilen adet", sayi: dpSayi(top(tes)), alt: tes.length ? [...new Set(tes.map(t => t.tesis))] : ["Bu ay teslim yok"] },
+      { href: "#depo", simge: "tahta", ad: "Bizim depoda çeşit", sayi: bizim.length - biten.length, alt: [biten.length ? "Biten: " + biten.map(s => s.ad).join(", ") : "Biten malzeme yok"] },
+      { href: "#atolye", simge: "depo", ad: "Atölye deposunda çeşit", sayi: dpSayi(atolye.filter(s => +s.stok > 0).length), alt: ["Bakmak için tıkla"] }];
+    const sahne = krMarangoz(bek.map(x => { const n = x.u.adet - x.ver, ad = tek(mkAd(x.u.ad)); return { ad, n: dpSayi(n), izinde: 0, tarih: dpTarih(x.im.tarih), pano: { buyuk: dpSayi(n), baslik: ad + " teslim bekliyor", satirlar: [["Yapılan", dpSayi(x.u.adet) + " adet"], ["Teslim edilen", dpSayi(x.ver) + " adet"], x.t.length ? ["Nereye", [...new Set(x.t.map(t => mkAd(t.tesis)))].join(", ")] : null, ["Tarih", dpTarih(x.im.tarih)], ["Yapan", mkAd(x.im.yapan) || "Yazılmamış"]] } }; }),
+      { buyuk: bek.length, baslik: "iş teslim bekliyor", satirlar: [], yenile: mrAna, kartlar });
+    if (sahne) {
+      const g = new Date();
+      $("#icerik").innerHTML = '<header class="gr-serit"><div><div class="gr-baslik">Marangozhane</div><div class="gr-tarih">Atölyeler Şefliği, ' + g.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" }) + '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İstanbul Büyükşehir Belediyesi Sosyal Tesisleri"></header>' + sahne;
+      return;
+    }
+    ad.clear();
     k.innerHTML = mkHtml({ bloklar: sira.map(x => ({ ad: tek(mkAd(x.u.ad)), n: dpSayi(x.u.adet), oran: x.ver / (+x.u.adet || 1), pano: { buyuk: dpSayi(x.u.adet), baslik: mkAd(x.u.ad), satirlar: [["Tarih", dpTarih(x.im.tarih)], ["Yapan", mkAd(x.im.yapan) || "Yazılmamış"], ["Teslim edilen", dpSayi(x.ver) + " adet"], x.t.length ? ["Nereye", [...new Set(x.t.map(t => mkAd(t.tesis)))].join(", ")] : null] } })),
       anahtar: 'Sayı yapılan adet: <i class="mk-dolu"></i>teslim edilen <i class="mk-bosluk"></i>bekleyen', bos: "Henüz imalat yok.",
       pano: { buyuk: bek.length, baslik: "iş teslim bekliyor", satirlar: [["Bu ay yapılan", buAy.length + " iş"], ["Bu ay teslim edilen", dpSayi(top(tes)) + " adet"]], dugme: '<a href="#imalat">İmalatı aç</a>' } }) + '<div class="mk-taslar">' +
-      mkKart({ href: "#imalat", simge: "takvim", ad: "Bu ay yapılan iş", sayi: buAy.length, alt: buAy.length ? buAy.map(x => x.u.ad) : ["Bu ay kayıt yok"] }) +
-      mkKart({ href: "#imalat", simge: "arac", ad: "Bu ay teslim edilen adet", sayi: dpSayi(top(tes)), alt: tes.length ? [...new Set(tes.map(t => t.tesis))] : ["Bu ay teslim yok"] }) +
-      mkKart({ href: "#depo", simge: "tahta", ad: "Bizim depoda çeşit", sayi: bizim.length - biten.length, alt: [biten.length ? "Biten: " + biten.map(s => s.ad).join(", ") : "Biten malzeme yok"] }) +
-      mkKart({ href: "#atolye", simge: "depo", ad: "Atölye deposunda çeşit", sayi: dpSayi(atolye.filter(s => +s.stok > 0).length), alt: ["Bakmak için tıkla"] }) + "</div>";
+      kartlar.map(mkKart).join("") + "</div>";
   }).catch(mrHata);
 }
 
