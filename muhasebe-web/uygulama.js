@@ -492,15 +492,19 @@ function anaEmanet() {
 SAYFALAR.izinler = function () {
   const b = bugun(), yil = new Date().getFullYear();
   const sekmeler = [["izinde", "Şu an izinde"], ["yaklasan", "Yaklaşan"], ["yil", yil + " yılı"], ["tumu", "Tümü"], ["tablo", "📊 Ay ay tablo"]];
+  const ust = izinKartlari();
+  if (ust.includes("kr-var")) {   // atölye sahnesi bütün sayfayı kaplar, izin listesi İzinler sayfasında (2027-01-01e)
+    $("#icerik").innerHTML = ust; $("#yeni").onclick = () => izinPencere(null); $("#wpDonus").onclick = () => izinDonusPenceresi(); return;
+  }
   if (izinSekme === "tablo") {
-    $("#icerik").innerHTML = izinKartlari() + '<div class="ust"><h1>İzinler</h1><div class="sekmeler">' + sekmeler.map(s => '<button data-s="' + s[0] + '"' + (s[0] === izinSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") +
+    $("#icerik").innerHTML = ust + '<div class="ust"><h1>İzinler</h1><div class="sekmeler">' + sekmeler.map(s => '<button data-s="' + s[0] + '"' + (s[0] === izinSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") +
       "</div></div>" + izinTablosu() + anaEmanet() + anaTerzi();
     $$("[data-s]").forEach(x => x.onclick = () => { izinSekme = x.dataset.s; SAYFALAR.izinler(); });
     $("#tyil").onchange = e => { tabloYil = +e.target.value; SAYFALAR.izinler(); };
     $$("[data-id]").forEach(t => t.onclick = () => personelPencere(+t.dataset.id));
     return;
   }
-  $("#icerik").innerHTML = izinKartlari() +
+  $("#icerik").innerHTML = ust +
     '<div class="ust"><h1>İzinler</h1><div class="sekmeler">' + sekmeler.map(s => '<button data-s="' + s[0] + '"' + (s[0] === izinSekme ? ' class="secili"' : "") + ">" + s[1] + "</button>").join("") +
     '</div><input class="ara" id="ara" placeholder="Personel ara…" value="' + esc(izinArama) + '"><button class="ana" id="yeni">+ Yeni izin</button> <button id="wpDonus">📱 Dönüşleri paylaş</button></div>' +
     '<div class="tablo-kap"><table><thead><tr><th>Personel</th><th>İzin türü</th><th>Başlangıç</th><th class="sag">Gün</th><th>İş başı</th><th>Durum</th><th>İmzalı form</th><th></th></tr></thead><tbody id="liste"></tbody></table></div>' + anaEmanet() + anaTerzi();

@@ -102,6 +102,11 @@ const MK_SIMGE = (() => {
     tahta: [0, 1, 2, 3].map(i => K.kutu(0, .1, i * 11, 1.7, .9, 8, kol)).join("")
   };
 })();
+// Aynı bilginin sahne panosundaki tek satırlık hali (kroki.js)
+function mkSatir(o) {
+  const e = o.href ? "a" : "button", alt = o.sayi === 0 || o.sayi === "0" ? [] : o.alt.filter(Boolean).slice(0, 2);
+  return "<" + e + (o.href ? ' href="' + o.href + '"' : ' type="button"') + ' class="mk-l' + (o.uyar ? " mk-dikkat" : "") + '" ' + (o.ozellik || "") + "><span>" + esc(o.ad) + "</span><b>" + esc(o.sayi) + "</b>" + (alt.length ? "<em>" + alt.map(esc).join(" · ") + "</em>" : "") + (o.ek || "") + "</" + e + ">";
+}
 function mkKart(o) {   // o: simge, ad, sayi, alt[], uyar, ek (hazır html), ozellik; href varsa bağlantı, yoksa düğme
   const e = o.href ? "a" : "button";
   return "<" + e + (o.href ? ' href="' + o.href + '"' : ' type="button"') + ' class="mk-tas' + (o.uyar ? " mk-dikkat" : "") + '" ' + (o.ozellik || "") + '><svg viewBox="0 0 128 118" aria-hidden="true">' + MK_SIMGE[o.simge] + "</svg><span>" + esc(o.ad) + "</span><b>" + esc(o.sayi) + "</b>" + o.alt.filter(Boolean).slice(0, 2).map(x => "<em>" + esc(x) + "</em>").join("") + (o.ek || "") + "</" + e + ">";

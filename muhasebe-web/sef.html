@@ -159,14 +159,16 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     const gunKisi = t => new Set(h.hs.filter(x => x.tarih === t).map(x => x.p)).size, tt = h.v.tatiller || [], sonraki = tt.filter(t => t.tarih >= h.b).sort((x, y) => x.tarih < y.tarih ? -1 : 1)[0], tatiller = tatil(h);
     const isGunu = gn(h.b).getDay() % 6 !== 0 && !tt.some(t => t.tarih === h.b), dg = new Map();
     dYakin(h).forEach(x => { const a = dYaz(x) + " doğum günü"; dg.set(a, (dg.get(a) || []).concat(x.k.ad)); });
-    const kart = (s, simge, ad, n, alt, uyar, ek) => mkKart({ ozellik: 'data-s="' + s + '"', simge, ad, sayi: say(n), alt, uyar: uyar && n, ek });
+    const top = (a, f) => a.reduce((t, x) => t + f(x), 0), ts = (ad, n, ek) => mkSatir({ ozellik: 'data-s="terzi"', ad, sayi: say(n), alt: [ek] });
+    const kart = (s, simge, ad, n, alt, uyar, ek) => ({ ozellik: 'data-s="' + s + '"', simge, ad, sayi: say(n), alt, uyar: uyar && n, ek });
     return krHtml(P.map(p => ({ ad: p.ad, bina: p.bina, izinde: izinli.has(p.id), mesai: mesaili.has(p.id) })),
       { buyuk: isGunu ? P.length - iz : P.length, baslik: isGunu ? "kişi bugün iş başında" : "aktif personel", satirlar: [["Bugün izinde", iz + " kişi"], h.gelecek.length ? ["Sıradaki izin", mkAd(h.gelecek[0].k.ad) + ", " + tr(h.gelecek[0].bas).slice(0, 5)] : null]
-        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatiller && sonraki && ["Sıradaki resmi tatil", dGun(sonraki.tarih)]]) }) + '<div class="mk-taslar">' +
-      kart("azalan", "depo", "Azalan malzeme", h.azalan.length, h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true) +
-      kart("tamir", "tamir", "Atölyede tamirde", h.tamir.length, h.tamir.length ? h.tamir.map(x => x.et + " " + (x.cins || "")) : ["Tamirde malzeme yok"]) +
-      kart("emanet", "emanet", "Dışarıdaki emanet", h.emanet.length, h.emanet.length ? h.emanet.map(x => x.birim) : ["Hepsi depoda"]) +
-      kart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"], false, tatiller) + "</div>";
+        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatiller && sonraki && ["Sıradaki resmi tatil", dGun(sonraki.tarih)]]), yenile: ciz,
+      ek: "<h3>Terzihane</h3>" + ts("Bu hafta verilen", h.v.terzi.hafta) + ts("Bu ay verilen", h.v.terzi.ay) + ts("Elde olan", top(h.terzi, u => u.adet), h.terzi.length + " çeşit ürün") + ts("Eksiği olan ürün", h.terziEksik.length, say(top(h.terziEksik, u => u.eksik)) + " adet eksik"), kartlar: [
+      kart("azalan", "depo", "Azalan malzeme", h.azalan.length, h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true),
+      kart("tamir", "tamir", "Atölyede tamirde", h.tamir.length, h.tamir.length ? h.tamir.map(x => x.et + " " + (x.cins || "")) : ["Tamirde malzeme yok"]),
+      kart("emanet", "emanet", "Dışarıdaki emanet", h.emanet.length, h.emanet.length ? h.emanet.map(x => x.birim) : ["Hepsi depoda"]),
+      kart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"], false, tatiller)] });
   }
 
   /* ---------- ayrıntı listeleri: [başlık, sütunlar, satırlar, sağa yaslı sütunlar] ---------- */
@@ -231,9 +233,9 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   function gec(yeni, dugme) {
     const eski = sayfa, yap = () => { sayfa = yeni; ara = ""; MK.sec = ""; ciz(); window.scrollTo(0, 0); };
     if (yeni === eski || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return yap();
-    const no = ++sira, ad = (x, a) => { x.style.viewTransitionName = a; }, temiz = () => [ic, ...ic.querySelectorAll(".mk-tas,.kutu")].forEach(x => ad(x, ""));
-    temiz(); ad((ic.contains(dugme) && dugme.closest(".mk-tas,.kutu")) || ic, "kutu");
-    const t = document.startViewTransition(() => { temiz(); yap(); if (no === sira) ad((yeni === "ozet" && ic.querySelector('.mk-tas[data-s="' + eski + '"]')) || ic, "kutu"); });
+    const no = ++sira, ad = (x, a) => { x.style.viewTransitionName = a; }, temiz = () => [ic, ...ic.querySelectorAll(".mk-tas,.mk-l,.kutu")].forEach(x => ad(x, ""));
+    temiz(); ad((ic.contains(dugme) && dugme.closest(".mk-tas,.mk-l,.kutu")) || ic, "kutu");
+    const t = document.startViewTransition(() => { temiz(); yap(); if (no === sira) ad((yeni === "ozet" && ic.querySelector('[data-s="' + eski + '"]')) || ic, "kutu"); });
     t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (no === sira) temiz(); });
   }
   function ciz() {

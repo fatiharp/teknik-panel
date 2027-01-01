@@ -82,7 +82,7 @@ function grSayac() {
 /* ---------- ana sayfa kartları ---------- */
 let grAzalan = null, grAzZaman = 0, grAzIs = null;   // depo internetten okunur: arkadan gelir, 1 dakika bellekte kalır
 function grAnaMi() { return (location.hash || "#ana") !== "#izinler"; }
-function grKart(sayfa, simge, ad, sayi_, satirlar, uyar, ek) { return mkKart({ href: "#" + sayfa, ozellik: 'data-gr="' + sayfa + '"', simge, ad, sayi: sayi_, alt: satirlar, uyar, ek }); }
+function grKart(sayfa, simge, ad, sayi_, satirlar, uyar, ek) { return ({ href: "#" + sayfa, ozellik: 'data-gr="' + sayfa + '"', simge, ad, sayi: sayi_, alt: satirlar, uyar, ek }); }
 // Bu ayın (ve gelecek hafta sonunun ayının) resmi tatilleri; art arda gelen aynı bayram tek satır, o gün gelecek kişi varsa sayısı da yazar
 function grTatil(b, cmt) {
   const g = [];
@@ -118,11 +118,11 @@ function grKartlar() {
     '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>' + 
     krHtml(aktif.map(p => ({ ad: p.ad, bina: p.bina, izinde: izinli.has(p.id), mesai: mesaili.has(p.id) })),
       { buyuk: isGunu ? aktif.length - iznde : aktif.length, baslik: isGunu ? "kişi bugün iş başında" : "aktif personel", satirlar: [["Bugün izinde", iznde + " kişi"], ["7 günde dönecek", donecek + " kişi"], ["14 günde izne çıkacak", yaklasan + " kişi"]]
-        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatil && sonraki && ["Sıradaki resmi tatil", dgGun(sonraki.tarih)]]) }) + '<div class="mk-taslar">' +
-    grAzalanKart() +
-    grKart("tamir", "tamir", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]) +
-    grKart("emanet", "emanet", "Dışarıdaki emanet", emanet.length, emanet.length ? emanet.slice(0, 2).map(r => r.birim || "") : ["Dışarıda malzeme yok"]) +
-    grKart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"], false, tatil) + "</div>";
+        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatil && sonraki && ["Sıradaki resmi tatil", dgGun(sonraki.tarih)]]), yenile: git, ek: anaTerzi() + '<div class="kr-dug"><button type="button" id="yeni">+ Yeni izin</button><button type="button" id="wpDonus">Dönüşleri paylaş</button></div>', kartlar: [
+    grAzalanKart(),
+    grKart("tamir", "tamir", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]),
+    grKart("emanet", "emanet", "Dışarıdaki emanet", emanet.length, emanet.length ? emanet.slice(0, 2).map(r => r.birim || "") : ["Dışarıda malzeme yok"]),
+    grKart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"], false, tatil)] });
 }
 async function grAzalanOku(omur) {
   if (grAzalan && Date.now() - grAzZaman < (omur || 6e4)) return;
@@ -132,10 +132,10 @@ async function grAzalanOku(omur) {
     grAzalan = await grAzIs; grAzZaman = Date.now();
     grSayacYaz("depo", grAzalan.length, "Azalan malzeme");
   } catch (e) { hata = "Depo okunamadı, açmak için tıkla"; }
-  const k = document.querySelector('.mk-tas[data-gr="depo"]'); if (!k) return;
-  k.outerHTML = grAzalan ? grAzalanKart() : grKart("depo", "depo", "Azalan malzeme", "?", [hata]);
+  const k = document.querySelector('#icerik [data-gr="depo"]'); if (!k) return;
+  k.outerHTML = (k.matches(".mk-l") ? mkSatir : mkKart)(grAzalan ? grAzalanKart() : grKart("depo", "depo", "Azalan malzeme", "?", [hata]));
 }
-document.addEventListener("click", e => { if (e.target.closest && e.target.closest('.mk-tas[data-gr="depo"]')) dpSekme = "azalan"; });
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest('[data-gr="depo"]')) dpSekme = "azalan"; });
 
 /* ---------- doğum günleri (2027-01-01, sadece atölye); şefin sayfasındaki (sef.html) ile aynı kurallar ---------- */
 function dgListe() {
@@ -192,8 +192,8 @@ function grGec(ciz) {
   if (!document.body.classList.contains("yeni") || yeni === eski) { ciz(); return; }
   const cizBas = () => { ciz(); ic.scrollTop = 0; };
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { cizBas(); return; }
-  const no = ++grSira, kart = ad => ic.querySelector('.mk-tas[data-gr="' + ad + '"]');
-  const temizle = () => { ic.style.viewTransitionName = ""; ic.querySelectorAll(".mk-tas").forEach(k => { k.style.viewTransitionName = ""; }); };
+  const no = ++grSira, kart = ad => ic.querySelector('[data-gr="' + ad + '"]');
+  const temizle = () => { ic.style.viewTransitionName = ""; ic.querySelectorAll("[data-gr]").forEach(k => { k.style.viewTransitionName = ""; }); };
   temizle();
   (kart(yeni) || ic).style.viewTransitionName = "kutu";
   const t = document.startViewTransition(() => { temizle(); cizBas(); if (no === grSira) (kart(eski) || ic).style.viewTransitionName = "kutu"; });
