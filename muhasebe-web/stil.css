@@ -358,19 +358,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 .gr-serit img { height: 66px; }
 .gr-baslik { font-size: 24px; font-weight: 700; color: var(--mavi-koyu); line-height: 1.25; }
 .gr-tarih { color: #4d6175; font-size: 15px; }
-.gr-dogum { display: block; margin-bottom: 18px; padding: 11px 18px; background: #fff6e0; border: 1px solid #f0cf8a; border-radius: 12px; color: #6b4300; font-weight: 600; line-height: 1.6; text-decoration: none; }
-.gr-dogum:hover { background: #ffefc9; }
-.gr-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-bottom: 26px; }
-.gr-kart { display: flex; flex-direction: column; min-height: 172px; padding: 16px 20px; color: inherit; text-decoration: none; background: rgba(255,255,255,.86); border: 1px solid #fff; border-radius: 16px; box-shadow: 0 1px 2px rgba(16,40,70,.05), 0 8px 26px rgba(16,40,70,.08); transition: transform .18s cubic-bezier(.2,.7,.2,1), box-shadow .18s; }
-.gr-kart:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgba(16,40,70,.06), 0 16px 36px rgba(16,40,70,.16); }
-.gr-kart:active { transform: scale(.985); }
-.gr-kart:focus-visible, .yeni #menu a:focus-visible { outline: 3px solid #f0a030; outline-offset: 2px; }
-.gr-ad { font-weight: 600; font-size: 15px; color: #4d6175; }
-.gr-sayi { font-size: 42px; font-weight: 700; line-height: 1.2; color: var(--mavi); font-variant-numeric: tabular-nums; }
-.gr-uyar .gr-sayi { color: var(--kirmizi); }
-.gr-alt { margin-top: auto; padding-top: 8px; color: #4d6175; }
-.gr-alt span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gr-alt .gr-tatil { white-space: normal; color: var(--kirmizi); font-weight: 600; }
+.yeni #menu a:focus-visible { outline: 3px solid #f0a030; outline-offset: 2px; }
 .yeni #pencere { background: rgba(10,30,55,.38); backdrop-filter: blur(7px); animation: grPerde .18s; }
 .yeni #pencereKutu { background: rgba(255,255,255,.96); border-radius: 18px; animation: grPencere .24s cubic-bezier(.2,.8,.2,1); }
 #acilis { position: fixed; inset: 0; z-index: 45; display: grid; place-content: center; justify-items: center; gap: 18px; background: #fff; color: var(--mavi-koyu); font-size: 19px; font-weight: 600; pointer-events: none; animation: grKapan .4s 1.1s forwards; }
@@ -383,7 +371,7 @@ button.ana { box-shadow: 0 1px 3px rgba(11,79,138,.25); }
 ::view-transition-group(kutu) { overflow: hidden; border-radius: 16px; animation-duration: .4s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
 ::view-transition-old(kutu), ::view-transition-new(kutu) { width: 100%; height: 100%; object-fit: none; object-position: top left; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
-@media (prefers-reduced-motion: reduce) { #acilis { display: none; } .yeni #pencere, .yeni #pencereKutu { animation: none; } .gr-kart, .gr-kart:hover, .gr-kart:active { transition: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #acilis { display: none; } .yeni #pencere, .yeni #pencereKutu { animation: none; } }
 @media (max-width: 700px) { .gr-serit img { height: 44px; } .gr-baslik { font-size: 19px; } }
 /* menü simgeleri ve sayaçları (2026-12-30b) */
 .gr-simge { width: 19px; height: 19px; flex: none; fill: none; stroke: #a9cdf0; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }

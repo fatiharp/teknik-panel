@@ -27,6 +27,26 @@ function mrTablo(l, dugmeler, bos, tikla) {
   ciz();
 }
 
+/* ---------- marangoz panelinin ana sayfası: 3 boyutlu özet (maket.js) ---------- */
+function mrAna() {
+  $("#icerik").innerHTML = '<div class="ust"><h1>Marangozhane</h1></div><div id="mrGovde"><div class="kutu">Yükleniyor…</div></div>';
+  Promise.all([dpHepsi("imalat", "*", "id", false), dpHepsi("urun", "*", "id", false), dpHepsi("teslim", "*", "id", false), dpHepsi("depo_stok_v", "urun_kodu,ad,birim,stok", "ad", true), dpRpcHepsi("depo_stok_seflik", { p_seflik: DP_ATOLYE })]).then(([im, ur, te, bizim, atolye]) => {
+    const k = $("#mrGovde"); if (!k || (location.hash || "#ana") !== "#ana") return;
+    const ay = bugun().slice(0, 7), ayda = x => String(x.tarih || "").slice(0, 7) === ay, top = l => l.reduce((t, x) => t + (+x.adet || 0), 0);
+    const l = ur.map(u => { const t = te.filter(x => x.urun_id === u.id); return { u, im: im.find(m => m.id === u.imalat_id) || {}, t, ver: top(t) }; }), bek = l.filter(x => x.ver < x.u.adet);
+    const sira = bek.concat(l.filter(x => x.ver >= x.u.adet)).slice(0, 10), buAy = l.filter(x => ayda(x.im)), tes = te.filter(ayda), biten = bizim.filter(s => !(+s.stok > 0));
+    const ad = new Map(), tek = a => { const n = (ad.get(a) || 0) + 1; ad.set(a, n); return n > 1 ? a + " (" + n + ")" : a; };   // aynı adlı işler karışmasın
+    MK.sec = "";
+    k.innerHTML = mkHtml({ bloklar: sira.map(x => ({ ad: tek(mkAd(x.u.ad)), n: dpSayi(x.u.adet), oran: x.ver / (+x.u.adet || 1), pano: { buyuk: dpSayi(x.u.adet), baslik: mkAd(x.u.ad), satirlar: [["Tarih", dpTarih(x.im.tarih)], ["Yapan", mkAd(x.im.yapan) || "Yazılmamış"], ["Teslim edilen", dpSayi(x.ver) + " adet"], x.t.length ? ["Nereye", [...new Set(x.t.map(t => mkAd(t.tesis)))].join(", ")] : null] } })),
+      anahtar: 'Sayı yapılan adet: <i class="mk-dolu"></i>teslim edilen <i class="mk-bosluk"></i>bekleyen', bos: "Henüz imalat yok.",
+      pano: { buyuk: bek.length, baslik: "iş teslim bekliyor", satirlar: [["Bu ay yapılan", buAy.length + " iş"], ["Bu ay teslim edilen", dpSayi(top(tes)) + " adet"]], dugme: '<a href="#imalat">İmalatı aç</a>' } }) + '<div class="mk-taslar">' +
+      mkKart({ href: "#imalat", simge: "takvim", ad: "Bu ay yapılan iş", sayi: buAy.length, alt: buAy.length ? buAy.map(x => x.u.ad) : ["Bu ay kayıt yok"] }) +
+      mkKart({ href: "#imalat", simge: "arac", ad: "Bu ay teslim edilen adet", sayi: dpSayi(top(tes)), alt: tes.length ? [...new Set(tes.map(t => t.tesis))] : ["Bu ay teslim yok"] }) +
+      mkKart({ href: "#depo", simge: "tahta", ad: "Bizim depoda çeşit", sayi: bizim.length - biten.length, alt: [biten.length ? "Biten: " + biten.map(s => s.ad).join(", ") : "Biten malzeme yok"] }) +
+      mkKart({ href: "#atolye", simge: "depo", ad: "Atölye deposunda çeşit", sayi: dpSayi(atolye.filter(s => +s.stok > 0).length), alt: ["Bakmak için tıkla"] }) + "</div>";
+  }).catch(mrHata);
+}
+
 /* ---------- Marangozhane'nin kendi deposu ---------- */
 function mrDepoCiz() {
   $("#icerik").innerHTML = '<div class="ust"><h1>📦 Bizim depo</h1></div><div id="mrGovde"><div class="kutu">Yükleniyor…</div></div>';

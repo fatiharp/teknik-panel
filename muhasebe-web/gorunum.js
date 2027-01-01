@@ -82,10 +82,7 @@ function grSayac() {
 /* ---------- ana sayfa kartları ---------- */
 let grAzalan = null, grAzZaman = 0, grAzIs = null;   // depo internetten okunur: arkadan gelir, 1 dakika bellekte kalır
 function grAnaMi() { return (location.hash || "#ana") !== "#izinler"; }
-function grKart(sayfa, simge, ad, sayi_, satirlar, uyar, ek) {
-  return '<a class="gr-kart' + (uyar ? " gr-uyar" : "") + '" href="#' + sayfa + '" data-gr="' + sayfa + '"><span class="gr-ad">' + simge + " " + ad + '</span><span class="gr-sayi">' + sayi_ + '</span><span class="gr-alt">' +
-    satirlar.filter(Boolean).slice(0, 2).map(x => "<span>" + esc(x) + "</span>").join("") + (ek || "") + "</span></a>";
-}
+function grKart(sayfa, simge, ad, sayi_, satirlar, uyar, ek) { return mkKart({ href: "#" + sayfa, ozellik: 'data-gr="' + sayfa + '"', simge, ad, sayi: sayi_, alt: satirlar, uyar, ek }); }
 // Bu ayın (ve gelecek hafta sonunun ayının) resmi tatilleri; art arda gelen aynı bayram tek satır, o gün gelecek kişi varsa sayısı da yazar
 function grTatil(b, cmt) {
   const g = [];
@@ -101,25 +98,31 @@ function grTatil(b, cmt) {
 }
 function grAzalanKart() {
   const l = grAzalan;
-  return grKart("depo", "🏭", "Azalan malzeme", l ? l.length : "…", l ? (l.length ? l.slice(0, 2).map(u => u.ad + ", " + dpSayi(u.stok) + " " + (u.birim || "")) : ["Asgarinin altında malzeme yok"]) : ["Depo okunuyor"], l && l.length);
+  return grKart("depo", "depo", "Azalan malzeme", l ? l.length : "…", l ? (l.length ? l.slice(0, 2).map(u => u.ad + ", " + dpSayi(u.stok) + " " + (u.birim || "")) : ["Asgarinin altında malzeme yok"]) : ["Depo okunuyor"], l && l.length);
 }
 function grKartlar() {
   const b = bugun(), d = new Date();
-  const izin = V.izinler.filter(i => i.baslangic <= b && i.isBasi > b), kisi = i => (personelBul(i.personelId) || { ad: "" }).ad;
+  const izin = V.izinler.filter(i => i.baslangic <= b && i.isBasi > b && personelBul(i.personelId)), aktif = V.personel.filter(p => p.aktif);
   const donecek = izin.filter(i => i.isBasi <= gunEkle(b, 7)).length, yaklasan = V.izinler.filter(i => i.baslangic > b && i.baslangic <= gunEkle(b, 14)).length;
   const tamir = V.tamir.filter(tmAcik), emanet = V.emanet.filter(emAcik);
   const cmt = gunEkle(b, d.getDay() === 0 ? -1 : 6 - d.getDay()), paz = gunEkle(cmt, 1);
   const mesai = V.mesai.filter(m => (m.tarih === cmt || m.tarih === paz) && (m.durum === "plan" || m.durum === "geldi") && personelBul(m.personelId));
   const gunSay = t => mesai.filter(m => m.tarih === t).length;
+  const tatil = grTatil(b, cmt), sonraki = V.tatiller.filter(t => t.tarih >= b).sort((x, y) => x.tarih < y.tarih ? -1 : 1)[0], dg = new Map();
+  dgYakin().forEach(x => { const a = dgYaz(x) + " doğum günü"; dg.set(a, (dg.get(a) || []).concat(x.k.ad)); });
+  const izinli = new Set(izin.map(i => i.personelId)), mesaili = new Set(mesai.map(m => m.personelId)), iznde = aktif.filter(p => izinli.has(p.id)).length;
+  const isGunu = d.getDay() % 6 !== 0 && !V.tatiller.some(t => t.tarih === b);   // hafta sonu ve resmi tatilde "iş başında" yazmaz
   setTimeout(grAzalanOku, 0);
+  MK.sec = "";
   return '<header class="gr-serit"><div><div class="gr-baslik">' + esc(sef("sefAdi")) + '</div><div class="gr-tarih">İşletmeler Müdürlüğü, ' + d.getDate() + " " + d.toLocaleDateString("tr-TR", { month: "long", year: "numeric" }) + " " + GUNLER[d.getDay()] +
-    '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>' + dgSerit() + '<div class="gr-kartlar">' +
-    grKart("izinler", "🌴", "Bugün izinde", izin.length, [izin.slice(0, 2).map(kisi).filter(Boolean).join(", ") + (izin.length > 2 ? " ve " + (izin.length - 2) + " kişi" : ""), "7 günde dönecek: " + donecek]) +
+    '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>' + 
+    krHtml(aktif.map(p => ({ ad: p.ad, bina: p.bina, izinde: izinli.has(p.id), mesai: mesaili.has(p.id) })),
+      { buyuk: isGunu ? aktif.length - iznde : aktif.length, baslik: isGunu ? "kişi bugün iş başında" : "aktif personel", satirlar: [["Bugün izinde", iznde + " kişi"], ["7 günde dönecek", donecek + " kişi"], ["14 günde izne çıkacak", yaklasan + " kişi"]]
+        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatil && sonraki && ["Sıradaki resmi tatil", dgGun(sonraki.tarih)]]) }) + '<div class="mk-taslar">' +
     grAzalanKart() +
-    grKart("tamir", "🔧", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]) +
-    grKart("emanet", "🎪", "Dışarıdaki emanet", emanet.length, emanet.length ? emanet.slice(0, 2).map(r => r.birim || "") : ["Dışarıda malzeme yok"]) +
-    grKart("mesai", "⏱", "Hafta sonu mesaisi", new Set(mesai.map(m => m.personelId)).size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"], false, grTatil(b, cmt)) +
-    grKart("personel", "👥", "Aktif personel", V.personel.filter(p => p.aktif).length, ["14 günde izne çıkacak: " + yaklasan]) + "</div>";
+    grKart("tamir", "tamir", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]) +
+    grKart("emanet", "emanet", "Dışarıdaki emanet", emanet.length, emanet.length ? emanet.slice(0, 2).map(r => r.birim || "") : ["Dışarıda malzeme yok"]) +
+    grKart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunSay(cmt) + " kişi", "Pazar: " + gunSay(paz) + " kişi"], false, tatil) + "</div>";
 }
 async function grAzalanOku(omur) {
   if (grAzalan && Date.now() - grAzZaman < (omur || 6e4)) return;
@@ -129,10 +132,10 @@ async function grAzalanOku(omur) {
     grAzalan = await grAzIs; grAzZaman = Date.now();
     grSayacYaz("depo", grAzalan.length, "Azalan malzeme");
   } catch (e) { hata = "Depo okunamadı, açmak için tıkla"; }
-  const k = document.querySelector('.gr-kart[data-gr="depo"]'); if (!k) return;
-  k.outerHTML = grAzalan ? grAzalanKart() : grKart("depo", "🏭", "Azalan malzeme", "?", [hata]);
+  const k = document.querySelector('.mk-tas[data-gr="depo"]'); if (!k) return;
+  k.outerHTML = grAzalan ? grAzalanKart() : grKart("depo", "depo", "Azalan malzeme", "?", [hata]);
 }
-document.addEventListener("click", e => { if (e.target.closest && e.target.closest('.gr-kart[data-gr="depo"]')) dpSekme = "azalan"; });
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest('.mk-tas[data-gr="depo"]')) dpSekme = "azalan"; });
 
 /* ---------- doğum günleri (2027-01-01, sadece atölye); şefin sayfasındaki (sef.html) ile aynı kurallar ---------- */
 function dgListe() {
@@ -149,10 +152,6 @@ const dgGun = t => tarihNesne(t).toLocaleDateString("tr-TR", { day: "numeric", m
 const dgKala = x => x.kala === 0 ? "Bugün" : x.kala === 1 ? "Yarın" : x.kala + " gün sonra";
 const dgYaz = x => x.kala > 1 ? dgGun(x.t) : dgKala(x);
 const dgKisi = p => p.ad + (p.bina ? " (" + p.bina.trim() + ")" : "");
-function dgSerit() {
-  const l = dgYakin(); if (!l.length) return "";
-  return '<a class="gr-dogum" href="#dogum">🎂 ' + l.map(x => esc(dgYaz(x) + " doğum günü: " + dgKisi(x.k))).join("<br>") + "</a>";
-}
 SAYFALAR.dogum = function () {
   const izin = window.Notification && Notification.permission, l = dgListe(), yok = V.personel.filter(p => p.aktif && !l.some(x => x.k.id === p.id));
   const satir = (p, gun, kala) => '<tr class="tikla" data-id="' + p.id + '"><td><b>' + esc(p.ad) + "</b></td><td>" + esc(p.bina || "") + "</td><td>" + gun + "</td><td>" + kala + "</td></tr>";
@@ -193,8 +192,8 @@ function grGec(ciz) {
   if (!document.body.classList.contains("yeni") || yeni === eski) { ciz(); return; }
   const cizBas = () => { ciz(); ic.scrollTop = 0; };
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { cizBas(); return; }
-  const no = ++grSira, kart = ad => ic.querySelector('.gr-kart[data-gr="' + ad + '"]');
-  const temizle = () => { ic.style.viewTransitionName = ""; ic.querySelectorAll(".gr-kart").forEach(k => { k.style.viewTransitionName = ""; }); };
+  const no = ++grSira, kart = ad => ic.querySelector('.mk-tas[data-gr="' + ad + '"]');
+  const temizle = () => { ic.style.viewTransitionName = ""; ic.querySelectorAll(".mk-tas").forEach(k => { k.style.viewTransitionName = ""; }); };
   temizle();
   (kart(yeni) || ic).style.viewTransitionName = "kutu";
   const t = document.startViewTransition(() => { temizle(); cizBas(); if (no === grSira) (kart(eski) || ic).style.viewTransitionName = "kutu"; });

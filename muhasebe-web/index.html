@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1F4E78">
 <link rel="stylesheet" href="stil.css">
 <link rel="stylesheet" href="uniforma.css">
+<link rel="stylesheet" href="maket.css">
 <link rel="icon" type="image/png" href="formlar/tp-favicon.png">
 <style>
 #kapi{position:fixed;inset:0;background:#eef3f8;display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -74,6 +75,8 @@
 <script src="saha.js"></script>
 <script src="ortak.js"></script>
 <script src="depo.js"></script>
+<script src="maket.js"></script>
+<script src="kroki.js"></script>
 <script src="marangoz.js"></script>
 <script src="evrak.js"></script>
 <script src="emanet.js"></script>
@@ -189,7 +192,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2027-01-01b";
+  const SURUM = "2027-01-01c";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

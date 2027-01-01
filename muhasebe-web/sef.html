@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1F4E78">
 <link rel="icon" type="image/png" href="formlar/tp-favicon.png">
 <link rel="stylesheet" href="uniforma.css">
+<link rel="stylesheet" href="maket.css">
 <style>
 :root{--cizgi:#d9e3ed;--mavi:#1F4E78}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -25,20 +26,10 @@ header .sag{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .roz{background:#e4eef8;color:#1F4E78;border-radius:6px;padding:4px 10px;font-size:13px;font-weight:600}
 button{font:inherit;cursor:pointer;border:1px solid #b9c8d8;background:#fff;color:#1F4E78;border-radius:8px;padding:7px 14px}
 button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline:3px solid #f0a030;outline-offset:1px}
-.sayilar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-bottom:16px}
-.sayi,.kutu{background:rgba(255,255,255,.9);border:1px solid #fff;border-radius:16px;box-shadow:0 1px 2px rgba(16,40,70,.05),0 8px 26px rgba(16,40,70,.08)}
-.sayi{display:flex;flex-direction:column;justify-content:flex-start;min-width:0;text-align:left;padding:14px 18px;color:#1c2b3a;transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .18s}.sayi:hover{background:#fff;transform:translateY(-4px);box-shadow:0 2px 4px rgba(16,40,70,.06),0 16px 36px rgba(16,40,70,.16)}
-.sayi b{display:block;font-size:40px;line-height:1.2;color:#1F4E78}.sayi.uyar b{color:#b3261e}.sayi span{color:#4b5d70;font-size:14px;font-weight:600}
-.sayi em{display:block;font-style:normal;color:#4d6175;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sayi .tatil{white-space:normal;color:#b3261e;font-weight:600}
-.dogum{background:#fff6e0;border:1px solid #f0cf8a;color:#6b4300;border-radius:12px;padding:10px 16px;margin-bottom:14px;font-weight:600}
-.kutular{columns:3 310px;column-gap:16px}.kutular .kutu{break-inside:avoid;margin-bottom:16px}.kutu h3{font-size:14px;margin:12px 0 4px;color:#4d6175}
-.cb{display:grid;grid-template-columns:minmax(0,130px) 1fr 34px;gap:10px;align-items:center;padding:4px 0;font-size:13.5px}.cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cb div{background:#e6eef6;border-radius:5px}.cb i{display:block;height:12px;min-width:3px;border-radius:5px;background:#2f7bbf}.cb b{text-align:right}
-.gun{display:flex;align-items:flex-end;gap:5px;height:138px;padding-top:6px}.gun div{flex:1;min-width:0;text-align:center;font-size:12px;color:#4d6175}.gun b{color:#1F4E78}.gun i{display:block;background:#2f7bbf;border-radius:4px 4px 0 0;margin:2px 0 3px}
-.yok{color:#4d6175;margin:2px 4px}
+.kutu{background:rgba(255,255,255,.9);border:1px solid #fff;border-radius:16px;box-shadow:0 1px 2px rgba(16,40,70,.05),0 8px 26px rgba(16,40,70,.08)}
+#menu p{margin:12px 12px 2px;font-size:12.5px;color:#9dbad6}
 .kutu{padding:14px 18px}
 .kutu h2{font-size:17px;margin:0 0 6px;display:flex;align-items:center}.kutu h2 button{margin-left:auto;font-size:13px;font-weight:400;padding:3px 10px}
-.s{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid #e6edf4}.s span:last-child{color:#4b5d70;text-align:right}
 .bos{color:#5a6b7c;padding:8px 0;border-top:1px solid #e6edf4}
 .tablo{overflow:auto}table{border-collapse:collapse;width:100%}td{white-space:pre-line}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e6edf4;vertical-align:top}th{color:#4b5d70;font-size:13px}.n{text-align:right;white-space:nowrap}
 .arasi{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}input{font:inherit;padding:8px 10px;border:1px solid #9aa9b8;border-radius:7px;width:100%}.arasi input{max-width:340px}
@@ -48,8 +39,8 @@ button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline
 @keyframes gel{from{opacity:0;transform:scale(.88)}}@keyframes kapan{to{opacity:0;visibility:hidden}}
 ::view-transition{pointer-events:none}::view-transition-group(kutu){overflow:hidden;border-radius:16px;animation-duration:.4s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
 ::view-transition-old(kutu),::view-transition-new(kutu){width:100%;height:100%;object-fit:none;object-position:top left}::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
-@media(prefers-reduced-motion:reduce){#acilis{display:none}.sayi,.sayi:hover{transition:none;transform:none}}
-@media(max-width:900px){body{display:block}#yan{width:auto;height:auto;position:static;padding:8px 10px}.lk{display:none}#menu{display:flex;overflow-x:auto;gap:4px}#menu button{width:auto;white-space:nowrap;flex:none}.sayfa{padding:14px}header>img{height:44px}}
+@media(prefers-reduced-motion:reduce){#acilis{display:none}}
+@media(max-width:900px){body{display:block}#yan{width:auto;height:auto;position:static;padding:8px 10px}.lk,#menu p{display:none}#menu{display:flex;overflow-x:auto;gap:4px}#menu button{width:auto;white-space:nowrap;flex:none}.sayfa{padding:14px}header>img{height:44px}}
 button.un-kart{padding:0;text-align:left;display:block;border-top:4px solid var(--un-renk)}button.un-kart:hover{background:#fff}.un-foto{display:block}.un-fotoyok{display:flex}#unB{background:#1F4E78;color:#fff}
 </style>
 </head>
@@ -73,6 +64,8 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
 </script>
 <script src="saha.js"></script>
 <script src="uniforma.js"></script>
+<script src="maket.js"></script>
+<script src="kroki.js"></script>
 <script>
 "use strict";
 (function () {
@@ -111,13 +104,11 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       terzi, terziEksik: terzi.filter(u => u.eksik).sort((x, y) => y.eksik - x.eksik) };
   }
   const bina = k => (k.bina || "").trim().toLocaleUpperCase("tr-TR") || "DİĞER";
-  const grupla = (l, f) => { const m = new Map(); l.forEach(x => { const k = f(x); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((x, y) => x[0].localeCompare(y[0], "tr")); };
   const turAd = t => { t = String(t || "").toLocaleLowerCase("tr-TR"); return t.charAt(0).toLocaleUpperCase("tr-TR") + t.slice(1); };
   const har = x => (x.n < 0 ? "+" : "-") + say(Math.abs(x.n)) + (x.birim ? " " + x.birim : ""); // stoğa etkisi: çıkış ve azaltma -, artırma +
   const mik = x => say(x.n) + (x.birim ? " " + x.birim : "");
   // Teslim edilen birimler: her teslim kendi satırında; sunucu eski sürümse (teslimler yoksa) boş kalır
   const tesYaz = u => (u.teslimler || []).map(t => (t.tesis || "Yer yazılmamış") + ": " + [say(t.adet) + " adet", tr(t.tarih), t.alan ? "teslim alan " + t.alan : "", t.no].filter(Boolean).join(", ")).join("\n");
-  const tesYer = i => [...new Set(i.urunler.flatMap(u => (u.teslimler || []).map(t => t.tesis)).filter(Boolean))].join(", ");
   const emYaz = e => e.l.map(k => say(k.n) + " " + k.ad).join(", ");
 
   // Bu ayın (ve gelecek hafta sonunun ayının) resmi tatilleri; programdaki grTatil ile aynı. Sunucu eski sürümse boş kalır
@@ -129,7 +120,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     });
     return g.map(x => {
       const n = new Set(h.mesai.filter(m => m.tarih >= x.bas && m.tarih <= x.son && (m.durum === "plan" || m.durum === "geldi")).map(m => m.p)).size;
-      return '<em class="tatil">Resmi tatil: ' + esc((x.bas === x.son ? yaz(x.bas, true) : yaz(x.bas) + " - " + yaz(x.son)) + ", " + x.ad + (n ? ", " + n + " kişi" : "")) + "</em>";
+      return '<span class="gr-tatil">Resmi tatil: ' + esc((x.bas === x.son ? yaz(x.bas, true) : yaz(x.bas) + " - " + yaz(x.son)) + ", " + x.ad + (n ? ", " + n + " kişi" : "")) + "</span>";
     }).join("");
   }
 
@@ -162,41 +153,20 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   }
 
   /* ---------- özet ekranı ---------- */
+  // Atölye sahnesi (kroki.js) + 4 kart (maket.js, programın ana sayfasıyla aynı); ayrıntı listeleri sol menüde
   function ozet() {
-    const h = H, bos = [];
-    const sayi = (s, n, ad, satir, uyar, ek) => '<button class="sayi' + (uyar && n ? " uyar" : "") + '" data-s="' + s + '"><span>' + ad + "</span><b>" + say(n) + "</b>" + satir.filter(Boolean).slice(0, 2).map(x => "<em>" + esc(x) + "</em>").join("") + (ek || "") + "</button>";
-    const cerceve = (bas, s, ic_) => '<section class="kutu"><h2>' + bas + '<button data-s="' + s + '" aria-label="' + bas + ', tümü">Tümü</button></h2>' + ic_ + "</section>";
-    // Boş bölüm kutu olarak yer kaplamaz, en alttaki tek satırda yazar
-    const kutu = (bas, s, l, yok) => l.length ? cerceve(bas, s, l.slice(0, 6).map(x => '<div class="s"><span>' + esc(x[0]) + "</span><span>" + esc(x[1]) + "</span></div>").join("")) : (bos.push(yok), "");
-    const cubuk = l => { const b = Math.max(1, ...l.map(x => x[1])); return l.map(x => '<div class="cb"><span>' + esc(x[0]) + '</span><div><i style="width:' + (100 * x[1] / b).toFixed(1) + '%"></i></div><b>' + say(x[1]) + "</b></div>").join(""); };
-    const hsKisi = [...new Map(h.hs.map(x => [x.p, x])).values()], gunKisi = t => new Set(h.hs.filter(x => x.tarih === t).map(x => x.p)).size;
-    // Son 14 gün; liste sunucudan en çok 200 satır gelir, dolduysa yarım kalan en eski gün gösterilmez
-    const c = h.v.cikis, son = c.length >= 200 ? c[c.length - 1].tarih.slice(0, 10) : "", gunler = Array.from({ length: 14 }, (_, i) => ekle(h.b, i - 13)).filter(t => t > son);
-    const gs = gunler.map(t => c.filter(x => x.tarih.slice(0, 10) === t).length), ust = Math.max(1, ...gs);
-    const hareket = gs.some(Boolean) ? cerceve("Günlük depo hareketi", "cikis", '<div class="gun" role="img" aria-label="' + gunler.map((t, i) => tr(t).slice(0, 5) + ": " + gs[i]).join(", ") + '">' + gunler.map((t, i) => '<div title="' + tr(t) + ", " + gs[i] + ' hareket"><b>' + (gs[i] || "") + '</b><i style="height:' + (gs[i] ? Math.max(4, 90 * gs[i] / ust) : 1).toFixed(0) + 'px"></i><span>' + t.slice(8, 10) + "</span></div>").join("") + "</div>") : "";
-    const t = h.v.terzi, elde = h.terzi.reduce((a, u) => a + u.adet, 0);
-    const kutular =
-      cerceve("Atölyelere göre personel", "personel", cubuk(grupla(h.v.personel, bina).sort((x, y) => y[1] - x[1]))) +
-      kutu("Bugün izinde olanlar", "izin", h.izinde.map(x => [x.k.ad, turAd(x.tur) + ", dönüş " + tr(x.don)]), "Bugün izinli yok") +
-      kutu("Yaklaşan izinler", "izin", h.gelecek.map(x => [x.k.ad, tr(x.bas) + ", " + say(x.gun) + " gün"]), "yaklaşan izin yok") +
-      kutu("Yaklaşan doğum günleri", "dogum", h.dogum.filter(x => x.kala <= 30).map(x => [x.k.ad, dKala(x) + (x.kala > 1 ? ", " + dGun(x.t) : "")]), "yaklaşan doğum günü yok") +
-      hareket +
-      kutu("Son depo hareketleri", "cikis", c.map(x => [x.ad + ", " + har(x), (x.duz ? "Stok düzeltme" : x.tesis || "—") + ", " + tr(x.tarih).slice(0, 5)]), "depo hareketi yok") +
-      kutu("Azalan malzemeler", "azalan", h.azalan.map(x => [x.ad, mik(x) + " kaldı"]), "azalan malzeme yok") +
-      kutu("Dışarıdaki emanetler", "emanet", h.emanet.map(x => [x.birim || "—", emYaz(x)]), "dışarıda emanet yok") +
-      kutu("Atölyede tamirde olanlar", "tamir", h.tamir.map(x => [x.et + " " + (x.cins || ""), turAd(x.durum) + (x.tarih ? ", " + gunFark(x.tarih, h.b) + " gün" : "")]), "tamirde malzeme yok") +
-      kutu("Hafta sonu mesaisi (" + tr(h.cmt).slice(0, 5) + " - " + tr(h.paz).slice(0, 5) + ")", "mesai", grupla(hsKisi, x => bina(x.k)).map(x => [x[0], x[1] + " kişi"]), "hafta sonu planlı mesai yok") +
-      kutu("Son imalatlar", "imalat", h.v.imalat.map(x => [x.urunler.map(u => u.ad + " (" + say(u.adet) + ")").join(", ") || x.no, [tesYer(x), tr(x.tarih)].filter(Boolean).join(", ")]), "imalat kaydı yok") +
-      cerceve("Terzihane", "terzi", [["Bu hafta verilen", say(t.hafta) + " adet"], ["Bu ay verilen", say(t.ay) + " adet"], ["Elde olan", say(elde) + " adet"], ["Eksiği olan ürün", say(h.terziEksik.length)]].map(x => '<div class="s"><span>' + x[0] + "</span><span>" + x[1] + "</span></div>").join("") + (t.cok.length ? "<h3>Bu ay en çok verilen</h3>" + cubuk(t.cok.slice(0, 5).map(x => [x.ad, +x.n])) : ""));
-    const dy = dYakin(h);
-    return (dy.length ? '<div class="dogum">🎂 ' + dy.map(x => esc(dYaz(x) + " doğum günü: " + x.k.ad + " (" + bina(x.k) + ")")).join("<br>") + "</div>" : "") + '<div class="sayilar">' +
-      sayi("personel", h.v.personel.length, "Personel", [new Set(h.v.personel.map(bina)).size + " bölümde", "Bugün izinde: " + h.izinde.length]) +
-      sayi("izin", h.izinde.length, "Bugün izinde", h.izinde.length ? h.izinde.map(x => x.k.ad) : ["İzinli yok", h.gelecek.length ? "Sıradaki: " + h.gelecek[0].k.ad + ", " + tr(h.gelecek[0].bas).slice(0, 5) : ""]) +
-      sayi("azalan", h.azalan.length, "Azalan malzeme", h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true) +
-      sayi("tamir", h.tamir.length, "Atölyede tamirde", h.tamir.length ? h.tamir.map(x => x.et + " " + (x.cins || "")) : ["Tamirde malzeme yok"]) +
-      sayi("emanet", h.emanet.length, "Dışarıdaki emanet", h.emanet.length ? h.emanet.map(x => x.birim) : ["Hepsi depoda"]) +
-      sayi("mesai", hsKisi.length, "Hafta sonu mesaisi", ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"], false, tatil(h)) + "</div>" +
-      '<div class="kutular">' + kutular + "</div>" + (bos.length ? '<p class="yok">Şu an boş olanlar: ' + bos.map(x => x.charAt(0).toLocaleLowerCase("tr-TR") + x.slice(1)).join(", ") + ".</p>" : "");
+    const h = H, P = h.v.personel, izinli = new Set(h.izinde.map(x => x.p)), mesaili = new Set(h.hs.map(x => x.p)), iz = P.filter(p => izinli.has(p.id)).length;
+    const gunKisi = t => new Set(h.hs.filter(x => x.tarih === t).map(x => x.p)).size, tt = h.v.tatiller || [], sonraki = tt.filter(t => t.tarih >= h.b).sort((x, y) => x.tarih < y.tarih ? -1 : 1)[0], tatiller = tatil(h);
+    const isGunu = gn(h.b).getDay() % 6 !== 0 && !tt.some(t => t.tarih === h.b), dg = new Map();
+    dYakin(h).forEach(x => { const a = dYaz(x) + " doğum günü"; dg.set(a, (dg.get(a) || []).concat(x.k.ad)); });
+    const kart = (s, simge, ad, n, alt, uyar, ek) => mkKart({ ozellik: 'data-s="' + s + '"', simge, ad, sayi: say(n), alt, uyar: uyar && n, ek });
+    return krHtml(P.map(p => ({ ad: p.ad, bina: p.bina, izinde: izinli.has(p.id), mesai: mesaili.has(p.id) })),
+      { buyuk: isGunu ? P.length - iz : P.length, baslik: isGunu ? "kişi bugün iş başında" : "aktif personel", satirlar: [["Bugün izinde", iz + " kişi"], h.gelecek.length ? ["Sıradaki izin", mkAd(h.gelecek[0].k.ad) + ", " + tr(h.gelecek[0].bas).slice(0, 5)] : null]
+        .concat([...dg].map(x => [x[0], mkAdlar(x[1])]), [!tatiller && sonraki && ["Sıradaki resmi tatil", dGun(sonraki.tarih)]]) }) + '<div class="mk-taslar">' +
+      kart("azalan", "depo", "Azalan malzeme", h.azalan.length, h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true) +
+      kart("tamir", "tamir", "Atölyede tamirde", h.tamir.length, h.tamir.length ? h.tamir.map(x => x.et + " " + (x.cins || "")) : ["Tamirde malzeme yok"]) +
+      kart("emanet", "emanet", "Dışarıdaki emanet", h.emanet.length, h.emanet.length ? h.emanet.map(x => x.birim) : ["Hepsi depoda"]) +
+      kart("mesai", "takvim", "Hafta sonu mesaisi", mesaili.size, ["Cumartesi: " + gunKisi(h.cmt) + " kişi", "Pazar: " + gunKisi(h.paz) + " kişi"], false, tatiller) + "</div>";
   }
 
   /* ---------- ayrıntı listeleri: [başlık, sütunlar, satırlar, sağa yaslı sütunlar] ---------- */
@@ -211,7 +181,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     tamir: ["Tamir takip", ["Etiket", "Cihaz", "Tesis", "Arıza", "Durum", "Geliş", "Gün"], h => h.tamir.map(x => [x.et, [x.cins, x.marka].filter(Boolean).join(" "), x.tesis, x.ariza, turAd(x.durum), tr(x.tarih), x.tarih ? gunFark(x.tarih, h.b) : ""]), [6]],
     emanet: ["Emanet", ["Gittiği gün", "Nereye", "Dışarıda olan", "Gün"], h => h.emanet.map(x => [tr(x.tarih), x.birim, emYaz(x), x.tarih ? gunFark(x.tarih, h.b) : ""]), [3]],
     imalat: ["İmalat", ["Tarih", "No", "Atölye", "Ürün", "Üretilen", "Teslim edilen", "Kalan", "Teslim edilen birim"], h => h.v.imalat.flatMap(i => i.urunler.map(u => [tr(i.tarih), i.no, i.atolye, u.ad, say(u.adet), say(u.teslim), say(u.adet - u.teslim), tesYaz(u) || (+u.teslim ? "" : "Henüz teslim edilmedi")])), [4, 5, 6]],
-    terzi: ["Terzihane", ["Ürün", "Bu ay verilen", "Elde olan", "Eksik"], h => { const c = new Map(h.v.terzi.cok.map(x => [x.ad, x.n])); return h.terzi.map(u => [u.ad, say(c.get(u.ad)), say(u.adet), u.eksik ? say(u.eksik) : ""]); }, [1, 2, 3]]
+    terzi: ["Terzihane", ["Ürün", "Bu ay verilen", "Elde olan", "Eksik"], h => { const c = new Map(h.v.terzi.cok.map(x => [x.ad, x.n])); return h.terzi.map(u => [u.ad, say(c.get(u.ad)), say(u.adet), u.eksik ? say(u.eksik) : ""]); }, [1, 2, 3], h => "Bu hafta " + say(h.v.terzi.hafta) + ", bu ay " + say(h.v.terzi.ay) + " adet verildi. Elde " + say(h.terzi.reduce((a, u) => a + u.adet, 0)) + " adet var."]
   };
   /* ---------- üniformalar: fotoğraflar büyük olduğu için özetle birlikte değil, sayfa açılınca gelir (sef_uniforma) ---------- */
   let uZaman = 0, uHata = "", uOkunuyor = false;
@@ -247,22 +217,23 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   function liste() {
     const t = L[sayfa], a = kucuk(ara.trim()), l = t[2](H).filter(r => !a || kucuk(r.join(" ")).includes(a)), sag = t[3] || [];
     const c = i => sag.includes(i) ? ' class="n"' : "";
-    return '<p style="margin:0 0 6px;color:#4b5d70">' + l.length + " satır</p>" + (l.length ? '<div class="tablo"><table><thead><tr>' + t[1].map((x, i) => "<th" + c(i) + ">" + x + "</th>").join("") + "</tr></thead><tbody>" + l.map(r => "<tr>" + r.map((x, i) => "<td" + c(i) + ">" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="bos">Kayıt yok.</div>');
+    return '<p style="margin:0 0 6px;color:#4b5d70">' + (t[4] ? esc(t[4](H)) + "<br>" : "") + l.length + " satır</p>" + (l.length ? '<div class="tablo"><table><thead><tr>' + t[1].map((x, i) => "<th" + c(i) + ">" + x + "</th>").join("") + "</tr></thead><tbody>" + l.map(r => "<tr>" + r.map((x, i) => "<td" + c(i) + ">" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="bos">Kayıt yok.</div>');
   }
   // Menü simgeleri: Tabler Icons (MIT), gorunum.js ile aynı
   const SIMGE = {"uniforma":"M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0","ozet":"M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6","personel":"M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85","izin":"M17.553 16.75a7.5 7.5 0 0 0 -10.606 0 M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196z M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196 M15 9l-3 5.196 M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25","dogum":"M3 20h18v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -3 3v8z M3 14.803c.312 .135 .654 .204 1 .197a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1c.35 .007 .692 -.062 1 -.197 M12 4l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737z","mesai":"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3","stok":"M3 21v-13l9 -4l9 4v13 M13 13h4v8h-10v-6h6 M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3","azalan":"M12 9v4 M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z M12 16h.01","cikis":"M7 10l5 -6l5 6 M21 10l-2 8a2 2.5 0 0 1 -2 2h-10a2 2.5 0 0 1 -2 -2l-2 -8z M12 15m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","tamir":"M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5","emanet":"M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5 M12 12l8 -4.5 M12 12v9 M12 12l-8 -4.5 M15 18h7 M19 15l3 3l-3 3","imalat":"M3 21h18 M5 21v-12l5 4v-4l5 4h4 M19 21v-8l-1.436 -9.574a.5 .5 0 0 0 -.495 -.426h-1.145a.5 .5 0 0 0 -.494 .418l-1.43 8.582 M9 17h1 M14 17h1","terzi":"M3 21c-.667 -.667 3.262 -6.236 11.785 -16.709a3.5 3.5 0 1 1 5.078 4.791c-10.575 8.612 -16.196 12.585 -16.863 11.918z M17.5 6.5l-1 1 M17 7c-2.333 -2.667 -3.5 -4 -5 -4s-2 1 -2 2c0 4 8.161 8.406 6 11c-1.056 1.268 -3.363 1.285 -5.75 .808 M5.739 15.425c-1.393 -.565 -3.739 -1.925 -3.739 -3.425 M19.5 9.5l1.5 1.5"};
   function menu() {
     const n = { izin: H.izinde.length, dogum: dYakin(H).length, azalan: H.azalan.length, tamir: H.tamir.length, emanet: H.emanet.length };
-    $("#menu").innerHTML = [["ozet", "Özet"]].concat(Object.keys(L).map(k => [k, L[k][0]]), [["uniforma", "Üniformalar"]]).map(x => '<button data-s="' + x[0] + '"' + (x[0] === "azalan" ? ' class="kir"' : "") + (x[0] === sayfa ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + SIMGE[x[0]] + '"/></svg><span>' + x[1] + "</span>" + (n[x[0]] ? "<i>" + say(n[x[0]]) + "</i>" : "") + "</button>").join("");
+    const ad = { ozet: "Özet", uniforma: "Üniformalar" };
+    $("#menu").innerHTML = [["", "ozet"], ["Personel", "personel", "izin", "dogum", "mesai"], ["Depo", "stok", "azalan", "cikis"], ["Atölye işleri", "tamir", "emanet", "imalat"], ["Terzihane", "terzi", "uniforma"]].map(g => (g[0] ? "<p>" + g[0] + "</p>" : "") + g.slice(1).map(k => [k, ad[k] || L[k][0]]).map(x => '<button data-s="' + x[0] + '"' + (x[0] === "azalan" ? ' class="kir"' : "") + (x[0] === sayfa ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + SIMGE[x[0]] + '"/></svg><span>' + x[1] + "</span>" + (n[x[0]] ? "<i>" + say(n[x[0]]) + "</i>" : "") + "</button>").join("")).join("");
   }
   // Basılan kart açılan listeye dönüşür (programdaki geçişin aynısı); desteklenmezse hemen açılır
   let sira = 0;
   function gec(yeni, dugme) {
-    const eski = sayfa, yap = () => { sayfa = yeni; ara = ""; ciz(); window.scrollTo(0, 0); };
+    const eski = sayfa, yap = () => { sayfa = yeni; ara = ""; MK.sec = ""; ciz(); window.scrollTo(0, 0); };
     if (yeni === eski || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return yap();
-    const no = ++sira, ad = (x, a) => { x.style.viewTransitionName = a; }, temiz = () => [ic, ...ic.querySelectorAll(".sayi,.kutu")].forEach(x => ad(x, ""));
-    temiz(); ad((ic.contains(dugme) && dugme.closest(".sayi,.kutu")) || ic, "kutu");
-    const t = document.startViewTransition(() => { temiz(); yap(); if (no === sira) ad((yeni === "ozet" && ic.querySelector('.sayi[data-s="' + eski + '"]')) || ic, "kutu"); });
+    const no = ++sira, ad = (x, a) => { x.style.viewTransitionName = a; }, temiz = () => [ic, ...ic.querySelectorAll(".mk-tas,.kutu")].forEach(x => ad(x, ""));
+    temiz(); ad((ic.contains(dugme) && dugme.closest(".mk-tas,.kutu")) || ic, "kutu");
+    const t = document.startViewTransition(() => { temiz(); yap(); if (no === sira) ad((yeni === "ozet" && ic.querySelector('.mk-tas[data-s="' + eski + '"]')) || ic, "kutu"); });
     t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (no === sira) temiz(); });
   }
   function ciz() {
