@@ -27,6 +27,7 @@
     <div class="mgrup">Genel</div>
     <a href="#ana" data-sayfa="ana">🏠 Ana Sayfa / İzinler</a>
     <a href="#izinler" data-sayfa="izinler" id="menuIzin" hidden>🌴 İzinler</a>
+    <a href="#dogum" data-sayfa="dogum" id="menuDogum" hidden>🎂 Doğum günleri</a>
     <div class="mgrup">Personel</div>
     <a href="#personel" data-sayfa="personel">👥 Personel</a>
     <a href="#mesai" data-sayfa="mesai">⏱ Mesai</a>
@@ -188,7 +189,7 @@
 
   // Yeni sürüm uyarısı: GitHub'a yeni sürüm yüklenince açık pencere eski kodla çalışmasın.
   // Her yüklemede surum.txt ile aşağıdaki SURUM aynı değere çıkarılır.
-  const SURUM = "2027-01-01a";
+  const SURUM = "2027-01-01b";
   async function tamTemizleYenile() {
     try { if (navigator.serviceWorker) { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } } catch (e) {}
     try { if (window.caches) { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } } catch (e) {}

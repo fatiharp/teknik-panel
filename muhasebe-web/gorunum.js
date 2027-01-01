@@ -26,6 +26,7 @@ function grUygula() {
   try { if (a) localStorage.setItem(GR_ANAHTAR, "1"); else localStorage.removeItem(GR_ANAHTAR); } catch (e) {}
   const mi = document.getElementById("menuIzin"), ma = document.querySelector('#menu a[data-sayfa="ana"]');
   if (mi) mi.hidden = !a;
+  const md = document.getElementById("menuDogum"); if (md) md.hidden = !a;
   if (ma) ma.textContent = a ? "🏠 Ana Sayfa" : "🏠 Ana Sayfa / İzinler";
   grMenu(a);
 }
@@ -35,6 +36,7 @@ function grUygula() {
 const GR_SIMGE = {
   ana: "M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
   izinler: "M17.553 16.75a7.5 7.5 0 0 0 -10.606 0 M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196z M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196 M15 9l-3 5.196 M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25",
+  dogum: "M3 20h18v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -3 3v8z M3 14.803c.312 .135 .654 .204 1 .197a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1c.35 .007 .692 -.062 1 -.197 M12 4l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737z",
   personel: "M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85",
   mesai: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3",
   zimmet: "M7 12h3v4h-3z M10 6h-6a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1 -1v-12a1 1 0 0 0 -1 -1h-6 M10 3m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z M14 16h2 M14 12h4",
@@ -70,6 +72,7 @@ function grSayac() {
   if (!document.body.classList.contains("yeni")) return;
   const b = bugun();
   grSayacYaz("izinler", V.izinler.filter(i => i.baslangic <= b && i.isBasi > b).length, "Bugün izinde");
+  grSayacYaz("dogum", dgYakin().length, "Yaklaşan doğum günü");
   grSayacYaz("emanet", V.emanet.filter(emAcik).length, "Dışarıdaki emanet");
   grSayacYaz("tamir", V.tamir.filter(tmAcik).length, "Atölyede tamirde");
   grSayacYaz("depo", grAzalan ? grAzalan.length : 0, "Azalan malzeme");
@@ -110,7 +113,7 @@ function grKartlar() {
   const gunSay = t => mesai.filter(m => m.tarih === t).length;
   setTimeout(grAzalanOku, 0);
   return '<header class="gr-serit"><div><div class="gr-baslik">' + esc(sef("sefAdi")) + '</div><div class="gr-tarih">İşletmeler Müdürlüğü, ' + d.getDate() + " " + d.toLocaleDateString("tr-TR", { month: "long", year: "numeric" }) + " " + GUNLER[d.getDay()] +
-    '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header><div class="gr-kartlar">' +
+    '</div></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>' + dgSerit() + '<div class="gr-kartlar">' +
     grKart("izinler", "🌴", "Bugün izinde", izin.length, [izin.slice(0, 2).map(kisi).filter(Boolean).join(", ") + (izin.length > 2 ? " ve " + (izin.length - 2) + " kişi" : ""), "7 günde dönecek: " + donecek]) +
     grAzalanKart() +
     grKart("tamir", "🔧", "Atölyede tamirde", tamir.length, tamir.length ? tamir.slice(0, 2).map(m => tmEt(m) + ", " + tmBaslik(m)) : ["Tamirde malzeme yok"]) +
@@ -130,6 +133,55 @@ async function grAzalanOku(omur) {
   k.outerHTML = grAzalan ? grAzalanKart() : grKart("depo", "🏭", "Azalan malzeme", "?", [hata]);
 }
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest('.gr-kart[data-gr="depo"]')) dpSekme = "azalan"; });
+
+/* ---------- doğum günleri (2027-01-01, sadece atölye); şefin sayfasındaki (sef.html) ile aynı kurallar ---------- */
+function dgListe() {
+  const b = bugun(), y = +b.slice(0, 4);
+  return V.personel.filter(p => p.aktif && /^\d{4}-\d\d-\d\d$/.test(p.dogumTarihi || "")).map(p => {
+    const gun = n => tarihMetin(new Date(n, +p.dogumTarihi.slice(5, 7) - 1, +p.dogumTarihi.slice(8))); // 29 Şubat, artık olmayan yılda 1 Mart sayılır
+    const t = gun(y) >= b ? gun(y) : gun(y + 1);
+    return { k: p, t, kala: Math.round((tarihNesne(t) - tarihNesne(b)) / 864e5) };
+  }).sort((x, z) => x.kala - z.kala || x.k.ad.localeCompare(z.k.ad, "tr"));
+}
+// Haber verilecekler: bugün ve yarın; cuma günü hafta sonu ile pazartesi de (o günlerde bilgisayar kapalı olabilir)
+function dgYakin() { const s = new Date().getDay() === 5 ? 3 : 1; return dgListe().filter(x => x.kala <= s); }
+const dgGun = t => tarihNesne(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+const dgKala = x => x.kala === 0 ? "Bugün" : x.kala === 1 ? "Yarın" : x.kala + " gün sonra";
+const dgYaz = x => x.kala > 1 ? dgGun(x.t) : dgKala(x);
+const dgKisi = p => p.ad + (p.bina ? " (" + p.bina.trim() + ")" : "");
+function dgSerit() {
+  const l = dgYakin(); if (!l.length) return "";
+  return '<a class="gr-dogum" href="#dogum">🎂 ' + l.map(x => esc(dgYaz(x) + " doğum günü: " + dgKisi(x.k))).join("<br>") + "</a>";
+}
+SAYFALAR.dogum = function () {
+  const izin = window.Notification && Notification.permission, l = dgListe(), yok = V.personel.filter(p => p.aktif && !l.some(x => x.k.id === p.id));
+  const satir = (p, gun, kala) => '<tr class="tikla" data-id="' + p.id + '"><td><b>' + esc(p.ad) + "</b></td><td>" + esc(p.bina || "") + "</td><td>" + gun + "</td><td>" + kala + "</td></tr>";
+  $("#icerik").innerHTML = '<div class="ust"><h1>Doğum günleri</h1>' + (izin && izin !== "granted" ? '<button class="ana" id="dgBil">🔔 Bildirimleri aç</button>' : "") + "</div>" +
+    '<div class="tablo-kap"><table><thead><tr><th>Personel</th><th>Atölye</th><th>Doğum günü</th><th>Kalan</th></tr></thead><tbody>' +
+    l.map(x => satir(x.k, dgGun(x.t), dgKala(x))).join("") + yok.map(p => satir(p, "Yazılmamış, yazmak için tıkla", "")).join("") + "</tbody></table></div>";
+  $$("#icerik [data-id]").forEach(t => t.onclick = () => personelPencere(+t.dataset.id));
+  const d = $("#dgBil"); if (d) d.onclick = async () => {
+    if (Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} }
+    if (Notification.permission === "denied") alert("Bildirim bu programda engelli. Üstteki ⋮ ya da adres çubuğunun solundaki simgeye bas, Bildirimler için İzin ver seç, sonra programı yenile.");
+    dgBildir(); SAYFALAR.dogum();
+  };
+};
+// Windows bildirimi: program açıkken dakikada bir bakar, her kişi için bir kez haber verir
+function dgBildir() {
+  if (!window.__veriHazir || !atolyeMi() || !window.Notification || Notification.permission !== "granted") return;
+  if (V.ayarlar && V.ayarlar.kilit && typeof kilitAcikMi === "function" && !kilitAcikMi()) return;
+  let g = []; try { g = JSON.parse(localStorage.getItem("__tp_dogum")) || []; } catch (e) {}
+  const b = bugun(), n0 = g.length; g = g.filter(a => a.slice(0, 10) >= b); let yaz = g.length !== n0;
+  dgYakin().forEach(x => {
+    const a = x.t + "|" + x.k.id; if (g.includes(a)) return;
+    try {
+      const n = new Notification("🎂 " + dgYaz(x) + " doğum günü", { body: dgKisi(x.k), icon: "formlar/tp-192.png", tag: "tp-dogum-" + a, requireInteraction: true });
+      n.onclick = () => { window.focus(); location.hash = "#dogum"; n.close(); }; g.push(a); yaz = true;
+    } catch (e) {}
+  });
+  if (yaz) try { localStorage.setItem("__tp_dogum", JSON.stringify(g)); } catch (e) {}
+}
+setInterval(dgBildir, 60000); setTimeout(dgBildir, 6000);
 
 /* ---------- sayfa geçişi ----------
    Basılan kart ile açılan sayfa aynı adı ("kutu") taşır; tarayıcı birini ötekine dönüştürür. Dönüşte tersi olur.
