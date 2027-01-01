@@ -31,6 +31,7 @@ button:hover{background:#e8f0f8}button:focus-visible,input:focus-visible{outline
 .sayi b{display:block;font-size:40px;line-height:1.2;color:#1F4E78}.sayi.uyar b{color:#b3261e}.sayi span{color:#4b5d70;font-size:14px;font-weight:600}
 .sayi em{display:block;font-style:normal;color:#4d6175;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sayi .tatil{white-space:normal;color:#b3261e;font-weight:600}
+.dogum{background:#fff6e0;border:1px solid #f0cf8a;color:#6b4300;border-radius:12px;padding:10px 16px;margin-bottom:14px;font-weight:600}
 .kutular{columns:3 310px;column-gap:16px}.kutular .kutu{break-inside:avoid;margin-bottom:16px}.kutu h3{font-size:14px;margin:12px 0 4px;color:#4d6175}
 .cb{display:grid;grid-template-columns:minmax(0,130px) 1fr 34px;gap:10px;align-items:center;padding:4px 0;font-size:13.5px}.cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cb div{background:#e6eef6;border-radius:5px}.cb i{display:block;height:12px;min-width:3px;border-radius:5px;background:#2f7bbf}.cb b{text-align:right}
 .gun{display:flex;align-items:flex-end;gap:5px;height:138px;padding-top:6px}.gun div{flex:1;min-width:0;text-align:center;font-size:12px;color:#4d6175}.gun b{color:#1F4E78}.gun i{display:block;background:#2f7bbf;border-radius:4px 4px 0 0;margin:2px 0 3px}
@@ -57,7 +58,7 @@ button.un-kart{padding:0;text-align:left;display:block;border-top:4px solid var(
 <div id="acilis" aria-hidden="true"><img src="formlar/logo_ibb.png" alt=""><span>Atölyeler Şefliği özeti</span></div>
 <aside id="yan" hidden><div class="lk"><img src="formlar/logo_ibb.png" alt="İstanbul Büyükşehir Belediyesi"><b>TEKNİK PANEL</b><small>Şef özeti</small></div><nav id="menu" aria-label="Bölümler"></nav></aside>
 <div class="sayfa">
-<header><div class="bas"><h1>Atölyeler Şefliği özeti</h1><small id="zaman">&nbsp;</small></div><div class="sag" id="ust" hidden><span class="roz">Sadece görüntüleme</span><button id="yenile">Yenile</button><button id="cik">Çıkış</button></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>
+<header><div class="bas"><h1>Atölyeler Şefliği özeti</h1><small id="zaman">&nbsp;</small></div><div class="sag" id="ust" hidden><span class="roz">Sadece görüntüleme</span><button id="bil" hidden>Bildirimleri aç</button><button id="yenile">Yenile</button><button id="cik">Çıkış</button></div><img src="formlar/logo_sosyal_tesisler_yeni.png" alt="İBB Sosyal Tesisleri"></header>
 <main id="ic" aria-live="off"><p>Yükleniyor…</p></main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -132,6 +133,34 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     }).join("");
   }
 
+  /* ---------- doğum günleri: sunucu sadece ay-gün gönderir ("05-20"), yaş ve yıl gelmez ---------- */
+  function dogum(h) {
+    return h.v.personel.filter(p => p.dogum).map(p => {
+      const y = +h.b.slice(0, 4), gun = n => iso(new Date(n, +p.dogum.slice(0, 2) - 1, +p.dogum.slice(3))); // 29 Şubat, artık olmayan yılda 1 Mart sayılır
+      const t = gun(y) >= h.b ? gun(y) : gun(y + 1);
+      return { k: p, t, kala: gunFark(h.b, t) };
+    }).sort((x, y) => x.kala - y.kala || x.k.ad.localeCompare(y.k.ad, "tr"));
+  }
+  const dGun = t => gn(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+  const dKala = x => x.kala === 0 ? "Bugün" : x.kala === 1 ? "Yarın" : x.kala + " gün sonra";
+  // Haber verilecekler: bugün ve yarın; cuma günü hafta sonu ile pazartesi de (o günlerde bilgisayar kapalı olabilir)
+  const dYakin = h => h.dogum.filter(x => x.kala <= (gn(h.b).getDay() === 5 ? 3 : 1));
+  const dYaz = x => x.kala > 1 ? dGun(x.t) : dKala(x);
+  function dBildir() {
+    const izin = window.Notification && Notification.permission; $("#bil").hidden = !izin || izin === "granted";
+    if (izin !== "granted") return;
+    let g = []; try { g = JSON.parse(localStorage.getItem("tp-sef-dogum")) || []; } catch (e) {}
+    g = g.filter(a => a.slice(0, 10) >= H.b);
+    dYakin(H).forEach(x => {
+      const a = x.t + "|" + x.k.id; if (g.includes(a)) return;
+      try {
+        const n = new Notification("🎂 " + dYaz(x) + " doğum günü", { body: x.k.ad + " (" + bina(x.k) + ")", icon: "formlar/tp-192.png", tag: "tp-dogum-" + a, requireInteraction: true });
+        n.onclick = () => { window.focus(); gec("dogum", ic); n.close(); }; g.push(a);
+      } catch (e) {}
+    });
+    try { localStorage.setItem("tp-sef-dogum", JSON.stringify(g)); } catch (e) {}
+  }
+
   /* ---------- özet ekranı ---------- */
   function ozet() {
     const h = H, bos = [];
@@ -150,6 +179,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       cerceve("Atölyelere göre personel", "personel", cubuk(grupla(h.v.personel, bina).sort((x, y) => y[1] - x[1]))) +
       kutu("Bugün izinde olanlar", "izin", h.izinde.map(x => [x.k.ad, turAd(x.tur) + ", dönüş " + tr(x.don)]), "Bugün izinli yok") +
       kutu("Yaklaşan izinler", "izin", h.gelecek.map(x => [x.k.ad, tr(x.bas) + ", " + say(x.gun) + " gün"]), "yaklaşan izin yok") +
+      kutu("Yaklaşan doğum günleri", "dogum", h.dogum.filter(x => x.kala <= 30).map(x => [x.k.ad, dKala(x) + (x.kala > 1 ? ", " + dGun(x.t) : "")]), "yaklaşan doğum günü yok") +
       hareket +
       kutu("Son depo hareketleri", "cikis", c.map(x => [x.ad + ", " + har(x), (x.duz ? "Stok düzeltme" : x.tesis || "—") + ", " + tr(x.tarih).slice(0, 5)]), "depo hareketi yok") +
       kutu("Azalan malzemeler", "azalan", h.azalan.map(x => [x.ad, mik(x) + " kaldı"]), "azalan malzeme yok") +
@@ -158,7 +188,8 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       kutu("Hafta sonu mesaisi (" + tr(h.cmt).slice(0, 5) + " - " + tr(h.paz).slice(0, 5) + ")", "mesai", grupla(hsKisi, x => bina(x.k)).map(x => [x[0], x[1] + " kişi"]), "hafta sonu planlı mesai yok") +
       kutu("Son imalatlar", "imalat", h.v.imalat.map(x => [x.urunler.map(u => u.ad + " (" + say(u.adet) + ")").join(", ") || x.no, [tesYer(x), tr(x.tarih)].filter(Boolean).join(", ")]), "imalat kaydı yok") +
       cerceve("Terzihane", "terzi", [["Bu hafta verilen", say(t.hafta) + " adet"], ["Bu ay verilen", say(t.ay) + " adet"], ["Elde olan", say(elde) + " adet"], ["Eksiği olan ürün", say(h.terziEksik.length)]].map(x => '<div class="s"><span>' + x[0] + "</span><span>" + x[1] + "</span></div>").join("") + (t.cok.length ? "<h3>Bu ay en çok verilen</h3>" + cubuk(t.cok.slice(0, 5).map(x => [x.ad, +x.n])) : ""));
-    return '<div class="sayilar">' +
+    const dy = dYakin(h);
+    return (dy.length ? '<div class="dogum">🎂 ' + dy.map(x => esc(dYaz(x) + " doğum günü: " + x.k.ad + " (" + bina(x.k) + ")")).join("<br>") + "</div>" : "") + '<div class="sayilar">' +
       sayi("personel", h.v.personel.length, "Personel", [new Set(h.v.personel.map(bina)).size + " bölümde", "Bugün izinde: " + h.izinde.length]) +
       sayi("izin", h.izinde.length, "Bugün izinde", h.izinde.length ? h.izinde.map(x => x.k.ad) : ["İzinli yok", h.gelecek.length ? "Sıradaki: " + h.gelecek[0].k.ad + ", " + tr(h.gelecek[0].bas).slice(0, 5) : ""]) +
       sayi("azalan", h.azalan.length, "Azalan malzeme", h.azalan.length ? h.azalan.map(x => x.ad + ", " + mik(x)) : ["Asgarinin altında yok", say(h.stok.length) + " çeşit takipte"], true) +
@@ -172,6 +203,7 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
   const L = {
     personel: ["Personel", ["Ad soyad", "Atölye", "Görev", "Kadro", "Bugün"], h => h.v.personel.slice().sort((x, y) => String(x.ad).localeCompare(String(y.ad), "tr")).map(p => { const i = h.izinde.find(x => x.p === p.id); return [p.ad, bina(p), p.gorev, p.sirket, i ? "İzinde (" + turAd(i.tur) + ")" : ""]; })],
     izin: ["İzinler", ["Ad soyad", "Atölye", "İzin türü", "Başlangıç", "İşbaşı", "Gün", "Durum"], h => h.izinde.concat(h.gelecek, h.izin.filter(x => x.don <= h.b).reverse()).map(x => [x.k.ad, bina(x.k), turAd(x.tur), tr(x.bas), tr(x.don), say(x.gun), x.bas > h.b ? "Bekliyor" : x.don > h.b ? "İzinde" : "Döndü"]), [5]],
+    dogum: ["Doğum günleri", ["Ad soyad", "Atölye", "Doğum günü", "Kalan"], h => h.dogum.map(x => [x.k.ad, bina(x.k), dGun(x.t), dKala(x)]).concat(h.v.personel.filter(p => !p.dogum).map(p => [p.ad, bina(p), "Yazılmamış", ""]))],
     mesai: ["Puantaj", ["Tarih", "Ad soyad", "Atölye", "Durum", "Saat", "Gece"], h => h.mesai.slice().sort((x, y) => String(y.tarih).localeCompare(String(x.tarih)) || String(x.k.ad).localeCompare(String(y.k.ad), "tr")).map(x => [tr(x.tarih), x.k.ad, bina(x.k), ({ plan: "Planlı", geldi: "Geldi", gelmedi: "Gelmedi", gece: "Gece" })[x.durum] || x.durum, +x.saat ? say(x.saat) : "", +x.gece ? say(x.gece) : ""]), [4, 5]],
     stok: ["Depo stok", ["Malzeme", "Yeri", "Stok"], h => h.stok.map(x => [x.ad, x.yer, mik(x)]), [2]],
     azalan: ["Azalan malzemeler", ["Malzeme", "Yeri", "Asgari", "Kalan"], h => h.azalan.map(x => [x.ad, x.yer, say(x.min), mik(x)]), [2, 3]],
@@ -218,9 +250,9 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
     return '<p style="margin:0 0 6px;color:#4b5d70">' + l.length + " satır</p>" + (l.length ? '<div class="tablo"><table><thead><tr>' + t[1].map((x, i) => "<th" + c(i) + ">" + x + "</th>").join("") + "</tr></thead><tbody>" + l.map(r => "<tr>" + r.map((x, i) => "<td" + c(i) + ">" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="bos">Kayıt yok.</div>');
   }
   // Menü simgeleri: Tabler Icons (MIT), gorunum.js ile aynı
-  const SIMGE = {"uniforma":"M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0","ozet":"M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6","personel":"M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85","izin":"M17.553 16.75a7.5 7.5 0 0 0 -10.606 0 M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196z M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196 M15 9l-3 5.196 M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25","mesai":"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3","stok":"M3 21v-13l9 -4l9 4v13 M13 13h4v8h-10v-6h6 M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3","azalan":"M12 9v4 M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z M12 16h.01","cikis":"M7 10l5 -6l5 6 M21 10l-2 8a2 2.5 0 0 1 -2 2h-10a2 2.5 0 0 1 -2 -2l-2 -8z M12 15m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","tamir":"M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5","emanet":"M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5 M12 12l8 -4.5 M12 12v9 M12 12l-8 -4.5 M15 18h7 M19 15l3 3l-3 3","imalat":"M3 21h18 M5 21v-12l5 4v-4l5 4h4 M19 21v-8l-1.436 -9.574a.5 .5 0 0 0 -.495 -.426h-1.145a.5 .5 0 0 0 -.494 .418l-1.43 8.582 M9 17h1 M14 17h1","terzi":"M3 21c-.667 -.667 3.262 -6.236 11.785 -16.709a3.5 3.5 0 1 1 5.078 4.791c-10.575 8.612 -16.196 12.585 -16.863 11.918z M17.5 6.5l-1 1 M17 7c-2.333 -2.667 -3.5 -4 -5 -4s-2 1 -2 2c0 4 8.161 8.406 6 11c-1.056 1.268 -3.363 1.285 -5.75 .808 M5.739 15.425c-1.393 -.565 -3.739 -1.925 -3.739 -3.425 M19.5 9.5l1.5 1.5"};
+  const SIMGE = {"uniforma":"M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0","ozet":"M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6","personel":"M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85","izin":"M17.553 16.75a7.5 7.5 0 0 0 -10.606 0 M18 3.804a6 6 0 0 0 -8.196 2.196l10.392 6a6 6 0 0 0 -2.196 -8.196z M16.732 10c1.658 -2.87 2.225 -5.644 1.268 -6.196c-.957 -.552 -3.075 1.326 -4.732 4.196 M15 9l-3 5.196 M3 19.25a2.4 2.4 0 0 1 1 -.25a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 1 .25","dogum":"M3 20h18v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -3 3v8z M3 14.803c.312 .135 .654 .204 1 .197a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1c.35 .007 .692 -.062 1 -.197 M12 4l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737z","mesai":"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3","stok":"M3 21v-13l9 -4l9 4v13 M13 13h4v8h-10v-6h6 M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3","azalan":"M12 9v4 M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z M12 16h.01","cikis":"M7 10l5 -6l5 6 M21 10l-2 8a2 2.5 0 0 1 -2 2h-10a2 2.5 0 0 1 -2 -2l-2 -8z M12 15m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","tamir":"M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5","emanet":"M12 21l-8 -4.5v-9l8 -4.5l8 4.5v4.5 M12 12l8 -4.5 M12 12v9 M12 12l-8 -4.5 M15 18h7 M19 15l3 3l-3 3","imalat":"M3 21h18 M5 21v-12l5 4v-4l5 4h4 M19 21v-8l-1.436 -9.574a.5 .5 0 0 0 -.495 -.426h-1.145a.5 .5 0 0 0 -.494 .418l-1.43 8.582 M9 17h1 M14 17h1","terzi":"M3 21c-.667 -.667 3.262 -6.236 11.785 -16.709a3.5 3.5 0 1 1 5.078 4.791c-10.575 8.612 -16.196 12.585 -16.863 11.918z M17.5 6.5l-1 1 M17 7c-2.333 -2.667 -3.5 -4 -5 -4s-2 1 -2 2c0 4 8.161 8.406 6 11c-1.056 1.268 -3.363 1.285 -5.75 .808 M5.739 15.425c-1.393 -.565 -3.739 -1.925 -3.739 -3.425 M19.5 9.5l1.5 1.5"};
   function menu() {
-    const n = { izin: H.izinde.length, azalan: H.azalan.length, tamir: H.tamir.length, emanet: H.emanet.length };
+    const n = { izin: H.izinde.length, dogum: dYakin(H).length, azalan: H.azalan.length, tamir: H.tamir.length, emanet: H.emanet.length };
     $("#menu").innerHTML = [["ozet", "Özet"]].concat(Object.keys(L).map(k => [k, L[k][0]]), [["uniforma", "Üniformalar"]]).map(x => '<button data-s="' + x[0] + '"' + (x[0] === "azalan" ? ' class="kir"' : "") + (x[0] === sayfa ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + SIMGE[x[0]] + '"/></svg><span>' + x[1] + "</span>" + (n[x[0]] ? "<i>" + say(n[x[0]]) + "</i>" : "") + "</button>").join("");
   }
   // Basılan kart açılan listeye dönüşür (programdaki geçişin aynısı); desteklenmezse hemen açılır
@@ -270,19 +302,25 @@ function goster(t) { return t.slice(8, 10) + "." + t.slice(5, 7) + "." + t.slice
       if (r.error && /SEF_YETKI_YOK/.test(r.error.message)) return cikis("Bu kullanıcı şef özetini göremez.");
       if (r.error) throw new Error(r.error.message);
       const yazi = document.activeElement && document.activeElement.id === "ara";
-      H = hazirla(r.data); uyari = ""; sefAdi = H.v.seflik; $("#ust").hidden = $("#yan").hidden = false;
+      H = hazirla(r.data); H.dogum = dogum(H); uyari = ""; sefAdi = H.v.seflik; $("#ust").hidden = $("#yan").hidden = false;
       $("#zaman").textContent = uzun(H.b) + ", saat " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + " itibarıyla";
       if (uPdf) { /* PDF hazırlanırken ekran yeniden çizilmesin */ } else if (yazi && $("#lis")) { $("#lis").innerHTML = liste(); $("#uyari").innerHTML = ""; } else ciz();
+      dBildir();
     } catch (e) {
       if (H) { uyari = '<div class="uyari" role="alert">Yenilenemedi, ekrandaki bilgi eski olabilir. İnternet bağlantısını kontrol et.</div>'; $("#uyari").innerHTML = uyari; }
       else { ic.innerHTML = '<div class="uyari" role="alert">Bilgi alınamadı: ' + esc(e.message) + '</div><button id="tek">Tekrar dene</button>'; $("#tek").onclick = oku; }
     } finally { okunuyor = false; }
   }
   $("#yenile").onclick = oku;
+  $("#bil").onclick = async () => {
+    if (Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} }
+    if (Notification.permission === "denied") alert("Bildirim bu sayfada engelli. Adres çubuğunun solundaki simgeye bas, Bildirimler için İzin ver seç, sonra sayfayı yenile.");
+    if (H) dBildir();
+  };
   $("#cik").onclick = () => { if (confirm("Çıkış yapılsın mı? Tekrar girmek için şifre gerekir.")) cikis(); };
   if (!sb) { ic.innerHTML = '<div class="uyari">İnternete bağlanılamadı. Sayfayı yenile.</div>'; return; }
   oku();
-  setInterval(() => { if (H && !document.hidden) oku(); }, 300000);
+  setInterval(() => { if (H && (!document.hidden || H.b !== bugun())) oku(); }, 300000);   // gün değişince simge durumundayken de okur, doğum günü bildirimi kaçmasın
   document.addEventListener("visibilitychange", () => { if (H && !document.hidden) oku(); });
 
   // Yeni sürüm yüklenince (surum.txt değişince) sayfa kendini yeniler

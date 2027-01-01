@@ -352,7 +352,7 @@ function personelPencere(id) {
     '<div><label>Statü</label><input name="statu" list="dlStatu" value="' + esc(p.statu) + '"><datalist id="dlStatu">' + secenek("statu") + "</datalist></div>" +
     alan("bina", "Çalıştığı bina") + alan("mudurluk", "Müdürlük") +
     alan("telefon", "Telefon") + '<div><label>Durum</label><select name="aktif"><option value="1"' + (p.aktif ? " selected" : "") + '>Çalışıyor</option><option value="0"' + (!p.aktif ? " selected" : "") + ">Ayrıldı</option></select></div>" +
-    alan("babaAdi", "Baba adı") + alan("dogumYeriYili", "Doğum yeri / yılı (ör. Kahramanmaraş / 2006)") + alan("ogrenim", "Öğrenim durumu") +
+    alan("babaAdi", "Baba adı") + alan("dogumYeriYili", "Doğum yeri / yılı (ör. Kahramanmaraş / 2006)") + alan("ogrenim", "Öğrenim durumu") + (atolyeMi() ? alan("dogumTarihi", "Doğum tarihi", "date") : "") +
     '<div class="tam"><h3 class="pk-bas">👕 Beden ölçüleri</h3><div class="pk-beden">' + BEDEN_ALANLAR.map(b => alan(b[0], b[1])).join("") + "</div></div>" +
     '<div class="tam pk-iki">' + alan("adres", "Adres") + alan("aciklama", "Not") + "</div>" +
     (id ? '<div class="tam"><h2 style="margin-top:8px">' + yil + ' yıllık izin bakiyesi</h2><div class="form" style="grid-template-columns:repeat(3,1fr)">' +
@@ -411,6 +411,7 @@ function personelPencere(id) {
       bina: g("bina"), mudurluk: g("mudurluk"), telefon: g("telefon"), adres: g("adres"), aciklama: g("aciklama"), aktif: g("aktif") === "1",
       babaAdi: g("babaAdi"), dogumYeriYili: g("dogumYeriYili"), ogrenim: g("ogrenim")
     });
+    if (f.elements.dogumTarihi) yeni.dogumTarihi = g("dogumTarihi");
     BEDEN_ALANLAR.forEach(b => { const v = trBuyuk(g(b[0])); if (v) yeni[b[0]] = v; else delete yeni[b[0]]; });
     if (!id) { yeni.id = yeniId(V.personel); V.personel.push(yeni); }
     else V.personel[V.personel.findIndex(x => x.id === id)] = yeni;
